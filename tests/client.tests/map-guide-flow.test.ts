@@ -5,7 +5,7 @@ import '../../client/scripts/components/map-key';
 
 test('replayed tours count available controls, let riders revisit topics, and close once', () => {
   document.body.innerHTML =
-    '<map-key></map-key><button id="route-filter-btn">Route</button><button id="menu-icon">Menu</button><button id="direction-filter-btn" hidden></button><onboarding-tutorial></onboarding-tutorial>';
+    '<button id="map-menu-btn">Filters</button><map-key></map-key><button id="menu-icon">Menu</button><button id="explore-btn" hidden></button><onboarding-tutorial></onboarding-tutorial>';
   const getRects = jest
     .spyOn(HTMLElement.prototype, 'getClientRects')
     .mockImplementation(function (this: HTMLElement) {
@@ -49,8 +49,9 @@ test('replayed tours count available controls, let riders revisit topics, and cl
       .querySelector('dialog')!
       .dispatchEvent(new Event('cancel', { cancelable: true }));
     expect(completed).toHaveBeenCalledTimes(1);
+    // The key's menu is closed by then, so focus returns to its button.
     expect(document.activeElement).toBe(
-      document.querySelector('.map-key__toggle')
+      document.querySelector('#map-menu-btn')
     );
     expect(tour.children).toHaveLength(0);
   } finally {

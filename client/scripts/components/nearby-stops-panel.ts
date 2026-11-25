@@ -7,6 +7,7 @@ import type {
 import { MapStateManager } from '../state/map-state';
 import { transitApiService } from '../services/transit-api.service';
 import { getRouteTitle } from '../utils/route-display';
+import { focusInMenu } from '../utils/map-menu';
 import { showToast } from '../utils/toast';
 import { nearbyBearing, nearbySaveButton } from './nearby-stop-actions';
 
@@ -82,7 +83,8 @@ export class NearbyStopsPanel extends HTMLElement {
   connectedCallback(): void {
     this.innerHTML = `
       <button type="button" class="nearby-stops__launch" aria-expanded="false" aria-controls="nearby-stops-sheet">
-        <span class="material-icons-outlined" aria-hidden="true">near_me</span> Near me
+        <span class="material-icons-outlined" aria-hidden="true">near_me</span>
+        <span class="rider-tools__label">Near me<small>Stops and arrivals within a short walk</small></span>
       </button>
       <dialog id="nearby-stops-sheet" class="nearby-stops__sheet" aria-labelledby="nearby-stops-title">
         <header class="nearby-stops__header"><div><p class="nearby-stops__eyebrow">EXPLORE</p><h2 id="nearby-stops-title">Nearby stops</h2></div><button type="button" class="nearby-stops__close" aria-label="Close nearby stops">×</button></header>
@@ -246,7 +248,7 @@ export class NearbyStopsPanel extends HTMLElement {
       '.nearby-stops__launch'
     );
     launch?.setAttribute('aria-expanded', 'false');
-    if (wasOpen && restoreFocus) launch?.focus({ preventScroll: true });
+    if (wasOpen && restoreFocus) focusInMenu(launch);
   }
 
   private useStartingPoint(): void {

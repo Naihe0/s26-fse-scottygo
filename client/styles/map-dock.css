@@ -1,0 +1,529 @@
+/* The map's permanent controls, in two places:
+   - beside search: one menu for filters and map options;
+   - at the bottom edge: Explore, a chip per open selection, and location.
+   An open card takes the bottom edge and the dock moves above it, so no control
+   is ever half covered. map-popup.ts publishes the card's height. */
+.map-container {
+  --map-edge: 20px;
+  --map-bottom: calc(var(--map-edge) + var(--app-safe-bottom));
+  /* Clear of a sideways iPhone's camera housing. */
+  --map-left: max(var(--map-edge), env(safe-area-inset-left, 0px));
+  --map-right: max(var(--map-edge), env(safe-area-inset-right, 0px));
+}
+
+/* ── Menus ─── */
+
+/* Visibility, not display: a dialog inside a closed menu must still show. */
+[data-map-menu][data-open='false'] {
+  visibility: hidden;
+}
+[data-map-menu] dialog {
+  visibility: visible;
+}
+
+.map-menu,
+.rider-tools__menu {
+  padding: 8px;
+  border: 1px solid var(--app-border);
+  border-radius: 18px;
+  background: var(--app-surface);
+  color: var(--app-text);
+  box-shadow: 0 12px 36px rgb(29 36 51 / 18%);
+}
+
+.map-menu__toggle {
+  position: absolute;
+  z-index: 30;
+  top: 16px;
+  left: calc(50% + 212px);
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--app-surface);
+  color: #3c4552;
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 15%),
+    0 0 0 1px rgb(0 0 0 / 4%);
+  cursor: pointer;
+}
+.map-menu__toggle:hover,
+.map-menu__toggle[aria-expanded='true'] {
+  background: #f1f3f6;
+}
+.map-menu__toggle.is-filtered {
+  color: var(--app-brand-strong);
+  background: var(--app-brand-soft);
+}
+/* A mark, not a number: the chip and search already name the route. */
+.map-menu__toggle.is-filtered::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--app-brand);
+}
+
+.map-menu {
+  position: absolute;
+  z-index: 520;
+  top: 74px;
+  left: calc(50% - 60px);
+  width: 320px;
+  max-height: calc(100% - 94px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.map-menu__heading {
+  margin: 0;
+  padding: 8px 12px 4px;
+  color: var(--app-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.map-menu__heading:not(:first-child) {
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--app-border);
+}
+
+.map-menu__row,
+.map-key__toggle,
+.map-menu__zoom,
+.rider-tools__menu > * > button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  box-shadow: none;
+  color: var(--app-text);
+  font:
+    600 14px 'Inter',
+    sans-serif;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+.map-menu__row[hidden] {
+  display: none;
+}
+.map-menu__row:hover,
+.map-key__toggle:hover,
+.rider-tools__menu > * > button:hover {
+  border-color: transparent;
+  background: #f3f4f7;
+}
+.map-menu__row:disabled {
+  color: #8a93a1;
+  cursor: default;
+}
+.map-menu__row > .material-icons-outlined:first-child,
+.map-key__toggle > .material-icons-outlined:first-child,
+.map-menu__zoom > .material-icons-outlined:first-child,
+.rider-tools__menu > * > button > .material-icons-outlined {
+  flex: 0 0 22px;
+  color: var(--app-muted);
+  font-size: 22px;
+}
+.map-menu__name {
+  flex: 0 0 auto;
+}
+.map-menu__value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--app-muted);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-menu__row.is-filtered .map-menu__value {
+  color: var(--app-brand-strong);
+  font-weight: 600;
+}
+.map-menu__chevron {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: #98a1ae;
+  font-size: 20px;
+}
+.map-menu__value + .map-menu__chevron {
+  margin-left: -4px;
+}
+.map-menu__clear,
+.map-menu__clear > .material-icons-outlined:first-child {
+  color: var(--app-brand-strong);
+}
+
+/* Phones zoom with two fingers; this is the one-finger alternative. */
+.map-menu__zoom {
+  display: none;
+  cursor: default;
+}
+.map-menu__zoom .map-menu__name {
+  margin-right: auto;
+}
+.map-menu__zoom button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  background: var(--app-surface);
+  color: var(--app-text);
+  cursor: pointer;
+}
+
+/* Results are what the rider is looking at: nothing at the bottom covers them. */
+.search-bar:has(.search-dropdown:not([hidden])) {
+  z-index: 510;
+}
+
+/* ── Dock: Explore and the chips ─── */
+
+.map-dock {
+  position: absolute;
+  z-index: 110;
+  left: var(--map-left);
+  right: calc(var(--map-right) + 60px);
+  bottom: calc(var(--map-bottom) + var(--map-card-space, 0px));
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+.map-dock > * {
+  pointer-events: auto;
+}
+
+.rider-tools {
+  position: relative;
+  flex: 0 0 auto;
+  font-family: 'Inter', sans-serif;
+}
+.rider-tools__toggle,
+.map-popup-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 18px 0 14px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--app-surface);
+  color: var(--app-text);
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 15%),
+    0 0 0 1px rgb(0 0 0 / 4%);
+  font:
+    600 14px 'Inter',
+    sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rider-tools__toggle .material-icons-outlined {
+  color: var(--app-brand);
+  font-size: 22px;
+}
+.rider-tools__toggle:hover,
+.rider-tools__toggle[aria-expanded='true'],
+.map-popup-tab:hover {
+  background: #f3f4f7;
+}
+/* The gap to the chips belongs to the button, so it goes when the button does. */
+.rider-tools__toggle {
+  margin-right: 8px;
+}
+.rider-tools__menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  width: min(310px, calc(100vw - 24px));
+}
+.rider-tools__label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.rider-tools__label small {
+  overflow: hidden;
+  color: var(--app-muted);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#map-popup-tabs {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 8px;
+  min-width: 0;
+  /* Room for the chips' shadows inside the scroller, faded where it scrolls. */
+  margin: -8px;
+  padding: 8px;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 8px calc(100% - 8px),
+    transparent
+  );
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+#map-popup-tabs::-webkit-scrollbar {
+  display: none;
+}
+.map-popup-tab {
+  flex: 0 0 auto;
+  max-width: 200px;
+  padding: 0 16px 0 12px;
+  font-size: 13px;
+  animation: mapPopupSlideUp 0.2s ease-out;
+}
+.map-popup-tab__icon {
+  flex: 0 0 auto;
+  color: var(--app-muted);
+  font-size: 20px;
+}
+.map-popup-tab__badge {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: #4b5563;
+  color: #fff;
+  font:
+    600 12px 'Roboto Mono',
+    monospace;
+}
+.map-popup-tab__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Zoom and location ─── */
+
+.zoom-panel {
+  position: absolute;
+  z-index: 20;
+  right: var(--map-right);
+  bottom: var(--map-bottom);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ── Card actions ─── */
+
+.map-popup__stop-actions,
+.route-info__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  margin-top: 8px;
+}
+/* Walking there stays one tap away under a long list of arrivals. */
+.map-popup__stop-actions {
+  position: sticky;
+  bottom: calc(-1 * var(--card-y));
+  z-index: 1;
+  margin: 0 calc(-1 * var(--card-x)) calc(-1 * var(--card-y));
+  padding: 8px var(--card-x) var(--card-y);
+  background: #fff;
+}
+.map-popup__stop-actions .map-popup__shortcut-actions {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.map-popup__shortcut-actions .map-popup__action-btn {
+  position: relative;
+  flex: 0 0 48px;
+  padding: 0;
+}
+/* The icons are standard; the words stay for assistive technology. */
+.map-popup__shortcut-actions .map-popup__action-btn > span:last-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.route-info__actions {
+  margin: 2px 0 4px;
+}
+.route-info__actions > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.route-info__actions .map-popup__action-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 8px;
+  background: #f1f3f6;
+  color: #283342;
+  font-size: 13px;
+  font-weight: 600;
+}
+.route-info__actions .map-popup__action-btn:hover {
+  background: #e5e8ed;
+}
+.route-info__actions .bell-btn.bell-subscribed {
+  background: var(--app-brand-soft);
+  color: var(--app-brand-strong);
+}
+
+/* ── Walking: only the walk and the way back to the rider ─── */
+
+.map-container:has(#directions-panel)
+  :is(transit-search, location-search, map-controls, .map-dock) {
+  display: none;
+}
+
+/* ── Phones ─── */
+
+@media (max-width: 768px) {
+  .map-container {
+    --map-edge: 12px;
+  }
+  .map-menu__toggle {
+    top: 12px;
+    left: auto;
+    right: var(--map-right);
+  }
+  .map-menu {
+    top: 68px;
+    left: auto;
+    right: var(--map-right);
+    width: min(320px, calc(100% - 24px));
+    max-height: calc(100% - 80px);
+  }
+  .map-menu__zoom {
+    display: flex;
+  }
+  .zoom-panel {
+    bottom: calc(var(--map-bottom) + var(--map-card-space, 0px));
+  }
+  #zoom-in-btn,
+  #zoom-out-btn {
+    display: none;
+  }
+  /* Focus hides the menu, so the one-finger zoom comes back to the map. */
+  .is-map-focused :is(#zoom-in-btn, #zoom-out-btn) {
+    display: flex;
+  }
+  .map-popup,
+  .directions-panel {
+    right: var(--map-right);
+    width: auto;
+  }
+  .map-popup {
+    --card-x: 14px;
+    --card-y: 12px;
+  }
+  .map-popup-tab {
+    max-width: 156px;
+  }
+  /* Chips get the room; the compass keeps its name for assistive technology. */
+  .map-container:has(.map-popup-tab) .rider-tools__toggle {
+    width: 48px;
+    padding: 0 13px;
+    overflow: hidden;
+    gap: 24px;
+  }
+  /* One thing at a time: browsing tools return when the card is put away. */
+  .map-container:has(#map-popup) .rider-tools__toggle {
+    display: none;
+  }
+}
+
+/* Held sideways a card fills the left side, and everything else uses the width
+   beside it: there is no height to stack rows. */
+@media (max-height: 500px) {
+  .map-container {
+    --map-edge: 12px;
+    --map-card-width: min(360px, 52%);
+  }
+  .search-bar {
+    top: 12px;
+    left: var(--map-left);
+    right: calc(var(--map-right) + 58px);
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+  .map-menu__toggle {
+    top: 12px;
+    left: auto;
+    right: var(--map-right);
+  }
+  .map-menu {
+    top: 68px;
+    left: auto;
+    right: var(--map-right);
+    max-height: calc(100% - 80px);
+  }
+  .map-popup,
+  .directions-panel {
+    right: auto;
+    width: var(--map-card-width);
+    max-height: calc(100% - 24px - var(--app-safe-bottom));
+  }
+  .map-container:has(#map-popup)
+    .search-bar:not(:has(.search-dropdown:not([hidden]))) {
+    left: calc(var(--map-left) + var(--map-card-width) + 8px);
+  }
+  .map-container:has(#map-popup) .map-dock {
+    left: calc(var(--map-left) + var(--map-card-width) + 8px);
+    bottom: var(--map-bottom);
+  }
+  .zoom-panel {
+    bottom: var(--map-bottom);
+  }
+  .map-popup__stop-actions {
+    position: static;
+  }
+  .live-tracking-status {
+    left: auto;
+    right: var(--map-right);
+    transform: none;
+  }
+}
+
+/* Headings give way before the last row does. */
+@media (max-height: 620px) {
+  .map-menu__heading {
+    height: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+  .map-menu__heading:not(:first-child) {
+    margin: 4px 0;
+    padding: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-popup,
+  .map-popup-tab,
+  .directions-panel {
+    animation: none;
+  }
+}

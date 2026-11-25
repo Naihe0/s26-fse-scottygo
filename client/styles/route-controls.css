@@ -6,11 +6,14 @@
 .route-btn small {display:block; margin-top:2px; font-size:12px; color:var(--app-muted); font-weight:500}
 route-selector-panel .route-selector-panel,
 toggle-panel .toggle-filter-panel {
-  z-index: 1000; /* Keep Apply/Cancel above the map's floating rider tools. */
+  z-index: 1000; /* Keep Apply/Cancel above the map's cards and dock. */
+  top: 74px;
+  left: calc(50% - 60px);
   width: 320px;
   min-width: 0;
-  max-width: calc(100% - 112px);
-  max-height: calc(100% - 144px);
+  max-width: none;
+  max-height: calc(100% - 94px);
+  transform: translateY(-8px);
   flex-direction: column;
   overflow: auto;
   gap: 12px;
@@ -220,7 +223,12 @@ toggle-panel .toggle-switch {
   color: #875611;
 }
 
-@media (max-width: 600px), (max-width: 768px) and (max-height: 500px) {
+route-selector-panel .route-selector-panel.visible,
+toggle-panel .toggle-filter-panel.visible {
+  transform: none;
+}
+
+@media (max-width: 768px) {
   route-selector-panel .route-selector-panel,
   toggle-panel .toggle-filter-panel {
     left: max(12px, env(safe-area-inset-left, 0px));
@@ -228,14 +236,30 @@ toggle-panel .toggle-switch {
     top: auto;
     bottom: max(12px, var(--app-safe-bottom));
     width: auto;
-    max-width: none;
-    max-height: calc(100% - 100px);
+    max-height: calc(100% - 92px);
     transform: translateY(12px);
   }
 
-  route-selector-panel .route-selector-panel.visible,
-  toggle-panel .toggle-filter-panel.visible {
-    transform: translateY(0);
+  /* A filter sheet is the only thing at the bottom edge while it is open. */
+  .map-container:has(.route-selector-panel.visible, .toggle-filter-panel.visible)
+    :is(#map-popup, .map-dock, zoom-controls) {
+    visibility: hidden;
+  }
+}
+
+/* Short screens: the list needs the height that the search row would keep. */
+@media (max-height: 500px) {
+  route-selector-panel .route-selector-panel,
+  toggle-panel .toggle-filter-panel {
+    max-height: calc(100% - 24px);
+  }
+}
+@media (max-height: 500px) and (min-width: 769px) {
+  route-selector-panel .route-selector-panel,
+  toggle-panel .toggle-filter-panel {
+    top: 12px;
+    left: auto;
+    right: 12px;
   }
 }
 

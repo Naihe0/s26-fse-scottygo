@@ -2,9 +2,10 @@
  * Shared map-popup utilities — unified minimize / restore / dismiss lifecycle.
  *
  * Each popup type ('route' | 'stop' | 'bus') maintains its own cache slot so
- * multiple minimized tabs can coexist at the bottom of the map simultaneously.
+ * multiple minimized chips can coexist in the map dock simultaneously.
  * Only one full popup is visible at a time; opening a new type auto-minimizes
- * the current one rather than dismissing it.
+ * the current one rather than dismissing it. The open card's height is
+ * published as --map-card-space so the dock and the map buttons sit above it.
  */
 
 import { escapeHtml } from './html';
@@ -15,7 +16,8 @@ export type PopupType = 'route' | 'stop' | 'bus';
 export const MAP_POPUP_ID = 'map-popup';
 
 interface SlotState {
-  html: string;
+  /** Null for a chip whose card has not been opened yet. */
+  html: string | null;
   scrollTop: number;
   onRestore: (() => void) | null;
   label: string;
@@ -31,6 +33,34 @@ let activeType: PopupType | null = null;
 
 // Minimize params for the currently active popup (for auto-minimize)
 let activeParams: Omit<SlotState, 'html' | 'scrollTop'> | null = null;
+
+// Follows the open card while its content loads, expands or wraps
+let cardObserver: ResizeObserver | null = null;
+
+/** Reserve the open card's height for the controls that sit above it. */
+function trackCardSpace(): void {
+  cardObserver?.disconnect();
+  cardObserver = null;
+  const container = document.querySelector<HTMLElement>('.map-container');
+  const card = document.getElementById(MAP_POPUP_ID);
+  if (!container) return;
+  if (!card) {
+    container.style.removeProperty('--map-card-space');
+    return;
+  }
+  const measure = (): void => {
+    // A closed card reports zero; its removal already cleared the space.
+    if (!card.isConnected) return;
+    container.style.setProperty(
+      '--map-card-space',
+      `${card.offsetHeight + 8}px`
+    );
+  };
+  measure();
+  if (typeof ResizeObserver !== 'function') return;
+  cardObserver = new ResizeObserver(measure);
+  cardObserver.observe(card);
+}
 
 // ── Popup Shell ─────────────────────────────────────────────────────
 
@@ -59,8 +89,8 @@ export function createMapPopup(
   header.innerHTML = `
     <span class="material-icons-outlined map-popup__icon map-popup__icon--${iconModifier}">${iconName}</span>
     <strong class="map-popup__title">${escapeHtml(titleText)}</strong>
-    <button class="map-popup__minimize" aria-label="Minimize"${titleAttr}>&ndash;</button>
-    <button class="map-popup__close" aria-label="Close">&times;</button>
+    <button type="button" class="map-popup__minimize" aria-label="Minimize"${titleAttr}>&ndash;</button>
+    <button type="button" class="map-popup__close" aria-label="Close">&times;</button>
   `;
   popup.appendChild(header);
 
@@ -87,6 +117,43 @@ export function registerActivePopup(
 ): void {
   activeType = type;
   activeParams = { label, onRestore, badgeText, badgeColor };
+  trackCardSpace();
+}
+
+/** Whether a selection of this type is open or waiting as a chip. */
+export function hasPopup(type: PopupType): boolean {
+  return isOpen(type) || slotCache.has(type);
+}
+
+/** Walking directions remove the card itself, so check that it is on screen. */
+function isOpen(type: PopupType): boolean {
+  return activeType === type && !!document.getElementById(MAP_POPUP_ID);
+}
+
+/**
+ * Keep a selection reachable as a chip before its card has been opened, for
+ * example a route chosen by link. Choosing the chip calls `onOpen`.
+ */
+export function dockPopup(
+  type: PopupType,
+  label: string,
+  onOpen: () => void,
+  badgeText?: string,
+  badgeColor?: string
+): void {
+  if (isOpen(type)) return;
+  // A minimized card keeps its content; only its chip wording may be newer.
+  const cached = slotCache.get(type);
+  slotCache.set(type, {
+    html: cached?.html ?? null,
+    scrollTop: cached?.scrollTop ?? 0,
+    onRestore: cached?.html ? cached.onRestore : onOpen,
+    label,
+    badgeText,
+    badgeColor
+  });
+  removeTabForType(type);
+  _createTab(type, label, badgeText, badgeColor);
 }
 
 /**
@@ -96,30 +163,23 @@ export function registerActivePopup(
  *   accessible while the new popup opens.
  */
 export function prepareForNewPopup(incomingType: PopupType): void {
-  if (!activeType) {
-    // No popup active — just ensure no stale same-type tab exists
-    removeTabForType(incomingType);
-    slotCache.delete(incomingType);
-    return;
-  }
+  // The new card replaces any older chip of its own type.
+  removeTabForType(incomingType);
+  slotCache.delete(incomingType);
+  if (!activeType) return;
 
-  if (activeType === incomingType) {
-    // Replacing the same type: full dismiss of that slot
-    closeMapPopup();
-    removeTabForType(incomingType);
-    slotCache.delete(incomingType);
-    activeType = null;
-    activeParams = null;
-  } else {
+  if (
+    activeType !== incomingType &&
+    activeParams &&
+    document.getElementById(MAP_POPUP_ID)
+  ) {
     // Different type: auto-minimize current popup so its tab is preserved
-    if (activeParams) {
-      _minimizeActive(activeType, activeParams);
-    } else {
-      closeMapPopup();
-    }
-    activeType = null;
-    activeParams = null;
+    _minimizeActive(activeType, activeParams);
+  } else {
+    closeMapPopup();
   }
+  activeType = null;
+  activeParams = null;
 }
 
 /** Internal: minimize the active popup to a tab without changing activeType/Params. */
@@ -169,6 +229,11 @@ export function minimizePopup(
 }
 
 const TAB_ORDER: PopupType[] = ['route', 'stop', 'bus'];
+const TAB_ICONS: Record<PopupType, string> = {
+  route: 'route',
+  stop: 'place',
+  bus: 'directions_bus'
+};
 
 function cachePopupState(
   type: PopupType,
@@ -209,17 +274,19 @@ function _createTab(
     }
   });
 
-  let inner =
-    '<span class="material-icons-outlined map-popup-tab__arrow">expand_less</span>';
-  if (badgeText) {
-    const style =
-      badgeColor && /^#[\da-f]{6}$/i.test(badgeColor)
-        ? ` style="background:${badgeColor}"`
-        : '';
-    inner += `<span class="map-popup-tab__badge"${style}>${escapeHtml(badgeText)}</span>`;
-  }
-  inner += `<span class="map-popup-tab__label">${escapeHtml(label)}</span>`;
-  tab.innerHTML = inner;
+  // A route shows its own number; a stop or bus shows what kind it is.
+  const style =
+    badgeColor && /^#[\da-f]{6}$/i.test(badgeColor)
+      ? ` style="background:${badgeColor}"`
+      : '';
+  const marker = badgeText
+    ? `<span class="map-popup-tab__badge"${style}>${escapeHtml(badgeText)}</span>`
+    : `<span class="material-icons-outlined map-popup-tab__icon" aria-hidden="true">${TAB_ICONS[type]}</span>`;
+  tab.innerHTML = `${marker}<span class="map-popup-tab__label">${escapeHtml(label)}</span>`;
+  tab.setAttribute(
+    'aria-label',
+    `Show ${badgeText ? `${badgeText} ` : ''}${label}`
+  );
 
   tab.addEventListener('click', () => {
     restorePopup(type);
@@ -262,6 +329,11 @@ export function restorePopup(type: PopupType): void {
 
   const cached = slotCache.get(type);
   if (!cached) return;
+  if (cached.html === null) {
+    slotCache.delete(type);
+    cached.onRestore?.();
+    return;
+  }
 
   const container = document.querySelector('.map-container');
   if (!container) return;
@@ -289,6 +361,7 @@ export function restorePopup(type: PopupType): void {
     badgeText: cached.badgeText,
     badgeColor: cached.badgeColor
   } as Omit<SlotState, 'html' | 'scrollTop'>;
+  trackCardSpace();
 }
 
 // ── Close / Dismiss ─────────────────────────────────────────────────
@@ -299,6 +372,7 @@ export function restorePopup(type: PopupType): void {
 export function closeMapPopup(): void {
   const existing = document.getElementById(MAP_POPUP_ID);
   if (existing) existing.remove();
+  trackCardSpace();
 }
 
 /**
@@ -346,11 +420,15 @@ function getOrCreateTabContainer(): HTMLElement | null {
   const existing = document.getElementById('map-popup-tabs');
   if (existing) return existing;
 
-  const mapContainer = document.querySelector('.map-container');
-  if (!mapContainer) return null;
+  const dock =
+    document.querySelector('.map-dock') ??
+    document.querySelector('.map-container');
+  if (!dock) return null;
 
   const container = document.createElement('div');
   container.id = 'map-popup-tabs';
-  mapContainer.appendChild(container);
+  container.setAttribute('role', 'group');
+  container.setAttribute('aria-label', 'Open selections');
+  dock.appendChild(container);
   return container;
 }

@@ -243,7 +243,7 @@ export class PredictionController {
     // Walking time estimate (TUC4 Step 4, R4: 1km ≈ 15 min)
     const walkMin = this.getWalkMinutes(stop.lat, stop.lon);
     if (walkMin !== null) {
-      popup.appendChild(this.buildWalkTimeRow(walkMin));
+      subheader.append(this.buildWalkTime(walkMin));
     }
 
     const directionsBtn = this.buildDirectionsButton();
@@ -255,8 +255,11 @@ export class PredictionController {
     const boardHost = document.createElement('section');
     boardHost.className = 'stop-arrival-board';
     popup.appendChild(boardHost);
-    popup.appendChild(directionsBtn);
-    popup.appendChild(this.buildStopShortcutActions());
+    // One row: the trip action first, then the two keep-for-later actions.
+    const actions = document.createElement('div');
+    actions.className = 'map-popup__stop-actions';
+    actions.append(directionsBtn, this.buildStopShortcutActions());
+    popup.appendChild(actions);
 
     const container = document.querySelector('.map-container');
     if (container) {
@@ -296,7 +299,7 @@ export class PredictionController {
     const actions = document.createElement('div');
     actions.className = 'map-popup__actions map-popup__shortcut-actions';
     actions.innerHTML =
-      '<button type="button" class="map-popup__action-btn map-popup__save-stop"><span class="material-icons-outlined" aria-hidden="true">bookmark_border</span><span>Save stop</span></button><button type="button" class="map-popup__action-btn map-popup__share-stop"><span class="material-icons-outlined" aria-hidden="true">share</span><span>Share stop</span></button>';
+      '<button type="button" class="map-popup__action-btn map-popup__save-stop" title="Save stop"><span class="material-icons-outlined" aria-hidden="true">bookmark_border</span><span>Save stop</span></button><button type="button" class="map-popup__action-btn map-popup__share-stop" title="Share stop"><span class="material-icons-outlined" aria-hidden="true">share</span><span>Share stop</span></button>';
     return actions;
   }
 
@@ -322,6 +325,7 @@ export class PredictionController {
       save.querySelector('span:last-child')!.textContent = saved
         ? 'Saved'
         : 'Save stop';
+      save.title = saved ? 'Remove saved stop' : 'Save stop';
       save.setAttribute(
         'aria-label',
         saved
@@ -347,14 +351,11 @@ export class PredictionController {
     refresh();
   }
 
-  private buildWalkTimeRow(walkMin: number): HTMLElement {
-    const walkRow = document.createElement('div');
-    walkRow.className = 'map-popup__walk-time';
-    walkRow.innerHTML = `
-      <span class="material-icons-outlined map-popup__walk-icon">directions_walk</span>
-      <span>~${walkMin} min walk</span>
-    `;
-    return walkRow;
+  private buildWalkTime(walkMin: number): HTMLElement {
+    const walk = document.createElement('span');
+    walk.className = 'map-popup__walk-time';
+    walk.innerHTML = `<span class="material-icons-outlined map-popup__walk-icon" aria-hidden="true">directions_walk</span>~${walkMin} min walk`;
+    return walk;
   }
 
   private buildDirectionsButton(): HTMLButtonElement {

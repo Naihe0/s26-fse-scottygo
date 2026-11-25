@@ -1,33 +1,28 @@
 /**
  * Map Controls Component
- * Provides filter controls for route, calendar, time, and direction.
- * Each filter button shows its current value, and Clear appears only while a
- * filter narrows the map.
+ * One button beside search opens the route, system and direction filters and
+ * the map's zoom, appearance, sharing and key. Each row shows its current
+ * value, the button is marked while a filter narrows the map, and Clear
+ * appears only then.
  */
 
-import type { IRoute } from '../../../common/transit.interface';
 import { MapStateManager, type IMapState } from '../state/map-state';
 import { URLSyncManager } from '../state/url-sync';
 import { copyViewLink } from '../utils/copy-view-link';
+import { MapMenu } from '../utils/map-menu';
 import { getRouteTitle } from '../utils/route-display';
 import { shareTransitLink } from '../utils/share-transit-link';
 import { showToast } from '../utils/toast';
+import type { MapKey } from './map-key';
+import './map-key';
 
+type FilterPart = { label: string; active: boolean };
 type FilterSummary = {
-  route: { value: string; label: string; active: boolean };
-  system: { value: string; label: string; active: boolean };
-  direction: { value: string; label: string; active: boolean };
+  route: FilterPart;
+  system: FilterPart;
+  direction: FilterPart;
   narrowed: boolean;
 };
-
-/** A route label short enough to sit inside the 48 px filter button. */
-export function shortRouteLabel(routeId: string, routes: IRoute[]): string {
-  if (!/^cmu-/i.test(routeId)) return routeId;
-  const name = routes.find(
-    (route) => route.id.toLowerCase() === routeId.toLowerCase()
-  )?.name;
-  return name?.match(/^([a-z0-9]{1,3})\s+route\b/i)?.[1].toUpperCase() ?? 'CMU';
-}
 
 export function summarizeFilters(state: Readonly<IMapState>): FilterSummary {
   const routeId = state.selectedRouteId;
@@ -43,8 +38,6 @@ export function summarizeFilters(state: Readonly<IMapState>): FilterSummary {
     : '';
   const { prt, cmu } = state.selectedSystems;
   const { inbound, outbound } = state.selectedDirections;
-  const systemValue =
-    prt && cmu ? 'PRT CMU' : prt ? 'PRT' : cmu ? 'CMU' : 'None';
   const systemLabel =
     prt && cmu
       ? 'PRT and CMU shuttles'
@@ -53,8 +46,6 @@ export function summarizeFilters(state: Readonly<IMapState>): FilterSummary {
         : cmu
           ? 'CMU shuttles only'
           : 'no transit system';
-  const directionValue =
-    inbound && outbound ? 'Both' : inbound ? 'In' : outbound ? 'Out' : 'None';
   const directionLabel =
     inbound && outbound
       ? 'both directions'
@@ -64,20 +55,11 @@ export function summarizeFilters(state: Readonly<IMapState>): FilterSummary {
           ? 'outbound only'
           : 'no direction';
   const route = {
-    value: routeId ? shortRouteLabel(routeId, state.availableRoutes) : 'All',
     label: routeId ? routeTitle : 'all routes',
     active: Boolean(routeId)
   };
-  const system = {
-    value: systemValue,
-    label: systemLabel,
-    active: !(prt && !cmu)
-  };
-  const direction = {
-    value: directionValue,
-    label: directionLabel,
-    active: !(inbound && outbound)
-  };
+  const system = { label: systemLabel, active: !(prt && !cmu) };
+  const direction = { label: directionLabel, active: !(inbound && outbound) };
   return {
     route,
     system,
@@ -90,12 +72,38 @@ export function summarizeFilters(state: Readonly<IMapState>): FilterSummary {
   };
 }
 
+const sentenceCase = (text: string): string =>
+  text.charAt(0).toUpperCase() + text.slice(1);
+
+const icon = (name: string, extra = ''): string =>
+  `<span class="material-icons-outlined${extra}" aria-hidden="true">${name}</span>`;
+
+const filterRow = (
+  id: string,
+  key: string,
+  iconName: string,
+  name: string
+): string => `
+  <button type="button" class="map-menu__row" id="${id}">
+    ${icon(iconName)}
+    <span class="map-menu__name" aria-hidden="true">${name}</span>
+    <span class="map-menu__value" data-filter-value="${key}" aria-hidden="true"></span>
+    ${icon('chevron_right', ' map-menu__chevron')}
+  </button>`;
+
 export class MapControls extends HTMLElement {
   private unsubscribe: (() => void) | null = null;
   private clearRequestedAt = 0;
+  private menu: MapMenu | null = null;
 
   connectedCallback(): void {
     this.renderControls();
+    this.menu = new MapMenu(
+      this.querySelector<HTMLButtonElement>('#map-menu-btn')!,
+      this.querySelector<HTMLElement>('#map-menu')!,
+      () => this.querySelector<MapKey>('map-key')?.close(false)
+    );
+    this.menu.connect();
     this.bindControlEvents();
     const state = MapStateManager.getInstance();
     this.unsubscribe?.();
@@ -104,41 +112,48 @@ export class MapControls extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    this.menu?.disconnect();
     this.unsubscribe?.();
     this.unsubscribe = null;
+  }
+
+  closeMenu(): void {
+    this.menu?.close();
   }
 
   private renderControls(): void {
     const canShare = typeof navigator.share === 'function';
     const shareLabel = canShare ? 'Share map view' : 'Copy view link';
     this.innerHTML = `
-      <div class="control-panel">
-        <button type="button" class="circle-btn map-filter-btn" id="route-filter-btn" title="Choose a route" aria-label="Route filter: all routes">
-          <span class="material-icons-outlined" aria-hidden="true">directions_bus</span>
-          <span class="map-filter-btn__value" data-filter-value="route" aria-hidden="true">All</span>
+      <button type="button" class="map-menu__toggle" id="map-menu-btn" title="Filters and map options" aria-label="Filters and map options">
+        ${icon('tune')}
+      </button>
+      <section class="map-menu" id="map-menu" aria-label="Filters and map options">
+        <h2 class="map-menu__heading">Show on map</h2>
+        ${filterRow('route-filter-btn', 'route', 'directions_bus', 'Route')}
+        ${filterRow('system-filter-btn', 'system', 'commute', 'System')}
+        ${filterRow('direction-filter-btn', 'direction', 'sync_alt', 'Direction')}
+        <button type="button" class="map-menu__row map-menu__clear" id="clear-filters-btn" hidden>
+          ${icon('filter_alt_off')}
+          <span class="map-menu__name">Clear all filters</span>
         </button>
-        <button type="button" class="circle-btn map-filter-btn" id="system-filter-btn" title="Choose PRT or CMU shuttles" aria-label="Transit system filter: PRT only">
-          <span class="system-icon" data-filter-value="system" aria-hidden="true">PRT</span>
+        <h2 class="map-menu__heading">Map</h2>
+        <div class="map-menu__zoom" role="group" aria-label="Zoom">
+          ${icon('zoom_in')}
+          <span class="map-menu__name" aria-hidden="true">Zoom</span>
+          <button type="button" data-zoom="zoomOut" aria-label="Zoom out">${icon('remove')}</button>
+          <button type="button" data-zoom="zoomIn" aria-label="Zoom in">${icon('add')}</button>
+        </div>
+        <button type="button" class="map-menu__row" id="layers-btn" aria-label="Map appearance" aria-haspopup="dialog" aria-expanded="false" disabled>
+          ${icon('layers')}
+          <span class="map-menu__name" aria-hidden="true">Map appearance</span>
         </button>
-        <button type="button" class="circle-btn map-filter-btn" id="direction-filter-btn" title="Choose a direction" aria-label="Direction filter: both directions">
-          <span class="material-icons-outlined" aria-hidden="true">sync_alt</span>
-          <span class="map-filter-btn__value" data-filter-value="direction" aria-hidden="true">Both</span>
+        <button type="button" class="map-menu__row" id="copy-view-link-btn" aria-label="${shareLabel}">
+          ${icon(canShare ? 'ios_share' : 'link')}
+          <span class="map-menu__name" aria-hidden="true">${shareLabel}</span>
         </button>
-        <button
-          type="button"
-          class="circle-btn danger map-filter-btn"
-          id="clear-filters-btn"
-          title="Show all routes again"
-          aria-label="Clear all filters"
-          hidden
-        >
-          <span class="material-icons-outlined" aria-hidden="true">filter_alt_off</span>
-          <span class="map-filter-btn__value" aria-hidden="true">Clear</span>
-        </button>
-        <button class="circle-btn" id="copy-view-link-btn" type="button" title="${shareLabel}" aria-label="${shareLabel}">
-          <span class="material-icons-outlined" aria-hidden="true">${canShare ? 'ios_share' : 'link'}</span>
-        </button>
-      </div>
+        <map-key></map-key>
+      </section>
       <span class="view-link-status" role="status" aria-live="polite"></span>
     `;
   }
@@ -157,51 +172,57 @@ export class MapControls extends HTMLElement {
       );
       const button = value?.closest('button');
       if (!value || !button) continue;
-      if (key === 'system') {
-        value.innerHTML = part.value
-          .split(' ')
-          .map((text) => `<span class="system-text">${text}</span>`)
-          .join('');
-      } else value.textContent = part.value;
+      value.textContent = sentenceCase(part.label);
       button.setAttribute('aria-label', `${name}: ${part.label}`);
       button.classList.toggle('is-filtered', part.active);
     }
+    this.syncToggle(
+      summary.narrowed,
+      parts.filter(([, , part]) => part.active).map(([, , part]) => part.label)
+    );
+    this.syncClear(summary.narrowed);
+  }
+
+  private syncToggle(narrowed: boolean, active: string[]): void {
+    const toggle = this.querySelector<HTMLButtonElement>('#map-menu-btn');
+    toggle?.classList.toggle('is-filtered', narrowed);
+    toggle?.setAttribute(
+      'aria-label',
+      ['Filters and map options', active.join(', ')].filter(Boolean).join(': ')
+    );
+  }
+
+  private syncClear(narrowed: boolean): void {
     const clear = this.querySelector<HTMLButtonElement>('#clear-filters-btn');
     if (!clear) return;
-    if (summary.narrowed) {
-      clear.hidden = false;
-      return;
-    }
-    // Move focus before hiding the button so keyboard riders keep their place.
-    if (document.activeElement === clear)
+    // Move focus before hiding the row so keyboard riders keep their place.
+    if (!narrowed && document.activeElement === clear)
       this.querySelector<HTMLButtonElement>('#route-filter-btn')?.focus();
-    clear.hidden = true;
-    if (Date.now() - this.clearRequestedAt < 3000) {
+    clear.hidden = !narrowed;
+    if (!narrowed && Date.now() - this.clearRequestedAt < 3000) {
       this.clearRequestedAt = 0;
       showToast('Filters cleared. Showing all PRT routes.');
     }
   }
 
   private bindControlEvents(): void {
-    const routeBtn = this.querySelector('#route-filter-btn');
-    const systemBtn = this.querySelector('#system-filter-btn');
-    const directionBtn = this.querySelector('#direction-filter-btn');
-    const clearBtn =
-      this.querySelector<HTMLButtonElement>('#clear-filters-btn');
-
-    routeBtn?.addEventListener('click', () =>
-      this.emitFilterEvent('filterRoute')
-    );
-    systemBtn?.addEventListener('click', () =>
-      this.emitFilterEvent('filterSystem')
-    );
-    directionBtn?.addEventListener('click', () =>
-      this.emitFilterEvent('filterDirection')
-    );
-    clearBtn?.addEventListener('click', () => {
+    // Close first so a panel hands focus back to the button beside search.
+    const launch = (selector: string, eventName: string): void =>
+      this.querySelector(selector)?.addEventListener('click', () => {
+        this.menu?.close(true);
+        this.emit(eventName);
+      });
+    launch('#route-filter-btn', 'filterRoute');
+    launch('#system-filter-btn', 'filterSystem');
+    launch('#direction-filter-btn', 'filterDirection');
+    launch('#layers-btn', 'toggleLayers');
+    this.querySelector('#clear-filters-btn')?.addEventListener('click', () => {
       this.clearRequestedAt = Date.now();
-      this.emitFilterEvent('clearFilters');
     });
+    launch('#clear-filters-btn', 'clearFilters');
+    this.querySelectorAll<HTMLElement>('[data-zoom]').forEach((button) =>
+      button.addEventListener('click', () => this.emit(button.dataset.zoom!))
+    );
     const copyBtn = this.querySelector<HTMLButtonElement>(
       '#copy-view-link-btn'
     )!;
@@ -218,7 +239,7 @@ export class MapControls extends HTMLElement {
     });
   }
 
-  private emitFilterEvent(eventName: string): void {
+  private emit(eventName: string): void {
     this.dispatchEvent(new CustomEvent(eventName, { bubbles: true }));
   }
 }

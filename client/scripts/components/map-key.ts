@@ -1,30 +1,11 @@
 import { createBusIcon } from '../utils/bus-icon';
 import { createLocationIcon } from '../utils/location-icon';
 import { createStopIcon } from '../utils/stop-icon';
+import type { MapControls } from './map-controls';
 import type { IOnboardingTutorialElement } from './onboarding-tutorial';
 
-/** A small disclosure keeps symbol explanations available without covering the map. */
+/** Symbol explanations, disclosed in place inside the map menu. */
 export class MapKey extends HTMLElement {
-  private readonly onOutside = (event: Event) => {
-    if (event.target instanceof Node && !this.contains(event.target))
-      this.close(false);
-  };
-  // The panel opens upward from its toggle. Stop it below the search bar so
-  // the heading and first symbol are never hidden on a short phone screen.
-  private readonly fitPanel = (): void => {
-    const panel = this.querySelector<HTMLElement>('.map-key__panel');
-    const toggle = this.querySelector<HTMLElement>('.map-key__toggle');
-    if (!panel || !toggle || panel.hidden) return;
-    const container = this.closest('.map-container');
-    const search = container?.querySelector('.search-bar');
-    const ceiling =
-      Math.max(
-        container?.getBoundingClientRect().top ?? 0,
-        search?.getBoundingClientRect().bottom ?? 0
-      ) + 10;
-    const panelBottom = toggle.getBoundingClientRect().top - 10;
-    panel.style.maxHeight = `${Math.max(160, Math.floor(panelBottom - ceiling))}px`;
-  };
   private readonly onEscape = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && this.isOpen()) {
       event.preventDefault();
@@ -35,7 +16,9 @@ export class MapKey extends HTMLElement {
   connectedCallback(): void {
     this.innerHTML = `
       <button type="button" class="map-key__toggle" aria-expanded="false" aria-controls="map-key-panel">
-        <span class="material-icons-outlined" aria-hidden="true">info</span>Map key
+        <span class="material-icons-outlined" aria-hidden="true">info</span>
+        <span class="map-menu__name">Map key</span>
+        <span class="material-icons-outlined map-menu__chevron" aria-hidden="true">expand_more</span>
       </button>
       <section id="map-key-panel" class="map-key__panel" aria-labelledby="map-key-title" hidden>
         <h2 id="map-key-title">Reading the map</h2>
@@ -75,24 +58,25 @@ export class MapKey extends HTMLElement {
       const open = !this.isOpen();
       this.querySelector('button')!.setAttribute('aria-expanded', String(open));
       this.querySelector<HTMLElement>('.map-key__panel')!.hidden = !open;
-      if (open) {
-        this.fitPanel();
-        window.addEventListener('resize', this.fitPanel);
-      } else window.removeEventListener('resize', this.fitPanel);
+      // Show the first symbols without asking the rider to scroll for them.
+      if (open) this.scrollIntoView?.({ block: 'start' });
     });
-    document.addEventListener('pointerdown', this.onOutside);
     this.querySelector('.map-key__guide')!.addEventListener('click', () => {
-      this.close(true);
-      document.querySelector<IOnboardingTutorialElement>('onboarding-tutorial')
-        ?.start(this.querySelector<HTMLButtonElement>('.map-key__toggle')!);
+      const opener =
+        document.querySelector<HTMLElement>('#map-menu-btn') ??
+        this.querySelector<HTMLElement>('.map-key__toggle')!;
+      this.close(false);
+      document.querySelector<MapControls>('map-controls')?.closeMenu();
+      opener.focus({ preventScroll: true });
+      document
+        .querySelector<IOnboardingTutorialElement>('onboarding-tutorial')
+        ?.start(opener);
     });
     document.addEventListener('keydown', this.onEscape);
   }
 
   disconnectedCallback(): void {
-    document.removeEventListener('pointerdown', this.onOutside);
     document.removeEventListener('keydown', this.onEscape);
-    window.removeEventListener('resize', this.fitPanel);
   }
 
   private isOpen(): boolean {
@@ -101,11 +85,10 @@ export class MapKey extends HTMLElement {
     );
   }
 
-  private close(restoreFocus: boolean): void {
+  close(restoreFocus: boolean): void {
     if (!this.isOpen()) return;
     this.querySelector('button')!.setAttribute('aria-expanded', 'false');
     this.querySelector<HTMLElement>('.map-key__panel')!.hidden = true;
-    window.removeEventListener('resize', this.fitPanel);
     if (restoreFocus) this.querySelector('button')!.focus();
   }
 }

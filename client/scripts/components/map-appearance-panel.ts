@@ -3,6 +3,7 @@ import {
   type MapAppearance
 } from '../../../common/map-appearance';
 import { readMapAppearance, writeMapAppearance } from '../utils/map-appearance';
+import { focusInMenu } from '../utils/map-menu';
 
 /** Cosmetic choices are shared by the browser and the hosted iOS view. */
 export class MapAppearancePanel extends HTMLElement {
@@ -140,8 +141,7 @@ export class MapAppearancePanel extends HTMLElement {
     document
       .getElementById('layers-btn')
       ?.setAttribute('aria-expanded', 'false');
-    if (restoreFocus)
-      document.getElementById('layers-btn')?.focus({ preventScroll: true });
+    if (restoreFocus) focusInMenu(document.getElementById('layers-btn'));
   }
 
   private setFocused(enabled: boolean, moveFocus = true): void {
@@ -150,9 +150,7 @@ export class MapAppearancePanel extends HTMLElement {
     const exit = this.querySelector<HTMLButtonElement>('.map-focus-exit')!;
     exit.hidden = !enabled;
     if (moveFocus)
-      (enabled ? exit : document.getElementById('layers-btn'))?.focus({
-        preventScroll: true
-      });
+      focusInMenu(enabled ? exit : document.getElementById('layers-btn'));
   }
 
   private save(): void {
@@ -195,7 +193,6 @@ export class MapAppearancePanel extends HTMLElement {
           ', ' +
           this.value.overlay
       );
-      launch.title = 'Map appearance';
       launch.setAttribute(
         'aria-pressed',
         String(

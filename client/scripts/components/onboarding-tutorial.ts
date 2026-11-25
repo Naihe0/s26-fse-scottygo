@@ -16,42 +16,32 @@ const topics: GuideTopic[] = [
       'Search by name, route number or stop ID. Use the Routes and Stops buttons to narrow mixed results.'
   },
   {
-    target: '.nearby-stops__launch',
+    target: '#map-menu-btn',
+    title: 'Choose what the map shows',
+    description:
+      'Filter by route, transit system or direction, and clear those filters. The map style, sharing and map key are here too.'
+  },
+  {
+    target: '#explore-btn',
     title: 'Find a place to board',
     description:
-      'Nearby stops compares the walk with predicted arrival times. Tap a stop to see its arrivals.'
+      'Explore opens Near me, your saved places and, with a route chosen, its stops and buses.'
   },
   {
-    target: '#route-filter-btn',
-    title: 'Choose a route',
-    description: 'Choose a route to see its line, stops and buses on the map.'
-  },
-  {
-    target: '#system-filter-btn',
-    title: 'Choose a transit system',
+    target: '.map-popup-tab',
+    title: 'Return to a selection',
     description:
-      'Show Pittsburgh Regional Transit, CMU shuttles or both systems.'
-  },
-  {
-    target: '#direction-filter-btn',
-    title: 'Choose a direction',
-    description: 'Use the direction filter to show inbound or outbound service.'
-  },
-  {
-    target: '#clear-filters-btn',
-    title: 'Reset filters',
-    description: 'Clear the current filters to see other routes.'
-  },
-  {
-    target: '.rider-shortcuts__trigger',
-    title: 'Reopen a saved stop',
-    description:
-      'My places holds your saved stops, places and route views for this browser and account.'
+      'A route, stop or bus you put away waits here. Tap its name to open its card again.'
   },
   {
     target: '#bell-btn:enabled',
     title: 'Follow route updates',
     description: 'Use the bell to save this route and find its service updates.'
+  },
+  {
+    target: '#recenter-btn',
+    title: 'Return to where you are',
+    description: 'Move the map back to your location.'
   },
   {
     // The section bar is first in the header; the menu remains the fallback.
@@ -89,7 +79,7 @@ export class OnboardingTutorial
     if (!this.steps.length) return;
     this.index = 0;
     this.returnTo =
-      opener ?? document.querySelector<HTMLElement>('.map-key__toggle');
+      opener ?? document.querySelector<HTMLElement>('#map-menu-btn');
     this.spotlight = document.createElement('div');
     this.spotlight.className = 'tutorial-spotlight';
     this.spotlight.setAttribute('aria-hidden', 'true');

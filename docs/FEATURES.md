@@ -33,13 +33,13 @@ Before each iteration, rehearse all main flows on the preceding accepted release
 | UC06 | Rider chooses an overlapping map object | Map tap |
 | UC07 | Rider searches for a route or platform | Search routes or stops |
 | UC08 | Rider compares boarding locations | Near me → Nearby stops |
-| UC09 | Rider explores a route and transfers | Explore route |
+| UC09 | Rider explores a route and transfers | Explore → Stops and buses |
 | UC10 | Waiting rider compares departures | Selected stop card |
 | UC11 | Rider locates and follows a bus | Bus marker / route Buses tab |
 | UC12 | Rider walks to a selected stop | Directions |
 | UC13 | Rider keeps and reopens personal shortcuts | My places |
 | UC14 | Rider shares or resumes a public map view | Share map view / Share stop |
-| UC15 | Rider follows route updates | Saved routes / map bell |
+| UC15 | Rider follows route updates | Saved routes / route card |
 | UC16 | Rider reads relevant notices | Alerts → Transit updates |
 | UC17 | Rider receives a foreground live report | An open signed-in page |
 | UC18 | Rider reports bus conditions | Bus card → Report |
@@ -90,14 +90,14 @@ Before each iteration, rehearse all main flows on the preceding accepted release
 
 **UC03-M**
 
-1. Open **Map key**. **Reading the map** identifies Reported bus, Estimated movement, Delayed location, Bus stop, Your location, Planning location and Routes & detours.
+1. Open **Filters and map options**, then **Map key**. **Reading the map** identifies Reported bus, Estimated movement, Delayed location, Bus stop, Your location, Planning location and Routes & detours.
 2. Tap **Take the map tour**. The guide highlights an available control and names its action.
 3. Use **Next** until the final step, then **Finish**. The guide closes and focus returns to its opener.
 
 **Alternate flows.**
 
 - **UC03-A1 — Skip and replay.** Choose **End tour** or Escape. The tour closes; reopen it from Map key. First-use completion is recorded for that account when the guide finishes or ends.
-- **UC03-A2 — Explore nonlinearly.** Select a **Jump to topic** entry, use **Back**, and resize/rotate. The correct control is highlighted, the card stays within the viewport and focused controls remain usable. Close Map key with an outside tap or Escape.
+- **UC03-A2 — Explore nonlinearly.** Select a **Jump to topic** entry, use **Back**, and resize/rotate. The correct control is highlighted, the card stays within the viewport and focused controls remain usable. Escape folds Map key; a second Escape or an outside tap closes the menu.
 
 **Finish/cancel.** Ending the guide leaves the map available and changes no map selection. **Test method.** Browser fixture/Hosted replay; map-guide-flow, map-key and feedback tests. VoiceOver, touch rotation and real browser-bar movement require device evidence.
 
@@ -125,15 +125,15 @@ Before each iteration, rehearse all main flows on the preceding accepted release
 
 **UC05-M**
 
-1. Tap **Filter routes**. In **Choose a route**, type a route number/name, select its row, then **Show route**. The chosen route's line, stops and buses are shown according to enabled systems/directions.
-2. Open **Filter transit systems**, change the PRT/CMU switches and tap **Apply**. Open **Filter route directions**, change **Show Inbound/Show Outbound**, then Apply. Confirm the visible service matches the committed settings, and that each filter button shows its committed value (for example **61C**, **PRT CMU**, **In**) with a ring while it narrows the map.
-3. Tap **Clear all filters**, which appears only while a filter or scheduled time narrows the map. The normal unfiltered map scope returns, the buttons read **All**, **PRT** and **Both**, and a short confirmation appears; a later route choice remains available.
+1. Open **Filters and map options** and choose **Route**. In **Choose a route**, type a route number/name, select its row, then **Show route**. The chosen route's line, stops and buses are shown according to enabled systems/directions.
+2. From the same menu choose **System**, change the PRT/CMU switches and tap **Apply**. Choose **Direction**, change **Show Inbound/Show Outbound**, then Apply. Confirm the visible service matches the committed settings, that each row shows its committed value (for example **Route 61C**, **PRT and CMU shuttles**, **Inbound only**), and that the closed menu's button carries a dot while anything narrows the map.
+3. Choose **Clear all filters**, which appears only while a filter or scheduled time narrows the map. The normal unfiltered map scope returns, the rows read **All routes**, **PRT only** and **Both directions**, the dot goes, and a short confirmation appears; a later route choice remains available.
 
 **Alternate flows.**
 
 - **UC05-A1 — Stage or cancel a route.** Search by published name, change **List order**, select a route and choose **Cancel** or close. The committed route stays unchanged. **All routes** → **Show all routes** applies the broad scope. An exact/unique search plus Enter, or a **Recent** route button, applies that choice directly. An ordinary delayed map refresh must preserve an open filter draft.
 - **UC05-A2 — Read service context.** Select a route line or its overlap choice to open route information. Read operating days, direction/headsign and first/last trip, notices and detours when supplied. Test one-direction service and absent schedule data. Existing public links may restore date/time filters; the current toolbar has no date/time picker. Clear filters removes that restored restriction.
-- **UC05-A3 — Change appearance immediately.** Open **Map appearance**. Select **Streets** or **Satellite with street names**, then a named **Map overlay**. Both remain combined. On Streets, toggle **Stronger street labels**. Changes apply immediately; close and reload to verify persistence. **Focus on map** hides search/route tools; **Show map controls** restores them. **Reset appearance** restores Streets, no overlay and ordinary labels. Blocked storage shows the session-only message. Opening a secondary picker from a card/recovery action must reveal its controls.
+- **UC05-A3 — Change appearance immediately.** Open **Map appearance** from the same menu. Select **Streets** or **Satellite with street names**, then a named **Map overlay**. Both remain combined. On Streets, toggle **Stronger street labels**. Changes apply immediately; close and reload to verify persistence. **Focus on map** hides search/route tools; **Show map controls** restores them. **Reset appearance** restores Streets, no overlay and ordinary labels. Blocked storage shows the session-only message. Opening a secondary picker from a card/recovery action must reveal its controls.
 - **UC05-A4 — Recover startup or missing geometry.** Delay or fail catalog/geometry loading. Observe a loading/unavailable notice without losing map controls. Retry or wait for the announced automatic recovery; the latest committed selection wins over older responses.
 
 **Finish/cancel.** Filter Cancel discards a draft. Closing appearance retains its already-applied choices; appearance is browser-wide cosmetic state. **Test method.** Browser fixture scope, draft, appearance and focus recovery; Hosted route/schedule checks; map-filter-controls, route-control-interactions, transit-startup-recovery, map-appearance/panel and provider tests.
@@ -180,7 +180,7 @@ Before each iteration, rehearse all main flows on the preceding accepted release
 
 **UC08-M**
 
-1. Tap **Near me** to open **Nearby stops**. Confirm the stated search origin and platform list.
+1. Open **Explore → Near me** to open **Nearby stops**. Confirm the stated search origin and platform list.
 2. Compare each platform's public ID, direction/distance, approximate walk and checked arrival preview. A departure before the walk finishes is identified separately from a later reachable preview.
 3. Select the desired stop card. Nearby closes, the map centers on the platform and its arrival card opens.
 
@@ -198,9 +198,9 @@ Before each iteration, rehearse all main flows on the preceding accepted release
 
 **UC09-M**
 
-1. Tap **Explore route**. Verify the route title and active **Stops** tab.
+1. Open **Explore → Stops and buses**, or **Stops and buses** on the route card. Verify the route title and active **Stops** tab.
 2. Read the route's published name and nearest boarding stop. Search by street, stop number or connection; the nearest suggestion now follows that search. Expand **Stop options** to choose a **Stop direction** or ordering, then select a named platform. The explorer closes and that stop opens on the map.
-3. Reopen Explore route, choose **Buses**, and select a listed bus. Its marker centers and bus card opens. Reopen and choose **Show full route** to fit the currently visible route geometry.
+3. Reopen it, choose **Buses**, and select a listed bus. Its marker centers and bus card opens. Reopen and choose **Show full route** to fit the currently visible route geometry.
 
 **Alternate flows.**
 
@@ -257,7 +257,7 @@ Before each iteration, rehearse all main flows on the preceding accepted release
 **Alternate flows.**
 
 - **UC11-A1 — Inspect context.** Expand **Details**. Read supplied route name, speed, measured GPS timestamp and straight-line distance to the reported position; switch **Bus speed unit**. Tap the reported platform when provided, **View this route and its stops**, or **Alerts** to open that context. Missing provider fields stay unreported.
-- **UC11-A2 — Pause and resume.** While following, drag the map. The control becomes **Resume follow**; tap it to resume. Minimizing/closing, selecting a different target, starting Directions or hiding the bus ends follow mode.
+- **UC11-A2 — Pause and resume.** While following, drag the map. The control becomes **Resume**; tap it to resume. Minimizing/closing, selecting a different target, starting Directions or hiding the bus ends follow mode.
 - **UC11-A3 — Interpret uncertainty.** Replay stopped, delayed, stale, missing, duplicate and correcting fixes, detours, outage/recovery and background resume. Keep one marker per bus, reconcile corrections by the supported smooth movement, and expose estimated/delayed state. When prediction confidence/horizon is exhausted the marker waits for a newer fix rather than moving indefinitely. Reduced-motion preference reduces animation. Delayed reporting disables Report until fresh GPS returns.
 
 **Finish/cancel.** Closing leaves the map; follow ends. **Test method.** Browser fixture follow/details; Hosted live buses and supplied fields; vehicle-motion-replay, vehicle-motion-tracker and vehicle-tracker tests with measured input/output traces. Physical ride accuracy, battery use and background timing remain device observations.
@@ -303,7 +303,7 @@ Before each iteration, rehearse all main flows on the preceding accepted release
 **UC13-M**
 
 1. Open a stop card and tap **Save stop**. The control changes to Saved. If My places has no saved stops, **Find nearby stops** opens discovery directly; save a platform there to begin the collection.
-2. Open **My places → Saved stops**. Find the same platform and select it. Its current transit record/arrival card opens on the map.
+2. Open **Explore → My places → Saved stops**. Find the same platform and select it. Its current transit record/arrival card opens on the map.
 3. Reload and reopen My places. The saved platform remains when browser storage is available.
 
 **Alternate flows.**
@@ -341,7 +341,7 @@ Before each iteration, rehearse all main flows on the preceding accepted release
 
 1. Open **Saved routes** from navigation, then **+ Add route**. In **Add a route**, search its number/name and select an unsaved route's add action.
 2. Confirm the route appears and the saved count increases. Read its short saved/updated date; tap that date to reveal the exact Pittsburgh timestamp, and tap again to collapse it. Close the sheet and open **Live map** or **Route updates** from its card.
-3. Return to the route on the map. The map bell reflects the saved state and can toggle the subscription.
+3. Return to the route on the map. The route card's **Subscribe/Subscribed** action reflects the saved state and can toggle the subscription.
 
 **Alternate flows.**
 
@@ -474,6 +474,7 @@ This is a new ten-round series beyond e06755c. Every round first runs the comple
 | 4 · Explore platforms and connections | Live route 61C had 79 inbound stops. On a phone the search and first stop were below the initial view. Searching 9898 found Lysle but kept an unrelated nearest platform at CMU; an unmatched search had no clear action. Platform 4407 listed seven transfer routes as plain text. | ① Keep stop search visible and disclose secondary options. ② Match the nearest suggestion to the query with a clear-search recovery and explicit planning origin. ③ Save or share platforms from contextual More actions. ④ Explore named connecting routes and return to the original platform/list state. ⑤ Refresh a healthy empty or populated stop list in place. | Complete before/after gates passed; after: 71 suites, 939 assertions, 7 native policy tests, both engines and operator dashboard, with evidence for 89 flow IDs. UC09-A1/A3/A4 cover search recovery, platform actions, connecting-route return, slow loading and healthy-empty refresh. Actual PRT checks passed in WebKit and Chrome at 393px and 320px; the first stop moved from y861 to y567 in the comparable 659px-high phone view. The Buses tab retains Show full route. |
 | 5 · Keep and revisit useful updates | On the live 393×659 phone view, the first of 23 agency notices began at y642. Saved route 71C read “Subscribed 1138h ago”; its 320px card squeezed the route name between four columns. Notices had no saved-copy action, and returning from their links lost the reading context. | ① Compact the primary inbox controls and disclose secondary filters. ② Read short saved-route dates and expand an exact Pittsburgh timestamp. ③ Keep saved-route cards and their actions usable at 320px. ④ Save up to 30 account-scoped notice copies with truthful current-feed status. ⑤ Restore the same inbox history entry's filters, open notices and reading position, while giving new interactions priority. | Full baseline `47e907c` and cumulative candidate `c6e908d` passed. After-gate: 73 suites / 976 assertions, 7 native policy tests, 91 documented flows, both browser engines and operator dashboard. Actual phone first-notice position improved from y642 to y373 at 393×659; 320/393 layouts and date disclosure passed. UC15-A1 and UC16-A5/A6 cover dates, reading-list persistence/failures and return cancellation. Actual-feed acceptance also passed menu → Alerts → route map → Back → remove saved copy in WebKit and Chrome. Accepted for release. |
 | 6 · Walk to the right departure | The actual 7117 journey showed Bus 3552 on 61A due in 12 minutes and a 216 m, 3-minute walk with four steps. The rider had to leave directions to recheck arrivals, reread the whole step list, and reopen the stop after reaching it; no boarding buffer or map-app continuation was available. | ① Refresh the same selected departures with explicit check, pause and missing states. ② Switch directly to the platform arrivals board. ③ Read and advance one walking step manually. ④ Set a 0/2/5-minute boarding buffer. ⑤ Continue the walking route in Apple or Google Maps with the correct origin. | Complete before/after gates passed. After: 75 suites / 1,024 assertions, 7 native policy tests, both engines and operator, 95 mapped flow IDs. UC12-A4 through A8 cover fresh/paused/missing visits, manual reading, buffers, links and boarding handoff. Actual PRT and Google walking checks passed in WebKit and Chrome at 320px portrait, 393px portrait and 667px landscape. |
+| 8 · Clear the map and keep one card at a time | On a 393×739 phone the idle map carried 12 controls: search, the four-button filter toolbar, layers, zoom in/out, location, map key and three separate Near me, My places and Explore route buttons. Choosing a route, a bus and then a stop raised that to 29, with the bell, the tracking pill, minimized tabs and the card stacked along the bottom; 68% of the map was covered. | ① Use one **Filters and map options** menu beside search for filters, Clear, appearance, sharing, the key and, on phones, zoom; a dot marks a narrowed map. ② Open Near me, My places and Stops and buses from one **Explore** button. ③ See one card at a time; other selections wait as named chips above it, and nothing sits under the card. ④ Read a route card with its bus count, **Stops and buses**, **Subscribe** and folded service hours; Close keeps the route as a chip. ⑤ Keep a stop's Directions, Save and Share in one row that stays visible while arrivals scroll, and, held sideways, use a side card with search and chips beside it. | Candidate, not yet released. Idle phone controls fell from 12 to 4 (map covered 23% → 10%); route, bus and stop from 29 to 19 (68% → 64%); everything minimized from 20 to 8 (27% → 16%). Desktop idle went from 12 to 6. Locally: 101 suites / 1,442 unit tests, 10 iOS host tests, lint and typechecks; all 20 interactive steps in desktop Chrome and in an iPhone 15 profile on Chromium. Layouts reviewed at 320×568, 393×659, 393×739, 667×375, 852×393 and 1280×820. WebKit, the `--with-db` gate and a physical iPhone were not checked. |
 | 7 · Move between sections and read the map | On a 393×659 phone, Saved routes, Alerts and Account were reachable only through the menu, with no sign of the current section. The route, system and direction buttons looked the same whether or not they narrowed the map, and Clear was always shown. The open map key ran under the search bar. At 320×568 the stop card reached the search bar and the toolbar met the shortcuts; 667×375 landscape stacked the toolbar into the right-hand controls. The iOS host showed a white status strip above the maroon header. | ① Reach Map, Saved routes, Alerts and Account in one tap from a phone tab bar or the wide header; the current section is marked, tapping it again returns to the top without reloading, and Map reopens the last map view. ② Read each filter's committed value on its button, with a ring while it narrows the map; Clear appears only while something is narrowed, confirms the reset and keeps keyboard focus in the toolbar. ③ Open a map key that fits between the search bar and its toggle; the route bell stays hidden until it can act. ④ Use a compact toolbar on short phones and a horizontal toolbar with bottom-sheet panels in landscape, all clear of the section bar. ⑤ Open the iOS app edge to edge, with light status text over the header and a branded loading screen (app 1.1.0). | Candidate `37418ea` with dependency fix `b6e83eb` is live on Render. Locally: 98 suites / 1,422 unit tests, 10 iOS host tests, lint and typechecks; all 20 interactive steps in desktop Chrome and in an iPhone 15 profile on Chromium; alternate paths without a database (70 suites / 988 assertions); operator dashboard on Chromium. In CI the iOS simulator build and launch passed. CI-CD's tests passed, but its production audit failed on new Mongoose advisories; after the update to 8.24.8 (`b6e83eb`), CI-CD passed in full, including the MongoDB suites. The full `--with-db` gate and WebKit were not available locally. Physical-iPhone checks remain pending. |
 
 R1 also repaired a confirmed live search failure: the deployed Google project rejected the legacy autocomplete interface. The picker now uses [Places API (New)](https://developers.google.com/maps/documentation/javascript/legacy/places-migration-autocomplete), with loading/error feedback, keyboard selection and stale-response cancellation. Candidate checks using the actual production key selected Carnegie Library of Pittsburgh — Main (Oakland), verified the proposed label before saving, and verified the stored coordinates in phone WebKit and desktop Chrome.
@@ -481,6 +482,10 @@ R1 also repaired a confirmed live search failure: the deployed Google project re
 R7 product candidate: `37418ea3d8df08fd5e9b1d22a7c985eb04ab88bb`. Local evidence: `private/rider-rehearsals/flow-07-candidate-2026-11-13/`. This round did not run the recorded `round.mjs --with-db` gate: no loopback MongoDB or WebKit was installed on the release machine. The interactive phone run therefore used an iPhone 15 viewport in Chromium, and the database-backed suites rely on the CI run. The first phone run failed UC16 after a return from a notice's route map. The page had restored the rider's position correctly, but the expanded notice's map link now sat under the section bar, and the rehearsal measured the card before the scroll needed to reach it. The rehearsal now measures where the rider taps, and the UC20 gate runs the new host-color checks. Reviews at 320×568 and 667×375 led to the compact and landscape toolbars. Toasts, live notices, the stop card and bottom controls sit above the section bar, while dialogs, the map chooser and the tour still cover it. Edge-to-edge drawing, status-bar contrast and the home-indicator gap still need checking on a physical iPhone. Release: CI-CD on `37418ea` failed only its production `npm audit`, on four high-severity Mongoose advisories for 8.0.0–8.24.6 published after R6. `b6e83eb` moves to 8.24.8, the patched 8.x release, chosen over a release from the previous day. The unit suites passed locally and the full CI-CD run passed before the docs commit. Render served `b6e83eb` with GTFS ready.
 
 ![The phone map shows route 61C filtered, Clear, and the section bar with Map current. Controlled rehearsal data; map tiles are not loaded.](wireframes/current/section-bar-filters-phone.png)
+
+R8 measurements count the visible buttons and inputs on the map and the share of map points covered, in the same controlled states before and after. The stop card stays the largest element on a phone: its arrivals are the content. The route card's Close now minimizes it to a chip, because clearing a route belongs to the search box and **Clear all filters**. The live-tracking pill appears only for delayed, partial or unavailable tracking; the route card carries the normal bus count. Phone zoom buttons return in **Focus on map**, which hides the menu.
+
+![A phone map with route 61C and bus 4100 as chips above an open stop card for Forbes at Campus, with Directions, Save and Share in one row. Controlled rehearsal data; map tiles are not loaded.](wireframes/current/map-dock-phone.png)
 
 R6 accepted product candidate: `eb4740a4d7fdcc93632f0eeda8c4c00190d40f24`. Full published baseline evidence: `private/rider-rehearsals/flow-06-before-2026-11-06T06-27-40-724Z/results.json`; accepted cumulative evidence: `private/rider-rehearsals/flow-06-accept-2026-11-06T06-44-59-327Z/results.json`. Actual checks selected PRT departures at stop 7117, retained manual step 2 across refreshed arrivals, applied a five-minute boarding buffer, inspected both map-app URLs, and returned directly to the same stop board. Review also fixed planned-origin GPS interference and stale walking estimates after background return, including when no bus is selected. Scheduled departure summaries now identify schedule times. The eight physical-iPhone checks remain pending; external OS Maps launching is included in that boundary.
 
@@ -636,9 +641,9 @@ Acceptance: 16 new behavior tests cover range filtering, sorting, cancellation, 
 
 ### Round 3 — accepted
 
-**Explore route** provides a direction-specific stop browser, a nearest boarding stop from the current planning origin, a list of buses shown by the map filters, and **Show full route**. Stops are searchable and displayed alphabetically; the API does not provide a verified trip stop sequence. Selecting a list item centers its map object. A chosen stop remains marked even outside the current route layer.
+**Stops and buses** (in Explore, or on the route card) provides a direction-specific stop browser, a nearest boarding stop from the current planning origin, a list of buses shown by the map filters, and **Show full route**. Stops are searchable and displayed alphabetically; the API does not provide a verified trip stop sequence. Selecting a list item centers its map object. A chosen stop remains marked even outside the current route layer.
 
-The bus card's **Follow** action keeps the displayed bus position centered at most once per second. Dragging pauses it; **Resume follow** explicitly starts it again. Closing/minimizing the card, selecting a different map target, entering directions, or hiding the bus stops follow mode. It follows the same reported/estimated marker and does not change GPS freshness.
+The bus card's **Follow** action keeps the displayed bus position centered at most once per second. Dragging pauses it; **Resume** explicitly starts it again. Closing/minimizing the card, selecting a different map target, entering directions, or hiding the bus stops follow mode. It follows the same reported/estimated marker and does not change GPS freshness.
 
 Acceptance: route explorer, vehicle tracker, renderer and provider tests cover cancellation, hidden-direction behavior, stopped follow state, stale selection, and viewport fitting. Phone browser checks used route 61C and bus 3518: switching to Outbound retained the Morewood search and returned stop 7117; list selection opened that bus; Follow → drag → Resume → Stop worked; route overview changed zoom 17 to 11. The selected-stop lifecycle also covers a platform outside the visible layers.
 
@@ -705,7 +710,10 @@ These interactions cover the main rider flows: find a route or stop, refine the 
 | Direction filter | Show inbound, outbound, or both. CMU loop services may have only one available direction. |
 | Shared schedule filters | A shared map URL can carry date/time filters for scheduled service; the current map toolbar exposes route, system, and direction controls. Schedule filters do not simulate future bus positions. |
 | Route paths and stops | View colored route geometry, direction cues, stop markers, and available detour overlays. Selected routes receive stronger emphasis. |
-| Zoom and recenter | Adjust the view or return to a close view around your location, approximately a 200-meter radius where the viewport allows it. |
+| Zoom and recenter | Adjust the view or return to a close view around your location, approximately a 200-meter radius where the viewport allows it. Phones zoom with two fingers or the menu's Zoom row; the location button stays on the map. |
+| Filters and map options | One menu beside search for route, system and direction filters, Clear, Map appearance, sharing and the map key. A dot on its button shows that the map is narrowed. |
+| Explore | Near me, My places and, with a route chosen, its stops and buses. |
+| Selection chips | A route, stop or bus you put away waits as a named chip above the open card or at the bottom of the map. Tap it to reopen that card. |
 | Map key | Explain route, stop, bus, estimated-position, delayed-position, and personal-location symbols. |
 | Clear all filters | Restore default route/date/time/system/direction filters and close their panels. A chosen planning location is preserved. |
 | Copy view link | Share the current route and filters. Coordinates, planned locations, query strings, and account tokens are excluded. A manual-copy dialog appears if clipboard access fails. |
@@ -725,7 +733,7 @@ The screenshots are captures of the current app in a local preview, replacing th
 
 ## Map appearance
 
-The layers button opens **Map appearance**. Choose the base and overlay separately; both choices preserve ScottyGo buses, platforms and route selection. Satellite includes street names. **Stronger street labels** increases road-map text contrast. These display preferences stay in the same browser; private browsing or blocked storage falls back to the current session. **Focus on map** temporarily hides search, filters and discovery tools, retaining transit markers, zoom, GPS and the **Show map controls** button. Escape also restores the controls. Opening the starting-point picker, a route explorer or a report dialog restores the tools automatically without taking keyboard focus away from that flow. **Reset appearance** returns to streets with no extra overlay.
+**Map appearance** opens from the filters and map options menu. Choose the base and overlay separately; both choices preserve ScottyGo buses, platforms and route selection. Satellite includes street names. **Stronger street labels** increases road-map text contrast. These display preferences stay in the same browser; private browsing or blocked storage falls back to the current session. **Focus on map** temporarily hides search, filters and discovery tools, retaining transit markers, zoom, GPS and the **Show map controls** button. Escape also restores the controls. Opening the starting-point picker, a route explorer or a report dialog restores the tools automatically without taking keyboard focus away from that flow. **Reset appearance** returns to streets with no extra overlay.
 
 ![Map appearance choices on the live map in phone WebKit.](wireframes/current/map-appearance-phone.png)
 

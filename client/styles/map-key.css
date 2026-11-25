@@ -1,51 +1,12 @@
 map-key {
-  position: absolute;
-  left: 20px;
-  bottom: calc(36px + var(--app-safe-bottom));
-  z-index: 24;
+  display: block;
   color: #334155;
 }
-.map-key__toggle {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  background: #fff;
-  color: inherit;
-  font:
-    500 12px 'Inter',
-    sans-serif;
-  box-shadow: 0 2px 8px #0f172a14;
-  cursor: pointer;
-}
-.map-key__toggle .material-icons-outlined {
-  font-size: 18px;
-}
-.map-key__toggle:hover,
-.map-key__toggle[aria-expanded='true'] {
-  background: #f1f5f9;
-}
-.map-key__toggle:focus-visible {
-  outline: 3px solid #2563eb;
-  outline-offset: 3px;
+.map-key__toggle[aria-expanded='true'] .map-menu__chevron {
+  transform: rotate(180deg);
 }
 .map-key__panel {
-  position: absolute;
-  bottom: 54px;
-  left: 0;
-  width: 260px;
-  max-width: calc(100vw - 104px);
-  max-height: calc(100dvh - 200px);
-  overflow-y: auto;
-  box-sizing: border-box;
-  padding: 18px 16px;
-  border: 1px solid #e2e8f0;
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 8px 28px #0f172a1f;
+  padding: 4px 12px 8px;
 }
 .map-key__panel[hidden] {
   display: none;
@@ -101,18 +62,6 @@ map-key {
 .map-key__lines i + i {
   border-color: #e9462f;
 }
-@media (max-width: 600px) {
-  map-key {
-    left: 16px;
-    bottom: calc(16px + var(--app-safe-bottom));
-  }
-}
-@media (max-height: 600px) {
-  .map-key__panel {
-    max-height: calc(100dvh - 150px);
-  }
-}
-
 /* The guide stays inside the visible map after an orientation change. */
 .rider-guide.tutorial-popup {
   inset: auto;

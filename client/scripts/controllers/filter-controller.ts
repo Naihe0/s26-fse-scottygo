@@ -24,10 +24,16 @@ import { RouteRenderer, type RouteData } from '../renderers/route-renderer';
 import {
   MAP_POPUP_ID,
   dismissPopup,
+  dockPopup,
+  hasPopup,
   minimizePopup,
   prepareForNewPopup,
   registerActivePopup
 } from '../utils/map-popup';
+import '../components/route-bell';
+import type { IRouteBellElement } from '../components/route-bell';
+import { TRACKING_SUMMARY } from '../components/live-tracking-status';
+import { shortRouteLabel } from '../utils/route-display';
 import { VehicleTracker } from '../trackers/vehicle-tracker';
 import { DirectionsController } from './directions-controller';
 import { PredictionController } from './prediction-controller';
@@ -971,6 +977,40 @@ export class FilterController {
   // Route Info Popup
   // -------------------------------------------------------------------
 
+  /** The route whose chip or card is currently in the map dock. */
+  private dockedRoute = '';
+
+  /**
+   * Keep the selected route reachable as a chip whenever its card is closed,
+   * including when the route arrived by link, search or Back.
+   */
+  syncRouteChip(): void {
+    const routeId = this.getCurrentState().selectedRouteId;
+    const [dockedId] = this.dockedRoute.split('|');
+    if (dockedId && dockedId !== routeId) {
+      this.dockedRoute = '';
+      dismissPopup('route');
+    }
+    if (!routeId) return;
+    const { routeName, routeColor, badge } = this.getRouteInfoContext(routeId);
+    const signature = this.routeSignature(routeId);
+    if (signature === this.dockedRoute && hasPopup('route')) return;
+    this.dockedRoute = signature;
+    dockPopup(
+      'route',
+      routeName,
+      () => void this.showRouteInfoPopup(routeId),
+      badge,
+      routeColor
+    );
+  }
+
+  /** What the route card or chip shows, so a renamed route updates it. */
+  private routeSignature(routeId: string): string {
+    const { routeName, routeColor, badge } = this.getRouteInfoContext(routeId);
+    return [routeId, badge, routeName, routeColor].join('|');
+  }
+
   /**
    * Show the Route Info popup for the selected route.
    * Fetches schedule, alerts, and detours from the backend.
@@ -981,16 +1021,14 @@ export class FilterController {
   ): Promise<void> {
     if (!isCurrent()) return;
     prepareForNewPopup('route');
+    // The card may open before the selection reaches syncRouteChip.
+    this.dockedRoute = this.routeSignature(routeId);
 
-    const { routeName, routeColor } = this.getRouteInfoContext(routeId);
-    const { popup, body } = this.createRouteInfoPopupShell(
-      routeName,
-      routeColor,
-      routeId
-    );
+    const { routeColor } = this.getRouteInfoContext(routeId);
+    const { popup, body } = this.createRouteInfoPopupShell(routeId);
 
     this.attachRouteInfoPopup(popup);
-    this.bindRouteInfoMinimize(popup, routeId, routeName, routeColor);
+    this.bindRouteInfoCard(popup, routeId);
     this.pendingRouteBody = body;
 
     try {
@@ -998,7 +1036,6 @@ export class FilterController {
         body,
         popup,
         routeId,
-        routeName,
         routeColor,
         isCurrent
       );
@@ -1008,28 +1045,27 @@ export class FilterController {
   }
 
   /**
-   * Resolve route name and color for route-info popup rendering.
+   * Resolve route name, badge and color for the route card and its chip.
    */
   private getRouteInfoContext(routeId: string): {
     routeName: string;
     routeColor: string;
+    badge: string;
   } {
     const state = this.getCurrentState();
     const route = this.findAvailableRoute(routeId, state);
-    const routeName = route?.name || routeId;
+    const routeName =
+      route?.name && route.name !== routeId ? route.name : `Route ${routeId}`;
     const routeColor = this.resolveRouteColor(routeId, route ?? null);
+    const badge = shortRouteLabel(routeId, state.availableRoutes);
 
-    return { routeName, routeColor };
+    return { routeName, routeColor, badge };
   }
 
   /**
    * Build route-info popup shell with header + loading body.
    */
-  private createRouteInfoPopupShell(
-    routeName: string,
-    routeColor: string,
-    routeId: string
-  ): {
+  private createRouteInfoPopupShell(routeId: string): {
     popup: HTMLElement;
     body: HTMLElement;
   } {
@@ -1037,130 +1073,73 @@ export class FilterController {
     popup.id = MAP_POPUP_ID;
     popup.className = 'map-popup';
 
-    popup.appendChild(
-      this.createRouteInfoHeader(routeName, routeColor, routeId)
-    );
-
     const body = this.createRouteInfoBody();
-    popup.appendChild(body);
+    popup.append(
+      this.createRouteInfoHeader(routeId),
+      this.createRouteInfoStatus(),
+      this.createRouteInfoActions(),
+      body
+    );
 
     return { popup, body };
   }
 
   /**
-   * Build popup header section (icon, title, minimize control).
+   * Build popup header section (route badge, name, close control). The route
+   * stays on the map after closing, so Close leaves its chip in the dock.
    */
-  private createRouteInfoHeader(
-    routeName: string,
-    routeColor: string,
-    routeId: string
-  ): HTMLElement {
+  private createRouteInfoHeader(routeId: string): HTMLElement {
+    const { routeName, routeColor, badge } = this.getRouteInfoContext(routeId);
     const header = document.createElement('div');
     header.className = 'map-popup__header';
 
-    const icon = document.createElement('span');
-    icon.className =
-      'material-icons-outlined map-popup__icon map-popup__icon--route';
-    icon.style.color = routeColor;
-    icon.textContent = 'route';
+    const routeBadge = document.createElement('span');
+    routeBadge.className = 'map-popup__route-badge';
+    routeBadge.style.background = routeColor;
+    routeBadge.textContent = badge;
 
     const title = document.createElement('strong');
     title.className = 'map-popup__title';
     title.textContent = routeName;
 
-    const subscribeBtn = this.createRouteSubscribeButton(routeId);
-
-    const minimizeButton = document.createElement('button');
-    minimizeButton.className = 'map-popup__minimize';
-    minimizeButton.setAttribute('aria-label', 'Minimize');
-    minimizeButton.innerHTML = '&minus;';
-
     const closeButton = document.createElement('button');
+    closeButton.type = 'button';
     closeButton.className = 'map-popup__close';
     closeButton.setAttribute('aria-label', 'Close');
     closeButton.innerHTML = '&times;';
 
-    header.appendChild(icon);
-    header.appendChild(title);
-    header.appendChild(subscribeBtn);
-    const explore = document.createElement('button');
-    explore.type = 'button';
-    explore.className = 'map-popup__subscribe';
-    explore.dataset.exploreRoute = 'true';
-    explore.setAttribute('aria-label', 'Explore stops and buses');
-    explore.title = 'Stops and buses';
-    explore.innerHTML = '<span class="material-icons-outlined" aria-hidden="true">format_list_bulleted</span>';
-    header.appendChild(explore);
-    const headerSpacer = document.createElement('span');
-    headerSpacer.className = 'map-popup__header-spacer';
-    header.appendChild(headerSpacer);
-    header.appendChild(minimizeButton);
-    header.appendChild(closeButton);
-
+    header.append(routeBadge, title, closeButton);
     return header;
   }
 
-  /**
-   * Create a subscribe bell button for the route info popup header.
-   */
-  private createRouteSubscribeButton(routeId: string): HTMLButtonElement {
-    const authService = AuthService.getInstance();
-    const isSubscribed = authService.isRouteSubscribed(routeId);
-
-    const btn = document.createElement('button');
-    btn.className = 'map-popup__subscribe';
-    if (isSubscribed) btn.classList.add('map-popup__subscribe--active');
-    btn.setAttribute(
-      'aria-label',
-      isSubscribed ? 'Unsubscribe from route' : 'Subscribe to route'
+  /** The live bus count, kept current by the tracking status. */
+  private createRouteInfoStatus(): HTMLElement {
+    const status = document.createElement('div');
+    status.className = 'map-popup__subheader';
+    status.setAttribute(TRACKING_SUMMARY, '');
+    status.setAttribute('role', 'status');
+    const current = document.querySelector<HTMLElement>(
+      '.live-tracking-status:not([hidden])'
     );
-    btn.title = isSubscribed ? 'Unsubscribe from route' : 'Subscribe to route';
+    status.dataset.state = current?.dataset.state ?? 'loading';
+    status.textContent =
+      current?.querySelector('.live-tracking-status__label')?.textContent ??
+      'Finding buses';
+    return status;
+  }
 
-    const bellIcon = document.createElement('span');
-    bellIcon.className = 'material-icons-outlined map-popup__subscribe-icon';
-    bellIcon.textContent = isSubscribed
-      ? 'notifications'
-      : 'notifications_none';
-    btn.appendChild(bellIcon);
-
-    const label = document.createElement('span');
-    label.className = 'map-popup__subscribe-label';
-    label.textContent = isSubscribed ? 'Subscribed' : 'Subscribe';
-    btn.appendChild(label);
-
-    btn.addEventListener('click', () => {
-      const currentlySubscribed = btn.classList.contains(
-        'map-popup__subscribe--active'
-      );
-      const eventName = currentlySubscribed
-        ? 'bellUnsubscribe'
-        : 'bellSubscribe';
-
-      btn.classList.toggle('map-popup__subscribe--active');
-      const icon = btn.querySelector('.map-popup__subscribe-icon');
-      const lbl = btn.querySelector('.map-popup__subscribe-label');
-      const nowSubscribed = btn.classList.contains(
-        'map-popup__subscribe--active'
-      );
-      if (icon)
-        icon.textContent = nowSubscribed
-          ? 'notifications'
-          : 'notifications_none';
-      if (lbl) lbl.textContent = nowSubscribed ? 'Subscribed' : 'Subscribe';
-      btn.title = nowSubscribed
-        ? 'Unsubscribe from route'
-        : 'Subscribe to route';
-      btn.setAttribute('aria-label', btn.title);
-
-      document.dispatchEvent(
-        new CustomEvent(eventName, {
-          detail: { routeId },
-          bubbles: true
-        })
-      );
-    });
-
-    return btn;
+  private createRouteInfoActions(): HTMLElement {
+    const actions = document.createElement('div');
+    actions.className = 'map-popup__actions route-info__actions';
+    const explore = document.createElement('button');
+    explore.type = 'button';
+    explore.className = 'map-popup__action-btn';
+    explore.dataset.exploreRoute = 'true';
+    explore.setAttribute('aria-label', 'Explore stops and buses');
+    explore.innerHTML =
+      '<span class="material-icons-outlined" aria-hidden="true">format_list_bulleted</span><span aria-hidden="true">Stops and buses</span>';
+    actions.append(explore, document.createElement('route-bell'));
+    return actions;
   }
 
   /**
@@ -1212,7 +1191,6 @@ export class FilterController {
     body: HTMLElement,
     popup: HTMLElement,
     routeId: string,
-    routeName: string,
     routeColor: string,
     isCurrent: () => boolean
   ): Promise<void> {
@@ -1225,9 +1203,6 @@ export class FilterController {
       }
 
       this.renderRouteInfoBody(body, schedule, routeColor);
-
-      // Re-bind minimize after body replaced
-      this.bindRouteInfoMinimize(popup, routeId, routeName, routeColor);
     } catch (err) {
       if (!isCurrent() || !popup.isConnected) return;
       console.error('Error fetching route schedule:', err);
@@ -1243,22 +1218,26 @@ export class FilterController {
     schedule: IRouteSchedule,
     routeColor: string
   ): void {
-    const sections = [
-      this.buildRouteInfoOperatingDaysSection(
-        schedule.operatingDays,
-        routeColor
-      )
-    ];
-
-    if (schedule.directions.length > 0) {
-      sections.push(this.buildRouteInfoHoursSection(schedule));
-    }
+    // Disruptions affect this trip; the timetable stays one tap away.
+    const sections: string[] = [];
     if (schedule.alerts.length > 0) {
       sections.push(this.buildRouteInfoAlertsSection(schedule));
     }
     if (schedule.detours.length > 0) {
       sections.push(this.buildRouteInfoDetoursSection(schedule));
     }
+    const timetable = [
+      this.buildRouteInfoOperatingDaysSection(
+        schedule.operatingDays,
+        routeColor
+      )
+    ];
+    if (schedule.directions.length > 0) {
+      timetable.push(this.buildRouteInfoHoursSection(schedule));
+    }
+    sections.push(
+      `<details class="route-info__timetable"><summary>Service days and hours</summary>${timetable.join('')}</details>`
+    );
 
     body.innerHTML = sections.join('');
   }
@@ -1364,46 +1343,30 @@ export class FilterController {
   }
 
   /**
-   * Bind the minimize button on the route info popup.
+   * Bind the route card's controls when it opens, and again when its cached
+   * markup is restored from the dock.
    */
-  private bindRouteInfoMinimize(
-    popup: HTMLElement,
-    routeId: string,
-    routeName: string,
-    routeColor: string
-  ): void {
-    const minBtn = popup.querySelector('.map-popup__minimize');
-    if (!minBtn) return;
-    // Remove old listeners by cloning
-    const fresh = minBtn.cloneNode(true);
-    minBtn.replaceWith(fresh);
-    const onRestore = () =>
-      this.rebindRouteInfoPopupEvents(routeId, routeName, routeColor);
-    fresh.addEventListener('click', () => {
-      minimizePopup('route', routeName, onRestore, undefined, routeColor);
-    });
-    registerActivePopup('route', routeName, onRestore, undefined, routeColor);
+  private bindRouteInfoCard(popup: HTMLElement, routeId: string): void {
+    const { routeName, routeColor, badge } = this.getRouteInfoContext(routeId);
+    const onRestore = () => {
+      const restored = document.getElementById(MAP_POPUP_ID);
+      if (!restored) return;
+      const status = restored.querySelector(`[${TRACKING_SUMMARY}]`);
+      status?.replaceWith(this.createRouteInfoStatus());
+      this.bindRouteInfoCard(restored, routeId);
+    };
+    popup
+      .querySelector('.map-popup__close')
+      ?.addEventListener('click', () =>
+        minimizePopup('route', routeName, onRestore, badge, routeColor)
+      );
+    registerActivePopup('route', routeName, onRestore, badge, routeColor);
 
-    const closeBtn = popup.querySelector('.map-popup__close');
-    if (closeBtn) {
-      const freshClose = closeBtn.cloneNode(true);
-      closeBtn.replaceWith(freshClose);
-      freshClose.addEventListener('click', () => dismissPopup('route'));
-    }
-  }
-
-  /**
-   * Re-bind event listeners on the route info popup after restoring from a docked tab.
-   */
-  private rebindRouteInfoPopupEvents(
-    routeId: string,
-    routeName: string,
-    routeColor: string
-  ): void {
-    const popup = document.getElementById(MAP_POPUP_ID);
-    if (!popup) return;
-
-    this.bindRouteInfoMinimize(popup, routeId, routeName, routeColor);
+    const bell = popup.querySelector<IRouteBellElement>('route-bell');
+    bell?.showBell?.(
+      routeId,
+      AuthService.getInstance().isRouteSubscribed(routeId)
+    );
   }
 
   // -------------------------------------------------------------------

@@ -1,9 +1,10 @@
 /**
  * Route Bell Component
- * A subscribe/unsubscribe toggle shown when a route is selected on the map.
+ * The subscribe/unsubscribe action on the route card.
  */
 
 export interface IRouteBellElement extends HTMLElement {
+  readonly routeId: string | null;
   showBell(routeId: string, isSubscribed: boolean): void;
   hideBell(): void;
 }
@@ -15,8 +16,9 @@ export class RouteBell extends HTMLElement implements IRouteBellElement {
   connectedCallback(): void {
     this.classList.add('is-disabled');
     this.innerHTML = `
-      <button class="circle-btn bell-btn" id="bell-btn" title="Subscribe to route" aria-label="Subscribe to route" aria-pressed="false" disabled>
-        <span class="material-icons-outlined">notifications_none</span>
+      <button type="button" class="map-popup__action-btn bell-btn" id="bell-btn" title="Subscribe to route" aria-label="Subscribe to route" aria-pressed="false" disabled>
+        <span class="material-icons-outlined" aria-hidden="true">notifications_none</span>
+        <span class="bell-btn__label" aria-hidden="true">Subscribe</span>
       </button>
     `;
 
@@ -31,6 +33,10 @@ export class RouteBell extends HTMLElement implements IRouteBellElement {
         })
       );
     });
+  }
+
+  get routeId(): string | null {
+    return this.currentRouteId;
   }
 
   showBell(routeId: string, isSubscribed: boolean): void {
@@ -58,6 +64,9 @@ export class RouteBell extends HTMLElement implements IRouteBellElement {
       this.subscribed ? 'Unsubscribe from route' : 'Subscribe to route'
     );
     icon.textContent = this.subscribed ? 'notifications' : 'notifications_none';
+    btn.querySelector('.bell-btn__label')!.textContent = this.subscribed
+      ? 'Subscribed'
+      : 'Subscribe';
     btn.classList.toggle('bell-subscribed', this.subscribed);
     btn.setAttribute(
       'title',

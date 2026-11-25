@@ -1,5 +1,6 @@
 import type { ILatLng } from '../../../common/map.interface';
 import { haversineMeters } from '../../../common/geo';
+import { focusInMenu } from '../utils/map-menu';
 import { copyStopLink } from '../utils/stop-link';
 import {
   clearRecentShortcuts,
@@ -116,16 +117,14 @@ export class RiderShortcuts extends HTMLElement {
     this.cancelChoice?.();
     this.cancelChoice = undefined;
     this.dialog?.close();
-    if (this.returnFocus?.isConnected) this.returnFocus.focus();
+    if (this.returnFocus?.isConnected) focusInMenu(this.returnFocus);
   }
 
   private build(): void {
     this.innerHTML = '';
-    const trigger = button(
-      'My places',
-      () => this.open(),
-      'rider-tools-button rider-shortcuts__trigger'
-    );
+    const trigger = button('', () => this.open(), 'rider-shortcuts__trigger');
+    trigger.innerHTML =
+      '<span class="rider-tools__label">My places<small>Saved stops, places and map views</small></span>';
     trigger.setAttribute('aria-haspopup', 'dialog');
     const icon = document.createElement('span');
     icon.className = 'material-icons-outlined';

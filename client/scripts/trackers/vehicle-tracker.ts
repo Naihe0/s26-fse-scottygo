@@ -1040,7 +1040,10 @@ export class VehicleTracker {
     const nextStop = document.createElement('a');
     nextStop.className = 'bus-popup__next-stop';
     nextStop.hidden = true;
-    content.append(routeName, positionState, nextStop);
+    const overview = document.createElement('div');
+    overview.className = 'bus-popup__overview';
+    overview.append(routeName, positionState);
+    content.append(overview, nextStop);
 
     const more = document.createElement('details');
     more.className = 'bus-popup__more';
@@ -1401,7 +1404,7 @@ export class VehicleTracker {
     );
     button.querySelector('strong')!.textContent = following
       ? this.followPaused
-        ? 'Resume follow'
+        ? 'Resume'
         : 'Following'
       : 'Follow';
     button.title = following

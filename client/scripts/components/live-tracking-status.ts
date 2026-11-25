@@ -7,6 +7,9 @@ export type TrackingState =
   | 'partial'
   | 'paused';
 
+/** The route card repeats the current status in place of the map pill. */
+export const TRACKING_SUMMARY = 'data-tracking-summary';
+
 /** Persistent, quiet feedback for the currently tracked route(s). */
 export class LiveTrackingStatus {
   private element: HTMLDetailsElement | null = null;
@@ -22,7 +25,7 @@ export class LiveTrackingStatus {
       paused: 'Tracking paused'
     };
     if (state === 'live') {
-      const count = message.match(/^(\d+ buses? tracked)/);
+      const count = message.match(/^(\d+ bus(?:es)? tracked)/);
       if (count) return count[1];
     }
     return labels[state];
@@ -64,6 +67,12 @@ export class LiveTrackingStatus {
     // Preserve an open disclosure and avoid repeat announcements on every poll.
     if (label.textContent !== concise) label.textContent = concise;
     if (description.textContent !== message) description.textContent = message;
+    const summary = document.querySelector<HTMLElement>(
+      `[${TRACKING_SUMMARY}]`
+    );
+    if (!summary) return;
+    summary.dataset.state = state;
+    if (summary.textContent !== concise) summary.textContent = concise;
   }
 
   hide(): void {

@@ -126,55 +126,8 @@ app-header {
   transform: scale(0.95);
 }
 
-.circle-btn.danger {
-  background: #f3f4f6;
-}
-
-.circle-btn.danger:hover {
-  background: #fee2e2;
-  color: #dc2626;
-}
-
 .circle-btn[hidden] {
   display: none;
-}
-
-/* Filter buttons read their committed value, e.g. "61C", "In" or "PRT". */
-.map-filter-btn {
-  position: relative;
-  flex-direction: column;
-  gap: 1px;
-  line-height: 1;
-}
-
-.map-filter-btn .material-icons-outlined {
-  font-size: 20px;
-}
-
-.map-filter-btn__value {
-  max-width: 40px;
-  overflow: hidden;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.1px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.map-filter-btn .system-icon .system-text:only-child {
-  font-size: 12px;
-}
-
-.map-filter-btn.is-filtered {
-  color: var(--app-brand-strong, #86142b);
-  background: var(--app-brand-soft, #fbecf0);
-  box-shadow:
-    0 0 0 2px var(--app-brand, #a71936),
-    0 2px 8px rgba(0, 0, 0, 0.15);
-}
-
-#clear-filters-btn .material-icons-outlined {
-  font-size: 18px;
 }
 
 /* Transit Search Component */
@@ -182,11 +135,11 @@ app-header {
   display: flex;
   position: absolute;
   top: 16px;
-  left: 50%;
+  /* Centered together with the 48px map menu button beside it. */
+  left: calc(50% - 29px);
   transform: translateX(-50%);
-  max-width: 520px;
-  width: calc(100% - 32px);
-  gap: 10px;
+  max-width: 462px;
+  width: calc(100% - 90px);
   z-index: 30;
 }
 
@@ -361,86 +314,6 @@ app-header {
   font-size: 14px;
 }
 
-/* Layers button */
-.layers-btn {
-  flex: 0 0 48px;
-  width: 48px;
-  min-width: 48px;
-  height: 48px;
-  min-height: 48px;
-  border-radius: 50%;
-  background: var(--primary);
-  color: white;
-  border: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  box-shadow: 0 2px 6px rgba(196, 18, 48, 0.3);
-  transition: all 0.2s ease;
-}
-
-.layers-btn .material-icons-outlined {
-  font-size: 22px;
-}
-
-.layers-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(196, 18, 48, 0.4);
-}
-
-.layers-btn:active {
-  transform: translateY(0);
-}
-
-/* Map Controls Component */
-.control-panel {
-  position: absolute;
-  left: 20px;
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(12px);
-  border-radius: 20px;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
-  z-index: 20;
-}
-
-/* Route Bell Component — sits above the zoom panel */
-route-bell {
-  position: absolute;
-  right: 20px;
-  /* 36px (zoom-panel bottom) + 3×48px (buttons) + 2×8px (gaps) + 8px (gap to bell) = 204px */
-  bottom: 204px;
-  display: block;
-  z-index: 20;
-}
-
-/* The follow bell only appears once there is a route to follow. */
-route-bell.is-disabled {
-  display: none;
-}
-
-.bell-btn.bell-subscribed {
-  background: var(--primary);
-  color: white;
-}
-
-/* Zoom Controls Component */
-.zoom-panel {
-  position: absolute;
-  right: 20px;
-  bottom: 36px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  z-index: 20;
-}
-
 /* Dark Mode Toggle Component */
 
 /* System Toggle Component */
@@ -463,22 +336,6 @@ route-bell.is-disabled {
   font-size: 14px;
   font-weight: 500;
   color: var(--gray-800);
-}
-
-/* System Icon in Map Controls */
-.system-icon {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-  gap: 2px;
-}
-
-.system-text {
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.3px;
 }
 
 /* Generic Toggle Filter Panel Component */
@@ -836,62 +693,15 @@ input:checked + .slider:before {
 @media (max-width: 768px) {
   .search-bar {
     top: 12px;
+    left: 12px;
+    transform: none;
     max-width: none;
-    width: calc(100% - 24px);
-  }
-
-  .control-panel {
-    left: 16px;
-  }
-
-  /* The section bar below the map already separates these from the edge. */
-  .zoom-panel {
-    right: 16px;
-    bottom: calc(16px + var(--app-safe-bottom));
-  }
-
-  route-bell {
-    right: 16px;
-    bottom: calc(184px + var(--app-safe-bottom)); /* 16 + 160 + 8 */
+    width: calc(100% - 82px);
   }
 
   .system-panel {
     right: 16px;
     top: 90px;
-  }
-
-  .toggle-filter-panel {
-    left: 80px;
-  }
-
-  .route-selector-panel {
-    left: 80px;
-  }
-
-  .map-popup {
-    position: fixed;
-    top: auto;
-    bottom: calc(
-      100vh - 100dvh + var(--app-tabbar-height) + var(--app-safe-bottom)
-    );
-    left: 0;
-    transform: none;
-    border-radius: 16px 16px 0 0;
-    width: 100%;
-    max-width: 100%;
-    max-height: 40dvh;
-    overflow: hidden;
-    padding-bottom: calc(14px + var(--app-safe-bottom));
-  }
-}
-@media (max-width: 768px) and (max-height: 650px) {
-  .map-container:not(:has(#map-popup, #directions-panel)) map-key {
-    left: auto;
-    right: 84px;
-  }
-  .map-container:not(:has(#map-popup, #directions-panel)) .map-key__panel {
-    left: auto;
-    right: 0;
   }
 }
 
@@ -1066,42 +876,53 @@ input:checked + .slider:before {
 
 .map-popup {
   position: absolute;
-  bottom: calc(24px + var(--app-safe-bottom));
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: var(--map-bottom);
+  left: var(--map-left);
   z-index: 500;
-  width: min(380px, calc(100% - 32px));
-  max-height: calc(50vh - var(--app-safe-bottom));
-  overflow: hidden;
+  width: min(380px, calc(100% - var(--map-left) - var(--map-right)));
+  /* Leaves the search row and the dock row above the card uncovered. */
+  max-height: min(60dvh, 560px, calc(100% - 140px));
+  --card-x: 16px;
+  --card-y: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  background: rgba(255, 255, 255, 0.97);
-  backdrop-filter: blur(12px);
+  background: #fff;
   border-radius: 16px;
-  padding: 14px 16px;
+  padding: var(--card-y) var(--card-x);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
   font-size: 14px;
   color: #1f2937;
-  animation: mapPopupSlideUp 0.25s ease-out;
+  animation: mapPopupSlideUp 0.2s ease-out;
 }
 
 @keyframes mapPopupSlideUp {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(16px);
+    transform: translateY(16px);
   }
   to {
     opacity: 1;
-    transform: translateX(-50%) translateY(0);
+    transform: none;
   }
 }
 
 /* ── Shared structural elements ─── */
 
+/* The name and its buttons stay put while a long card scrolls. Sticky edges
+   are measured inside the card's padding, hence the negative offset. */
 .map-popup__header {
+  position: sticky;
+  top: calc(-1 * var(--card-y));
+  z-index: 2;
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 6px;
+  margin: calc(-1 * var(--card-y)) calc(-1 * var(--card-x)) 0;
+  padding: var(--card-y) var(--card-x) 0;
+  background: #fff;
 }
 
 .map-popup__icon {
@@ -1125,50 +946,25 @@ input:checked + .slider:before {
   white-space: nowrap;
 }
 
-/* When a spacer is present (route popup), title should shrink-wrap its text */
-.map-popup__header:has(.map-popup__header-spacer) .map-popup__title {
-  flex: 0 1 auto;
-}
-
-.map-popup__header-spacer {
-  flex: 1;
-}
-
-.map-popup__close {
-  margin-left: auto;
-  background: none;
-  border: none;
-  font-size: 22px;
-  line-height: 1;
-  cursor: pointer;
-  color: #6b7280;
-  padding: 0 2px;
-}
-
-.map-popup__close:hover {
-  color: #1f2937;
-}
-
 .map-popup__subheader {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 10px;
   font-size: 12px;
-  color: #6b7280;
-  margin: 2px 0 10px 28px;
+  color: #5b6575;
+  margin: 0 0 6px;
 }
 
 /* ── Stop-specific content ─── */
 
-.map-popup:has(.stop-arrival-board) {
-  /* Stay below the search bar inside a map shortened by the section bar. */
-  max-height: min(68dvh, 600px, calc(100% - 100px));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
 .stop-arrival-board { flex: 0 0 auto; min-width: 0; }
 .stop-arrival-board [data-watch-selected] { width: 100%; min-height: 44px; border: 1px solid #d7b9c2; border-radius: 10px; color: #8b1734; background: #fff4f7; font: inherit; font-weight: 600; cursor: pointer; margin-top: 8px; }
 .stop-arrival-board [data-watch-selected][hidden], .departure-watch[hidden] { display: none; }
 .stop-arrival-board[data-watching="true"] > :not(.arrival-board__bar):not(.departure-watch),
 .stop-arrival-board[data-watching="true"] .arrival-board__bar details,
-.map-popup--watching > :is(.map-popup__walk-time, .map-popup__directions-btn, .map-popup__shortcut-actions) { display: none !important; }
+.map-popup--watching .map-popup__walk-time,
+.map-popup--watching > .map-popup__stop-actions { display: none !important; }
 .stop-arrival-board[data-watching="true"] .arrival-board__bar { justify-content: flex-end; }
 .map-popup--watching { background: #fff; }
 .departure-watch { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
@@ -1228,7 +1024,6 @@ input:checked + .slider:before {
 .arrival-board__options select { font-size: 16px; min-height: 44px; max-width: 13em; }
 .arrival-board__hint { color: #4b5563; font-size: 12px; align-items: center; }
 .arrival-board__hint[hidden] { display: none; }
-.stop-arrival-board .map-popup__list { max-height: min(26dvh, 220px); overflow-y: auto; }
 .stop-arrival-board .map-popup__arrival {
   width: 100%; min-height: 44px; font: inherit; color: inherit;
   text-align: start; border: none; border-bottom: 1px solid #e1e5e9;
@@ -1677,81 +1472,32 @@ bus-report-form.is-open .bus-report-backdrop {
 /* Dark mode */
 
 /* ============================================
-   ROUTE POPUP – SUBSCRIBE BELL BUTTON
-   ============================================ */
-
-.map-popup__subscribe {
-  background: none;
-  border: 1px solid #d1d5db;
-  cursor: pointer;
-  color: #6b7280;
-  padding: 2px 8px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  font-family: inherit;
-  transition:
-    color 0.15s,
-    background 0.15s,
-    border-color 0.15s;
-}
-
-.map-popup__subscribe-icon {
-  font-size: 16px;
-}
-
-.map-popup__subscribe-label {
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.map-popup__subscribe:hover {
-  color: #1f2937;
-  background: rgba(0, 0, 0, 0.06);
-  border-color: #9ca3af;
-}
-
-.map-popup__subscribe--active {
-  color: var(--primary);
-  border-color: var(--primary);
-}
-
-.map-popup__subscribe--active:hover {
-  color: var(--primary);
-  background: rgba(0, 0, 0, 0.06);
-}
-
-/* ============================================
    STOP POPUP – MINIMIZE BUTTON (TUC4 A3)
    ============================================ */
 
-.map-popup__minimize {
-  background: none;
+.map-popup__minimize,
+.map-popup__close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  margin: -10px 0;
   border: none;
+  border-radius: 12px;
+  background: none;
+  color: #5b6575;
   font-size: 22px;
   line-height: 1;
   cursor: pointer;
-  color: #6b7280;
-  padding: 0 2px;
-  font-weight: bold;
 }
+.map-popup__minimize { font-weight: bold; }
+/* Full touch targets without widening the gap between the two buttons. */
+.map-popup__close { margin-right: -12px; }
+.map-popup__minimize + .map-popup__close { margin-left: -10px; }
 
-.map-popup__minimize:hover {
-  color: #1f2937;
-}
-
-.map-popup__close {
-  background: none;
-  border: none;
-  font-size: 20px;
-  line-height: 1;
-  cursor: pointer;
-  color: #6b7280;
-  padding: 0 2px;
-}
-
+.map-popup__minimize:hover,
 .map-popup__close:hover {
+  background: #f3f4f6;
   color: #1f2937;
 }
 
@@ -1760,12 +1506,9 @@ bus-report-form.is-open .bus-report-backdrop {
    ============================================ */
 
 .map-popup__walk-time {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 0 2px;
-  font-size: 0.82rem;
-  color: #4b5563;
+  gap: 2px;
 }
 
 .map-popup__walk-icon {
@@ -1782,13 +1525,13 @@ bus-report-form.is-open .bus-report-backdrop {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  width: 100%;
-  flex-shrink: 0;
-  margin-top: 10px;
-  padding: 10px 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
   border: none;
-  border-radius: 10px;
-  background: #4285f4;
+  border-radius: 12px;
+  background: #2f6fde;
   color: #fff;
   font-size: 14px;
   font-weight: 600;
@@ -1797,7 +1540,7 @@ bus-report-form.is-open .bus-report-backdrop {
 }
 
 .map-popup__directions-btn:hover {
-  background: #3367d6;
+  background: #255fc6;
 }
 
 .map-popup__directions-btn .material-icons-outlined {
@@ -1811,11 +1554,10 @@ bus-report-form.is-open .bus-report-backdrop {
 
 .directions-panel {
   position: absolute;
-  top: 60px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: var(--map-edge);
+  left: var(--map-left);
   z-index: 500;
-  width: min(380px, calc(100% - 32px));
+  width: min(380px, calc(100% - var(--map-left) - var(--map-right)));
   background: #fff;
   backdrop-filter: blur(12px);
   border-radius: 14px;
@@ -1823,10 +1565,10 @@ bus-report-form.is-open .bus-report-backdrop {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.16);
   font-size: 14px;
   color: #1f2937;
-  max-height: calc(100% - 100px);
+  max-height: calc(100% - 96px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  animation: mapPopupSlideUp 0.25s ease-out;
+  animation: mapPopupSlideUp 0.2s ease-out;
 }
 
 .directions-panel__header {
@@ -2051,21 +1793,6 @@ bus-report-form.is-open .bus-report-backdrop {
 }
 
 /* ============================================
-   DISABLED FILTER CONTROLS (directions mode)
-   ============================================ */
-
-map-controls.directions-active .control-panel {
-  pointer-events: none;
-  opacity: 0.35;
-}
-
-toggle-panel.directions-active,
-route-selector-panel.directions-active {
-  pointer-events: none;
-  opacity: 0.35;
-}
-
-/* ============================================
    LOCATION SEARCH COMPONENT
    ============================================ */
 
@@ -2234,7 +1961,7 @@ location-search {
 
 .planned-location-popup {
   position: absolute;
-  bottom: 100px;
+  bottom: calc(var(--map-bottom) + var(--map-card-space, 0px) + 64px);
   left: 50%;
   transform: translateX(-50%);
   background: #fff;
@@ -2316,78 +2043,6 @@ location-search {
 }
 
 /* ============================================
-   DOCKED POPUP TAB (minimised state)
-   ============================================ */
-
-#map-popup-tabs {
-  position: absolute;
-  bottom: calc(16px + var(--app-safe-bottom));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 500;
-  display: flex;
-  gap: 8px;
-  pointer-events: none;
-  max-width: calc(100% - 32px);
-}
-
-.map-popup-tab {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 16px;
-  background: rgba(255, 255, 255, 0.97);
-  backdrop-filter: blur(12px);
-  border-radius: 24px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 500;
-  color: #1f2937;
-  animation: mapPopupSlideUp 0.2s ease-out;
-  white-space: nowrap;
-  overflow: hidden;
-  pointer-events: auto;
-}
-
-.map-popup-tab:hover {
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
-}
-
-.map-popup-tab__arrow {
-  font-size: 20px;
-  color: #6b7280;
-}
-
-.map-popup-tab__badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 600;
-  background: #4285f4;
-}
-
-.map-popup-tab__label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-@media (max-width: 480px) {
-  .map-popup-tab .map-popup-tab__label {
-    display: none;
-  }
-  /* When there's no badge (stop/bus tab), keep the arrow visible */
-  .map-popup-tab {
-    padding: 8px 12px;
-  }
-}
-
-/* ============================================
    ROUTE INFO POPUP
    ============================================ */
 
@@ -2397,6 +2052,18 @@ location-search {
   text-align: center;
   color: #6b7280;
   font-size: 13px;
+}
+
+.route-info__timetable > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  list-style: none;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .route-info__section {
@@ -2628,76 +2295,8 @@ location-search {
   }
 }
 
-/* Leave the bottom filter button reachable on short landscape screens. */
-@media (min-width: 700px) and (max-height: 500px) {
-  map-key {
-    left: 112px;
-  }
-}
-
-/* A compact discovery dock keeps less frequent tools within thumb reach. */
-.rider-tools {
-  position: absolute;
-  z-index: 110;
-  bottom: calc(88px + var(--app-safe-bottom));
-  left: 90px;
-  right: 84px;
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  pointer-events: none;
-}
-.rider-tools > * { pointer-events: auto; }
-.rider-tools-button {
-  min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid #d9e0e8;
-  border-radius: 14px;
-  background: #fff;
-  color: #18303b;
-  font: 600 12px 'Inter', sans-serif;
-  box-shadow: 0 2px 8px #0f172a14;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.rider-tools-button:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
-.map-container:has(#map-popup) .rider-tools:not(:has(dialog[open])),
-.map-container:has(#directions-panel) .rider-tools { display: none; }
-@media (min-width: 769px) {
-  .rider-tools { bottom: 36px; left: 150px; right: 100px; }
-}
-@media (max-width: 768px) {
-  .rider-tools { bottom: calc(16px + var(--app-safe-bottom)); left: 14px; right: 84px; }
-  .rider-tools > * { flex: 1; min-width: 0; }
-  .rider-tools > * > button {
-    width: 100%;
-    min-height: 52px;
-    padding: 6px 3px;
-    flex-direction: column;
-    justify-content: center;
-    gap: 3px;
-    font-size: 10px;
-    white-space: nowrap;
-  }
-  .map-container:not(:has(#map-popup, #directions-panel)) map-key {
-    bottom: calc(80px + var(--app-safe-bottom));
-  }
-}
-
-/* Short phone maps: a tighter filter column leaves the map and dock clear. */
-@media (max-width: 768px) and (max-height: 760px) {
-  .control-panel {
-    padding: 8px;
-    gap: 8px;
-    border-radius: 18px;
-  }
-  .control-panel .circle-btn {
-    width: 44px;
-    height: 44px;
-  }
-}
-
-.bus-popup__route-name { margin: 0 0 5px; color: #53637a; font-size: 13px; overflow-wrap: anywhere; }
+.bus-popup__overview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
+.bus-popup__route-name { margin: 0; color: #334155; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .bus-popup__route-name[hidden], .bus-popup__next-stop[hidden] { display: none; }
 .bus-popup__next-stop[href], .bus-popup__route-link {
   display: flex; align-items: center; min-height: 44px; color: #8a1934;
@@ -2705,35 +2304,3 @@ location-search {
 }
 .bus-popup__units { display: flex; justify-content: space-between; align-items: center; min-height: 44px; gap: 8px; }
 .bus-popup__units select { min-height: 44px; font: inherit; font-size: 16px; border: 1px solid #b4c1cf; border-radius: 8px; background: #fff; color: #17283c; }
-
-/* Small phones held sideways leave a map about 275 px tall: filters form a
-   row under the search bar and the right-hand column compacts, so no control
-   covers another. Filter panels open as bottom sheets (route-controls.css). */
-@media (max-width: 768px) and (max-height: 500px) {
-  .control-panel {
-    top: 68px;
-    left: 12px;
-    flex-direction: row;
-    transform: none;
-    padding: 6px;
-    gap: 6px;
-    border-radius: 16px;
-  }
-  .control-panel .circle-btn,
-  .zoom-panel .circle-btn,
-  route-bell .circle-btn {
-    width: 44px;
-    height: 44px;
-  }
-  .zoom-panel {
-    gap: 6px;
-  }
-  route-bell {
-    bottom: calc(168px + var(--app-safe-bottom)); /* 16 + 3×44 + 2×6 + 8 */
-  }
-  .live-tracking-status {
-    left: auto;
-    right: 76px;
-    transform: none;
-  }
-}

@@ -24,6 +24,7 @@ import type { MapAppearancePanel } from './components/map-appearance-panel';
 import './components/map-controls';
 import './components/zoom-controls';
 import './components/route-bell';
+import './components/explore-menu';
 import './components/live-notifications';
 import './components/bus-report-form';
 import type {
@@ -33,6 +34,8 @@ import type {
 import { showToast } from './utils/toast';
 import { showModal } from './utils/modal';
 import type { IRouteBellElement } from './components/route-bell';
+import type { ExploreMenu } from './components/explore-menu';
+import type { MapControls } from './components/map-controls';
 import './components/map-key';
 import './components/nearby-stops-panel';
 import './components/route-explorer';
@@ -378,6 +381,7 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
       const revision = sharedStopRevision;
       const token = getToken();
       await mapNavigation.restore();
+      if (!directionsController.isActive) filterController.syncRouteChip();
       if (viewArrivals && session === directionsController.sessionVersion &&
           revision === sharedStopRevision && isSameSession(token))
         void sharedStopNavigation?.open(viewArrivals.stopId);
@@ -425,22 +429,12 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
     // Setup event listeners for filter panels
     setupMapEventListeners();
 
-    // Show/hide the route bell whenever the selected route changes
+    // A selected route always has its card open or its chip in the dock.
     mapStateManager.subscribe((state) => {
       routeRenderer.setFocusedRoute(state.selectedRouteId);
-      const bell = document.querySelector(
-        'route-bell'
-      ) as IRouteBellElement | null;
-      if (!bell || typeof bell.showBell !== 'function') return;
-      if (state.selectedRouteId) {
-        bell.showBell(
-          state.selectedRouteId,
-          authService.isRouteSubscribed(state.selectedRouteId)
-        );
-      } else {
-        bell.hideBell();
-      }
+      if (!directionsController.isActive) filterController.syncRouteChip();
     });
+    filterController.syncRouteChip();
 
     const sharedStopId = parseStopLink();
     const initialStopRevision = sharedStopRevision;
@@ -703,7 +697,8 @@ const registerFilterApplicationEvents = (): void => {
 
 function updateBellState(routeId: string, subscribed: boolean): void {
   const bell = document.querySelector('route-bell') as IRouteBellElement | null;
-  bell?.showBell(routeId, subscribed);
+  // The card may have moved to another route while the request was running.
+  if (bell?.routeId === routeId) bell.showBell(routeId, subscribed);
 }
 
 function getRouteToastLabel(routeId: string): string {
@@ -1372,6 +1367,8 @@ function disableFilterControls(): void {
   document.querySelector<NearbyStopsPanel>('nearby-stops-panel')?.close(false);
   document.querySelector<RouteExplorer>('route-explorer')?.close(false);
   document.querySelector<RiderShortcuts>('rider-shortcuts')?.close();
+  document.querySelector<ExploreMenu>('explore-menu')?.close();
+  document.querySelector<MapControls>('map-controls')?.closeMenu();
   cancelSharedStop();
   document.querySelector('.rider-tools')?.setAttribute('inert', '');
   vehicleTracker.cancelFollow();

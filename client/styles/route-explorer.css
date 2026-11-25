@@ -8,9 +8,16 @@ route-explorer[hidden] {
 .bus-popup__content ~ .map-popup__actions .map-popup__action-btn {
   min-height: 44px;
   min-width: 0;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
+  padding: 0 4px;
+  gap: 6px;
+  font-size: 13px;
+}
+@media (max-width: 359px) {
+  .bus-popup__content ~ .map-popup__actions .map-popup__action-btn {
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 4px;
+  }
 }
 .map-popup__action-btn--follow {
   background: #e6f4f1;

@@ -431,7 +431,6 @@ export class TransitSearch extends HTMLElement {
           <p class="search-announcement" aria-live="polite" aria-atomic="true"></p>
         </div>
       </div>
-      <button type="button" class="layers-btn" id="layers-btn" title="Map appearance" aria-label="Map appearance" aria-haspopup="dialog" aria-expanded="false" disabled><span class="material-icons-outlined" aria-hidden="true">layers</span></button>
     </div>`;
   }
 
@@ -501,10 +500,6 @@ export class TransitSearch extends HTMLElement {
       }
     );
     this.clearBtn?.addEventListener('click', () => this.clearSearch());
-    this.querySelector('#layers-btn')?.addEventListener('click', () => {
-      this.hideDropdown();
-      this.dispatchEvent(new CustomEvent('toggleLayers', { bubbles: true }));
-    });
     document.addEventListener('click', this.handleOutsideClick);
   }
 

@@ -71,6 +71,16 @@ export function getRouteTitle(
   return getRouteDisplay(routeId, routeLookup).title;
 }
 
+/** A route label short enough for a chip on the map. */
+export function shortRouteLabel(
+  routeId: string,
+  routeLookup?: RouteLookup
+): string {
+  if (!isCmuRouteId(routeId)) return routeId;
+  const name = getRouteMeta(routeId, routeLookup)?.name;
+  return name?.match(/^([a-z0-9]{1,3})\s+route\b/i)?.[1].toUpperCase() ?? 'CMU';
+}
+
 export function formatNotificationMessage(
   message: string,
   routeLookup?: RouteLookup

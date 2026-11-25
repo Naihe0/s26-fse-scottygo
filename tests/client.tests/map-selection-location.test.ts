@@ -19,6 +19,7 @@ jest.mock('../../client/scripts/components/map-appearance-panel', () => {
 jest.mock('../../client/scripts/components/map-controls', () => ({}));
 jest.mock('../../client/scripts/components/zoom-controls', () => ({}));
 jest.mock('../../client/scripts/components/route-bell', () => ({}));
+jest.mock('../../client/scripts/components/explore-menu', () => ({}));
 jest.mock('../../client/scripts/components/live-notifications', () => ({}));
 jest.mock('../../client/scripts/components/bus-report-form', () => ({}));
 jest.mock('../../client/scripts/components/map-key', () => ({}));
@@ -69,7 +70,8 @@ const mockFilter = {
   setRouteSelectorCallback: jest.fn(),
   setUserLocation: jest.fn(),
   canRefreshLocation: jest.fn(() => !mockSelectedStop),
-  showStopDetailsFromSearch: jest.fn(async () => { mockSelectedStop = true; })
+  showStopDetailsFromSearch: jest.fn(async () => { mockSelectedStop = true; }),
+  syncRouteChip: jest.fn()
 };
 const mockNavigation = {
   start: jest.fn(async () => undefined),

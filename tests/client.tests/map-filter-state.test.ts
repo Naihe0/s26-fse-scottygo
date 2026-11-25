@@ -1,9 +1,7 @@
 /** @jest-environment jsdom */
 import { MapStateManager } from '../../client/scripts/state/map-state';
-import {
-  shortRouteLabel,
-  summarizeFilters
-} from '../../client/scripts/components/map-controls';
+import { summarizeFilters } from '../../client/scripts/components/map-controls';
+import { shortRouteLabel } from '../../client/scripts/utils/route-display';
 import type { IRoute } from '../../common/transit.interface';
 
 const state = MapStateManager.getInstance();
@@ -29,9 +27,9 @@ afterEach(() => {
 });
 
 test('default filters read as all routes, PRT and both directions, with no Clear', () => {
-  expect(value('route-filter-btn')).toBe('All');
-  expect(value('system-filter-btn')).toBe('PRT');
-  expect(value('direction-filter-btn')).toBe('Both');
+  expect(value('route-filter-btn')).toBe('All routes');
+  expect(value('system-filter-btn')).toBe('PRT only');
+  expect(value('direction-filter-btn')).toBe('Both directions');
   expect(button('route-filter-btn').getAttribute('aria-label')).toBe(
     'Route filter: all routes'
   );
@@ -40,6 +38,9 @@ test('default filters read as all routes, PRT and both directions, with no Clear
   );
   expect(button('clear-filters-btn').hidden).toBe(true);
   expect(document.querySelectorAll('.is-filtered')).toHaveLength(0);
+  expect(button('map-menu-btn').getAttribute('aria-label')).toBe(
+    'Filters and map options'
+  );
 });
 
 test('committed filters show their values and mark each narrowed control', () => {
@@ -48,16 +49,12 @@ test('committed filters show their values and mark each narrowed control', () =>
     selectedSystems: { prt: true, cmu: true },
     selectedDirections: { inbound: true, outbound: false }
   });
-  expect(value('route-filter-btn')).toBe('61C');
+  expect(value('route-filter-btn')).toBe('Route 61C');
   expect(button('route-filter-btn').getAttribute('aria-label')).toBe(
     'Route filter: Route 61C'
   );
-  expect(
-    [...button('system-filter-btn').querySelectorAll('.system-text')].map(
-      (part) => part.textContent
-    )
-  ).toEqual(['PRT', 'CMU']);
-  expect(value('direction-filter-btn')).toBe('In');
+  expect(value('system-filter-btn')).toBe('PRT and CMU shuttles');
+  expect(value('direction-filter-btn')).toBe('Inbound only');
   expect(button('direction-filter-btn').getAttribute('aria-label')).toBe(
     'Direction filter: inbound only'
   );
@@ -68,27 +65,37 @@ test('committed filters show their values and mark each narrowed control', () =>
   ])
     expect(button(id).classList.contains('is-filtered')).toBe(true);
   expect(button('clear-filters-btn').hidden).toBe(false);
+  // The closed menu still says what is narrowed.
+  expect(button('map-menu-btn').classList.contains('is-filtered')).toBe(true);
+  expect(button('map-menu-btn').getAttribute('aria-label')).toBe(
+    'Filters and map options: Route 61C, PRT and CMU shuttles, inbound only'
+  );
 });
 
 test('a scheduled date alone still offers Clear', () => {
   state.updateFilters({ selectedDate: new Date('2026-11-13T12:00:00Z') });
   expect(button('clear-filters-btn').hidden).toBe(false);
-  expect(document.querySelectorAll('.is-filtered')).toHaveLength(0);
+  expect(document.querySelectorAll('.map-menu__row.is-filtered')).toHaveLength(
+    0
+  );
+  expect(button('map-menu-btn').classList.contains('is-filtered')).toBe(true);
 });
 
-test('Clear hides itself after the reset and keeps keyboard focus on the toolbar', () => {
+test('Clear closes the menu, hides itself after the reset and returns focus to the menu button', () => {
   state.updateFilters({ selectedRouteId: '61C' });
+  button('map-menu-btn').click();
   const clear = button('clear-filters-btn');
   const requested = jest.fn();
   document.addEventListener('clearFilters', requested, { once: true });
   clear.focus();
   clear.click();
   expect(requested).toHaveBeenCalledTimes(1);
+  expect(button('map-menu-btn').getAttribute('aria-expanded')).toBe('false');
   // The map resets asynchronously through its navigation coordinator.
   state.resetFilters();
   expect(clear.hidden).toBe(true);
-  expect(document.activeElement).toBe(button('route-filter-btn'));
-  expect(value('route-filter-btn')).toBe('All');
+  expect(document.activeElement).toBe(button('map-menu-btn'));
+  expect(value('route-filter-btn')).toBe('All routes');
   expect(document.querySelector('.toast-notification')?.textContent).toContain(
     'Filters cleared'
   );
@@ -99,7 +106,9 @@ test('a removed toolbar stops following map state', () => {
   const route = button('route-filter-btn');
   controls.remove();
   state.updateFilters({ selectedRouteId: '61C' });
-  expect(route.querySelector('[data-filter-value]')!.textContent).toBe('All');
+  expect(route.querySelector('[data-filter-value]')!.textContent).toBe(
+    'All routes'
+  );
 });
 
 test('short labels fit the button for PRT and CMU routes', () => {
@@ -114,8 +123,8 @@ test('short labels fit the button for PRT and CMU routes', () => {
       selectedDirections: { inbound: false, outbound: false }
     })
   ).toMatchObject({
-    system: { value: 'None', active: true },
-    direction: { value: 'None', active: true },
+    system: { label: 'no transit system', active: true },
+    direction: { label: 'no direction', active: true },
     narrowed: true
   });
 });

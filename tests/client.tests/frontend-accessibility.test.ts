@@ -187,8 +187,15 @@ test('generated transit system checkboxes have names matching their option label
 test('map filter and zoom icon buttons have meaningful accessible names', () => {
   document.body.innerHTML =
     '<map-controls></map-controls><zoom-controls></zoom-controls>';
+  // An icon's ligature text is hidden, so it never counts as a name.
+  const visibleText = (button: Element): string => {
+    const copy = button.cloneNode(true) as Element;
+    copy.querySelectorAll('[aria-hidden="true"]').forEach((node) => node.remove());
+    return copy.textContent!.trim();
+  };
   document.querySelectorAll('button').forEach((button) => {
-    expect(button.getAttribute('aria-label')).toMatch(/[a-z]/i);
+    const name = button.getAttribute('aria-label') ?? visibleText(button);
+    expect(name).toMatch(/[a-z]{3}/i);
   });
 });
 

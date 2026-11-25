@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
+import { openFromMenu } from './map-menus.mjs';
 
 /** Actual shared UI, isolated browser storage and controlled transit/Places. */
 export async function rehearseMyPlaces(page, desktop) {
-  const open = () => page.locator('.rider-shortcuts__trigger').click();
+  const open = () =>
+    openFromMenu(page, 'explore', '.rider-shortcuts__trigger');
   const sheet = page.locator('.rider-shortcuts-dialog[open]');
   const more = async (name) => {
     const control = sheet.getByRole('button', { name: 'More actions for ' + name });

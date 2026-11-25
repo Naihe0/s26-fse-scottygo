@@ -12,6 +12,7 @@ import {
   createRouteStopActions,
   refreshRouteStopActions
 } from './route-stop-actions';
+import { focusInMenu } from '../utils/map-menu';
 import { subscribeRiderShortcuts } from '../utils/rider-shortcuts';
 
 export interface RouteExplorerConfiguration {
@@ -80,6 +81,7 @@ export class RouteExplorer extends HTMLElement {
   private isLoading = false;
   private hasError = false;
   private loaded = false;
+  private opener: HTMLElement | null = null;
 
   configure(configuration: RouteExplorerConfiguration): void {
     this.configuration = configuration;
@@ -112,6 +114,12 @@ export class RouteExplorer extends HTMLElement {
     if (!this.selectedRoute) return;
     const dialog = this.querySelector<HTMLDialogElement>('dialog')!;
     if (dialog.open) return;
+    // The route card and the Explore menu both open this; return to either.
+    this.opener =
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement !== document.body
+        ? document.activeElement
+        : null;
     if (dialog.showModal) dialog.showModal();
     else dialog.setAttribute('open', '');
     this.trigger.setAttribute('aria-expanded', 'true');
@@ -132,7 +140,9 @@ export class RouteExplorer extends HTMLElement {
     this.navigation = undefined;
     this.restoreAfterLoad = undefined;
     this.updateBackAction();
-    if (restoreFocus && this.isConnected && !this.hidden) this.trigger.focus();
+    if (restoreFocus && this.isConnected && !this.hidden)
+      focusInMenu(this.opener?.isConnected ? this.opener : this.trigger);
+    this.opener = null;
   }
 
   private get trigger(): HTMLButtonElement {
@@ -142,7 +152,8 @@ export class RouteExplorer extends HTMLElement {
   private renderShell(): void {
     this.innerHTML = `
       <button type="button" class="route-explorer__trigger" aria-expanded="false" aria-controls="${this.panelId}">
-        <span class="material-icons-outlined" aria-hidden="true">route</span>Explore route
+        <span class="material-icons-outlined" aria-hidden="true">route</span>
+        <span class="rider-tools__label">Stops and buses<small data-trigger-route></small></span>
       </button>
       <dialog id="${this.panelId}" class="route-explorer__dialog" aria-labelledby="${this.panelId}-title">
         <header class="route-explorer__header">
@@ -406,6 +417,8 @@ export class RouteExplorer extends HTMLElement {
       this.selectedRoute,
       state.availableRoutes
     );
+    this.querySelector('[data-trigger-route]')!.textContent =
+      this.querySelector('h2')!.textContent;
     const name = this.querySelector<HTMLElement>('[data-route-name]')!;
     name.textContent =
       route?.name && route.name !== this.querySelector('h2')!.textContent

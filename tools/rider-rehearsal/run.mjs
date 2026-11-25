@@ -15,6 +15,7 @@ import { installMapFixture } from './map-fixture.mjs';
 import { apiFixture } from './feeds.mjs';
 import { socketFixture } from './socket-fixture.mjs';
 import { rehearseMyPlaces } from './my-places.mjs';
+import { openFromMenu, zoomMap } from './map-menus.mjs';
 import { rehearseDepartureWatch } from './departure-watch.mjs';
 import { rehearsePopupPreferences } from './subscriptions.mjs';
 import { rehearseRouteExplorer } from './route-explorer.mjs';
@@ -101,6 +102,8 @@ await context.route('**/*', async (intercepted) => {
 const go = (relative) =>
   page.goto(origin + relative, { waitUntil: 'domcontentloaded' });
 const click = (selector) => page.locator(selector).click();
+const inMenu = (selector) => openFromMenu(page, 'map', selector);
+const inExplore = (selector) => openFromMenu(page, 'explore', selector);
 async function activateFilter(selector) {
   const item = page.locator(selector);
   try {
@@ -203,7 +206,7 @@ try {
     );
   });
   await step('UC03 Tour and map key', async () => {
-    await click('.map-key__toggle');
+    await inMenu('.map-key__toggle');
     await page.getByRole('button', { name: 'Take the map tour' }).click();
     const guide = page.locator('dialog.rider-guide[open]');
     await guide.locator('select').selectOption({ index: 1 });
@@ -235,7 +238,7 @@ try {
       .waitFor({ state: 'hidden' });
   });
   await step('UC05 Filters, layers and route choice', async () => {
-    await click('#layers-btn');
+    await inMenu('#layers-btn');
     const appearance = page.locator('.map-appearance[open]');
     await appearance.getByLabel('Base map').selectOption('satellite');
     await appearance.getByLabel('Map overlay').selectOption('transit');
@@ -252,21 +255,21 @@ try {
     );
     assert.equal(await page.locator('#recenter-btn').isVisible(), true);
     await click('.map-focus-exit');
-    await click('#layers-btn');
+    await inMenu('#layers-btn');
     await appearance.getByRole('button', { name: 'Reset appearance' }).click();
     await appearance
       .getByRole('button', { name: 'Close map appearance' })
       .click();
-    await click('#zoom-in-btn');
-    await click('#zoom-out-btn');
-    await click('#system-filter-btn');
+    await zoomMap(page, 'in');
+    await zoomMap(page, 'out');
+    await inMenu('#system-filter-btn');
     await page.locator('#system-panel .filter-section').first().click();
     await activateFilter('#system-panel .cancel-btn');
-    await click('#direction-filter-btn');
+    await inMenu('#direction-filter-btn');
     await page.locator('#direction-panel .filter-section').first().click();
     await activateFilter('#direction-panel .ok-btn');
-    await click('#clear-filters-btn');
-    await click('#route-filter-btn');
+    await inMenu('#clear-filters-btn');
+    await inMenu('#route-filter-btn');
     await page.locator('[data-picker-order]').selectOption('name');
     await page.locator('.route-search-input').fill('McKeesport');
     assert.match(
@@ -290,8 +293,10 @@ try {
       await explorer
         .getByRole('button', { name: 'Close route explorer' })
         .click();
+      // Closing the route card keeps the route in the dock as a chip.
       const routeCard = page.locator('#map-popup .map-popup__close');
       if (await routeCard.isVisible()) await routeCard.click();
+      await page.locator('.map-popup-tab[data-type="route"]').waitFor();
       await page.locator('#map').click({ position: { x: 170, y: 160 } });
       const choices = page.locator('.map-selection');
       await choices.waitFor();
@@ -451,7 +456,7 @@ try {
     fixture.events.arrivalUnavailable = false;
   });
   await step('UC08 Nearby stops and arrivals', async () => {
-    await click('.nearby-stops__launch');
+    await inExplore('.nearby-stops__launch');
     const near = page.locator('nearby-stops-panel dialog[open]');
     await near.getByRole('searchbox').fill('Forbes');
     await near.locator('[data-stop-id]').first().waitFor();
@@ -475,7 +480,7 @@ try {
     await page.locator('#map-popup .map-popup__close').click();
   });
   await step('UC13 Saved stops, places, history and views', async () => {
-    await click('.rider-shortcuts__trigger');
+    await inExplore('.rider-shortcuts__trigger');
     const places = page.locator('.rider-shortcuts-dialog[open]');
     await rehearseMyPlaces(page, desktop);
     await places.getByRole('tab', { name: /Saved stops/ }).click();
@@ -501,7 +506,7 @@ try {
   });
   await step('UC09 Explore route stops and choose a matching bus', async () => {
     await go('/#/map?r=61C');
-    await click('.route-explorer__trigger');
+    await inExplore('.route-explorer__trigger');
     const explorer = page.locator('route-explorer dialog[open]');
     await rehearseRouteExplorer({ page, fixture, origin });
     await explorer
@@ -573,7 +578,7 @@ try {
   await step(
     'UC18 Review, edit and send a bus report to isolated endpoint',
     async () => {
-      await click('#layers-btn');
+      await inMenu('#layers-btn');
       await page
         .locator('.map-appearance[open]')
         .getByRole('button', { name: 'Focus on map' })

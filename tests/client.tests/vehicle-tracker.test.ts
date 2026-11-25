@@ -406,7 +406,7 @@ describe('live vehicle freshness and polling lifecycle', () => {
     )!;
     follow.click();
     userPan();
-    expect(follow.textContent).toContain('Resume follow');
+    expect(follow.textContent).toContain('Resume');
     expect(follow.getAttribute('aria-pressed')).toBe('false');
     mockEstimates.set(bus.vid, estimate(bus, 40.443));
     await tick(1000);
