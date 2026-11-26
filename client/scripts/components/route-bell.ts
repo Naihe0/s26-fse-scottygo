@@ -1,7 +1,9 @@
 /**
  * Route Bell Component
- * The subscribe/unsubscribe action on the route card.
+ * The subscribe/unsubscribe action on the route card. Saved routes belong to
+ * an account, so a guest's tap explains that and offers sign-in instead.
  */
+import { requireAccount } from '../utils/account-gate';
 
 export interface IRouteBellElement extends HTMLElement {
   readonly routeId: string | null;
@@ -23,7 +25,7 @@ export class RouteBell extends HTMLElement implements IRouteBellElement {
     `;
 
     this.querySelector('#bell-btn')?.addEventListener('click', () => {
-      if (!this.currentRouteId) return;
+      if (!this.currentRouteId || !requireAccount('subscribe')) return;
       this.subscribed = !this.subscribed;
       this.updateIcon();
       this.dispatchEvent(

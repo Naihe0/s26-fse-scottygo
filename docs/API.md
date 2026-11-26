@@ -36,7 +36,7 @@ Exceptions to the success/error envelope:
 - `GET /transit/health` returns a raw health object.
 - Production non-HTTPS rejection returns 403 `{ "error": "HTTPS Required", "message": "..." }`. Hosted clients must use HTTPS.
 
-HTML shells are public at `/`, `/auth`, `/account`, `/subscriptions`, and `/notifications`; their protected browser flows require sign-in. Map filters and stop IDs after `#` are browser state, not API query parameters. There is no REST logout endpoint: the client clears its session and disconnects sockets. Password change/deactivation revoke prior server sessions.
+HTML shells are public at `/`, `/auth`, `/account`, `/subscriptions`, and `/notifications`. The map and alert center work signed out; Saved routes, reports and Account need a session ([who needs an account](FEATURES.md#who-needs-an-account)). Map filters and stop IDs after `#` are browser state, not API query parameters. There is no REST logout endpoint: the client clears its session and disconnects sockets. Password change/deactivation revoke prior server sessions.
 
 ## Authentication
 
@@ -76,11 +76,11 @@ Successful account mutations return 200 and can include `authorizedUser`. `IUser
 
 ## Map configuration and search
 
-These endpoints require a session.
+These endpoints are public. They ignore any `Authorization` header, so a stale token cannot block them.
 
 | Method and path | Request | Success payload |
 | --- | --- | --- |
-| `GET /config` | None | `ConfigFound`: `{apiKey, lat, lon, defaultZoom}`. The browser Maps key is intentionally public to authenticated clients; protect it with Google origin/API restrictions. |
+| `GET /config` | None | `ConfigFound`: `{apiKey, lat, lon, defaultZoom}`. The browser Maps key reaches every visitor, as any browser Maps key does; restrict it to the site's origins and the Maps APIs in Google Cloud. |
 | `GET /routes/search?q=...` | Nonempty query | `SearchTransitCompleted`: up to five PRT `IRoute` matches. |
 | `GET /search?q=...` | Nonempty query | `SearchTransitCompleted`: `{routes, stops}`, up to five each, combining PRT and CMU; optional `metadata.totalItems`. |
 
@@ -90,9 +90,9 @@ Search matches route IDs/names and stop IDs/names case-insensitively. Natural-la
 
 Filter links use `/#/map?r=61C&s=PRT&dir=IB`; supported optional fields are route `r`, systems `s`, directions `dir`, date `d` (`YYYYMMDD`) and time `t` (`HHMM`). A stop link uses `/#/map?stop=4407`. The `stop` value must occur exactly once, start with an ASCII letter or digit, contain only letters, digits, `_`, `.`, `:`, or `-`, and be at most 120 characters. Encode it when constructing the hash. The sign-in handoff retains recognized public fields and removes coordinates, credentials and redirect parameters.
 
-Copy-stop links contain only `stop`; Copy-view links contain only filters. On load/history restoration, the browser resolves the stop through authenticated `GET /search?q=<stopId>`, validates an exact returned ID and its coordinates, then opens the current arrival card. Resolution has a 15-second browser deadline, cancellation, session ownership and a retry path. No new stop-detail REST endpoint is introduced.
+Copy-stop links contain only `stop`; Copy-view links contain only filters. On load/history restoration, the browser resolves the stop through public `GET /search?q=<stopId>`, validates an exact returned ID and its coordinates, then opens the current arrival card. Resolution has a 15-second browser deadline, cancellation, session ownership and a retry path. No new stop-detail REST endpoint is introduced.
 
-Saved stops (including personal nicknames), named planning places, recent selections, read marks and filter presets are browser-local records, separate from `/notifications/subscriptions`. They have no synchronization or CRUD API. Route exploration and the nearby walking comparison reuse the existing route, stop, vehicle and prediction endpoints. Stop cards show **No upcoming arrivals** only for a ready feed. During startup they show a waiting message. If updates pause, the card keeps last-known arrivals in Pittsburgh clock time and offers Retry. Nearby previews also distinguish unavailable predictions from an empty stop.
+Saved stops (including personal nicknames), named planning places, recent selections, read marks and filter presets are browser-local records, separate from `/notifications/subscriptions`. They have no synchronization or CRUD API. The browser keeps one copy per account ID and one for guests; at sign-in the guest copy of My places, the Reading list and read marks moves into the account, and items over a limit stay with the guest copy. Route exploration and the nearby walking comparison reuse the existing route, stop, vehicle and prediction endpoints. Stop cards show **No upcoming arrivals** only for a ready feed. During startup they show a waiting message. If updates pause, the card keeps last-known arrivals in Pittsburgh clock time and offers Retry. Nearby previews also distinguish unavailable predictions from an empty stop.
 
 ## Transit
 
@@ -197,7 +197,7 @@ The authoritative TypeScript definitions are in `common/transit.interface.ts`.
 
 ## Subscriptions, reports, and alerts
 
-All `/notifications/...` APIs require a session. `/subscriptions` is an HTML page, not the subscriptions API.
+`GET /notifications/notifications` and `GET /notifications/alerts` are public. Subscriptions and report submission require a session and return 401 `MissingToken` without one. `/subscriptions` is an HTML page, not the subscriptions API.
 
 | Method and path | Parameters / body | Success |
 | --- | --- | --- |
@@ -212,7 +212,7 @@ Saved routes accept PRT and CMU IDs. Each user has at most ten distinct routes, 
 
 ### Client inbox behavior
 
-The notification page combines the existing alert and recent-report snapshots with `GET /notifications/subscriptions` for its Saved routes scope. Update type, search, saved-route membership and unread state compose in the browser. Priority/newest sorting and route grouping operate on unique notice keys; a multi-route alert remains one card and one count.
+The notification page combines the existing alert and recent-report snapshots with `GET /notifications/subscriptions` for its Saved routes scope. Signed out, it reads the two public snapshots only and hides that scope. Update type, search, saved-route membership and unread state compose in the browser. Priority/newest sorting and route grouping operate on unique notice keys; a multi-route alert remains one card and one count.
 
 Read/unread receipts are browser-local, scoped by immutable account `userId`, capped at 500 entries and expired after 45 days. They record a content fingerprint so a changed notice becomes unread. **Mark read / Mark unread adds no server write endpoint**, acknowledgement, or cross-device synchronization. It does not modify agency alerts, reports, or subscriptions.
 
@@ -263,7 +263,7 @@ Do not treat HTTP 200 or Render Live as proof that transit has loaded. Compare s
 
 ## Socket.IO
 
-Connect to the same origin with Socket.IO and `auth: {token}`. A legacy query-token fallback is accepted, but avoid putting tokens in URLs. The server rejects invalid/inactive sessions on connection, revalidates inbound events, and disconnects expired sessions. REST subscription persistence and Socket.IO room membership are distinct operations.
+Connect to the same origin with Socket.IO and `auth: {token}`. Only signed-in pages connect; signed-out pages read the public REST snapshots every 60 seconds and when they become visible. A legacy query-token fallback is accepted, but avoid putting tokens in URLs. The server rejects invalid/inactive sessions on connection, revalidates inbound events, and disconnects expired sessions. REST subscription persistence and Socket.IO room membership are distinct operations.
 
 | Client → server event | Arguments / behavior |
 | --- | --- |

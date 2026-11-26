@@ -3,6 +3,7 @@ import {
   clearRecentShortcuts,
   getRiderShortcuts,
   isStopSaved,
+  moveGuestShortcutsToAccount,
   recordRecentRoute,
   recordRecentStop,
   removeShortcut,
@@ -305,5 +306,88 @@ describe('browser-local account-scoped rider shortcuts', () => {
     unsubscribe();
     removeShortcut('stop', stop.stopId);
     expect(listener).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('guest My places on this device', () => {
+  const GUEST = 'scottygo:rider-shortcuts:v2:guest';
+  const signOut = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('username');
+  };
+  const memberId = () => `member-${++account}`;
+  beforeEach(() => localStorage.clear());
+  afterEach(() => jest.restoreAllMocks());
+
+  test('a guest keeps saved stops in this browser without an account', () => {
+    expect(toggleSavedStop(stop)).toMatchObject({ ok: true, saved: true });
+    expect(JSON.parse(localStorage.getItem(GUEST)!).stops).toEqual([stop]);
+    expect(getRiderShortcuts().stops).toEqual([stop]);
+  });
+
+  test('sign-in moves guest places into the account; account entries win on duplicates', () => {
+    const id = memberId();
+    signIn('member', id);
+    savePlace('Office', { lat: 40.1, lng: -80.1 });
+    toggleSavedStop({ ...stop, stopId: '900' });
+    recordRecentRoute('28X');
+    signOut();
+    toggleSavedStop(stop);
+    toggleSavedStop({ ...stop, stopId: '900', stopName: 'Guest copy' });
+    savePlace('Home', { lat: 40.2, lng: -80.2 });
+    recordRecentRoute('61C');
+    signIn('member', id);
+    moveGuestShortcutsToAccount();
+    const moved = getRiderShortcuts();
+    expect(moved.stops.map((item) => [item.stopId, item.stopName])).toEqual([
+      ['900', 'Forbes & Morewood'],
+      ['123', 'Forbes & Morewood']
+    ]);
+    expect(moved.places.map((place) => place.name)).toEqual(['Office', 'Home']);
+    expect(moved.recent.map((item) => item.id)).toEqual([
+      'route:61C',
+      'route:28X'
+    ]);
+    expect(localStorage.getItem(GUEST)).toBeNull();
+    signOut();
+    expect(getRiderShortcuts().places).toEqual([]);
+  });
+
+  test('places that do not fit under the limit stay in the guest list', () => {
+    const id = memberId();
+    signIn('member', id);
+    for (let i = 0; i < 7; i++) savePlace(`Account ${i}`, { lat: 40, lng: -80 });
+    signOut();
+    savePlace('Guest A', { lat: 40, lng: -80 });
+    savePlace('Guest B', { lat: 40, lng: -80 });
+    signIn('member', id);
+    moveGuestShortcutsToAccount();
+    const places = getRiderShortcuts().places;
+    expect(places).toHaveLength(8);
+    expect(places[7].name).toBe('Guest B');
+    expect(
+      JSON.parse(localStorage.getItem(GUEST)!).places.map(
+        (place: { name: string }) => place.name
+      )
+    ).toEqual(['Guest A']);
+  });
+
+  test('a session without a readable account ID leaves the guest list alone', () => {
+    toggleSavedStop(stop);
+    localStorage.setItem('token', 'opaque');
+    moveGuestShortcutsToAccount();
+    expect(JSON.parse(localStorage.getItem(GUEST)!).stops).toEqual([stop]);
+  });
+
+  test('a blocked account write keeps the guest list for the next sign-in', () => {
+    toggleSavedStop(stop);
+    signIn('member', memberId());
+    jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Quota exceeded');
+    });
+    moveGuestShortcutsToAccount();
+    jest.restoreAllMocks();
+    expect(localStorage.getItem(key())).toBeNull();
+    expect(JSON.parse(localStorage.getItem(GUEST)!).stops).toEqual([stop]);
   });
 });

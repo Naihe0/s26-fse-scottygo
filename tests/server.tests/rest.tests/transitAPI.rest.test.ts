@@ -607,9 +607,9 @@ describeE2E('E2E: GET /map/config', () => {
     expect(config.defaultZoom).toBeGreaterThan(0);
   }, 15000);
 
-  test('rejects request without token', async () => {
+  test('serves guests without a token', async () => {
     const res = await request('GET', '/config');
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(200);
   }, 15000);
 });
 

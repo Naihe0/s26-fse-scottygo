@@ -21,6 +21,7 @@ import {
   setUsername,
   signOut
 } from './services/session';
+import { sectionSignInPath } from './utils/map-auth-return';
 
 // ---------------------------------------------------------------------------
 // DOM references
@@ -1421,8 +1422,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   const token = getToken();
   const username = getUsername();
 
+  // The account page is the account itself; sign-in comes back here.
   if (!token || !username) {
-    window.location.replace('/auth');
+    window.location.replace(sectionSignInPath('account'));
     return;
   }
 

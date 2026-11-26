@@ -864,7 +864,7 @@ describe('GET /transit/detours/:routeId', () => {
 });
 
 // ============================================================================
-// GET /map/config — map configuration endpoint (requires auth)
+// GET /map/config — map configuration endpoint (public)
 // ============================================================================
 
 describe('GET /map/config', () => {
@@ -889,20 +889,18 @@ describe('GET /map/config', () => {
     expect(config.lon).toBeCloseTo(-79.9436, 2);
   });
 
-  test('returns 401 without token (MissingToken)', async () => {
+  test('returns the configuration without a token', async () => {
     const res = await request('GET', '/config');
 
-    expect(res.status).toBe(401);
-    const error = res.data as responses.IAppError;
-    expect(error.name).toBe('MissingToken');
+    expect(res.status).toBe(200);
+    expect((res.data as responses.ISuccess).name).toBe('ConfigFound');
   });
 
-  test('returns 401 with invalid token (InvalidToken)', async () => {
+  test('ignores an invalid token instead of rejecting a guest', async () => {
     const res = await request('GET', '/config', undefined, 'bad_token');
 
-    expect(res.status).toBe(401);
-    const error = res.data as responses.IAppError;
-    expect(error.name).toBe('InvalidToken');
+    expect(res.status).toBe(200);
+    expect((res.data as responses.ISuccess).name).toBe('ConfigFound');
   });
 });
 

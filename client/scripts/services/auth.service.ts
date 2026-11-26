@@ -3,14 +3,19 @@
 import axios from 'axios';
 import type { IUser, IUserAccount } from '../../../common/user.interface';
 import type { IResponse } from '../../../common/server.responses';
-import { mapSignInPath } from '../utils/map-auth-return';
 import {
   authHeaders,
+  clearSession,
   getToken,
   getUsername,
-  isSameSession,
-  signOut
+  isSameSession
 } from './session';
+
+/**
+ * signedIn: a stored session the server has not rejected. guest: there is no
+ * session. ended: the server rejected the session, which is now cleared.
+ */
+export type SessionState = 'signedIn' | 'guest' | 'ended';
 
 export class AuthService {
   private static instance: AuthService;
@@ -46,8 +51,22 @@ export class AuthService {
   }
 
   /**
+   * Check the stored session without leaving the page. Public pages keep
+   * working as a guest when it has ended. A failed check (offline, server
+   * error) keeps the session: the next account request decides.
+   */
+  async checkSession(): Promise<SessionState> {
+    const token = getToken();
+    const username = getUsername();
+    if (!token || !username) return 'guest';
+    if (await this.getUser(username)) return 'signedIn';
+    // getUser clears only a rejected session, and never a newer one.
+    return getToken() ? 'signedIn' : 'ended';
+  }
+
+  /**
    * The user record for `username`, or null on any failure. An unauthorized
-   * response ends the session and returns to sign-in.
+   * response clears the session; the page decides what to show next.
    */
   async getUser(username: string): Promise<IUser | null> {
     const token = getToken();
@@ -64,7 +83,7 @@ export class AuthService {
         return response.payload as IUser;
       }
       if (res.status === 401) {
-        signOut(mapSignInPath());
+        clearSession();
         return null;
       }
       console.error('[AuthService] getUser failed:', res.status, response);

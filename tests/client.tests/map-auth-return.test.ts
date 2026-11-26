@@ -1,8 +1,11 @@
 /** @jest-environment jsdom */
 import {
+  hasSignInReturn,
   mapReturnPath,
   mapSignInPath,
-  sanitizeMapViewHash
+  sanitizeMapViewHash,
+  sectionSignInPath,
+  signInReturnPath
 } from '../../client/scripts/utils/map-auth-return';
 
 test('sign-in and map return preserve only recognized route and filter values', () => {
@@ -67,4 +70,33 @@ test.each([
   '#/map?stop=%3Cscript%3E'
 ])('drops unsafe or ambiguous stop links: %s', (hash) => {
   expect(sanitizeMapViewHash(hash)).toBe('#/map');
+});
+
+test.each([
+  ['subscriptions', '/subscriptions'],
+  ['notifications', '/notifications'],
+  ['account', '/account']
+] as const)('a sign-in from the %s section comes back to it', (section, path) => {
+  const hash = sectionSignInPath(section).slice('/auth'.length);
+  expect(sectionSignInPath(section)).toBe(`/auth#/${section}`);
+  expect(hasSignInReturn(hash)).toBe(true);
+  expect(signInReturnPath(hash)).toBe(path);
+});
+
+test.each([
+  '',
+  '#/admin',
+  '#/Account',
+  '#/account?r=61A',
+  '#/subscriptions/../admin',
+  '#//evil.example'
+])('%s is not a section return and falls back to the plain map', (hash) => {
+  expect(hasSignInReturn(hash)).toBe(false);
+  expect(signInReturnPath(hash)).toBe('/');
+});
+
+test('a shared map view still comes back sanitized', () => {
+  const hash = '#/map?r=61C&token=private';
+  expect(hasSignInReturn(hash)).toBe(true);
+  expect(signInReturnPath(hash)).toBe('/#/map?r=61C');
 });

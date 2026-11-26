@@ -135,7 +135,7 @@ export class RiderShortcuts extends HTMLElement {
     this.dialog.className = 'rider-shortcuts-dialog';
     this.dialog.setAttribute('aria-labelledby', 'rider-shortcuts-title');
     this.dialog.innerHTML =
-      '<header class="rider-shortcuts__header"><div><h2 id="rider-shortcuts-title">My places</h2><p>Your everyday stops and map views.</p></div><button type="button" class="rider-shortcuts__close" aria-label="Close My places">×</button></header><div class="rider-shortcuts__tabs" role="tablist" aria-label="My places sections"></div><div id="rider-shortcuts-panel" class="rider-shortcuts__panel" role="tabpanel"></div><p class="rider-shortcuts__status" role="status" aria-live="polite"></p><p class="rider-shortcuts__privacy">Stored in this browser, separately for each account. Saved places include locations you choose to save.</p>';
+      '<header class="rider-shortcuts__header"><div><h2 id="rider-shortcuts-title">My places</h2><p>Your everyday stops and map views.</p></div><button type="button" class="rider-shortcuts__close" aria-label="Close My places">×</button></header><div class="rider-shortcuts__tabs" role="tablist" aria-label="My places sections"></div><div id="rider-shortcuts-panel" class="rider-shortcuts__panel" role="tabpanel"></div><p class="rider-shortcuts__status" role="status" aria-live="polite"></p><p class="rider-shortcuts__privacy">Stored in this browser, one list per account. What you save before signing in moves to that account. Saved places include locations you choose to save.</p>';
     this.dialog
       .querySelector('.rider-shortcuts__close')!
       .addEventListener('click', () => this.close());

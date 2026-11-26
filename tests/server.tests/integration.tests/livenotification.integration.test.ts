@@ -730,6 +730,19 @@ describe('TUC3: Service Alerts', () => {
   });
 
   // --------------------------------------------------------------------------
+  // 17b. POSITIVE: guests read service alerts without an account
+  // --------------------------------------------------------------------------
+  test('(+) GET /notifications/alerts serves guests without a token', async () => {
+    mockAlerts.isHealthy.mockReturnValue(true);
+    mockAlerts.getAlerts.mockReturnValue([]);
+
+    const res = await request('GET', '/notifications/alerts');
+
+    expect(res.status).toBe(200);
+    expect((res.data as responses.ISuccess).name).toBe('AlertsRetrieved');
+  });
+
+  // --------------------------------------------------------------------------
   // 18. NEGATIVE: GET /notifications/alerts returns 503 when feed is unhealthy (A15)
   // --------------------------------------------------------------------------
   test('(-) GET /notifications/alerts returns 503 when alert feed is unavailable (A15)', async () => {

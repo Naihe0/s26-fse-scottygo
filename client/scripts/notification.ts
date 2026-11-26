@@ -657,6 +657,8 @@ async function fetchSnapshot<T>(
 async function loadSavedRoutes(): Promise<void> {
   if (disposed) return;
   const token = getToken();
+  // Saved routes belong to an account; guests read every alert instead.
+  if (!token) return;
   const version = ++savedRequestVersion;
   savedRequest?.abort();
   const request = new AbortController();
@@ -745,11 +747,10 @@ function scheduleRefresh(): void {
 }
 
 function init(): void {
+  // Alerts and rider reports are public. A guest's Reading list and read
+  // marks stay on this device; the Saved routes scope needs an account.
   const token = getToken();
-  if (!token) {
-    window.location.replace('/auth');
-    return;
-  }
+  if (!token && savedOnlyBtn) savedOnlyBtn.hidden = true;
   const params = new URLSearchParams(window.location.search);
   const requestedView = params.get('type');
   if (
@@ -765,6 +766,7 @@ function init(): void {
       bus: params.get('bus') || undefined
     };
   loadReadingContext();
+  if (!token) savedOnly = false;
   // A fresh interaction wins over a slow returning page's saved scroll/focus.
   const cancelPendingReading = () => { pendingReading = null; };
   let departing = false;
@@ -898,8 +900,9 @@ function init(): void {
   void refresh();
   void loadSavedRoutes();
 
-  const socket = io({ auth: { token } });
-  socket.on('alertUpdate', scheduleRefresh);
+  // Live pushes ride the signed-in socket; guests refresh on the timer below.
+  const socket = token ? io({ auth: { token } }) : null;
+  socket?.on('alertUpdate', scheduleRefresh);
   document.addEventListener('scottygo:notification', scheduleRefresh);
   const visibilityRefresh = () => {
     if (!document.hidden) scheduleRefresh();
@@ -912,7 +915,7 @@ function init(): void {
     departing = false;
     if (event.persisted && !disposed) {
       if (reloadChangedSession()) return;
-      socket.connect();
+      socket?.connect();
       scheduleRefresh();
       void loadSavedRoutes();
     }
@@ -927,7 +930,7 @@ function init(): void {
     return true;
   }
   function cleanup(permanent: boolean): void {
-    socket.disconnect();
+    socket?.disconnect();
     controller?.abort();
     savedRequest?.abort();
     savedRequestVersion++;

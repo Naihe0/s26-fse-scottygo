@@ -895,10 +895,22 @@ async function loadRoutes(): Promise<void> {
   }
 }
 
+/** Saved routes belong to an account; a guest sees what one adds instead. */
+function showGuestGate(): void {
+  document.getElementById('saved-guest')!.hidden = false;
+  for (const selector of ['.page-intro', '.subscription-state', '#add-route-btn'])
+    document.querySelector<HTMLElement>(selector)?.setAttribute('hidden', '');
+  // A sign-in in another tab brings this account's routes in.
+  window.addEventListener('storage', (event) => {
+    if ((event.key === 'token' || event.key === null) && getToken())
+      window.location.reload();
+  });
+}
+
 async function init(): Promise<void> {
   const lifecycle = pageVersion;
   if (!getToken()) {
-    window.location.replace('/auth');
+    showGuestGate();
     return;
   }
 
@@ -1006,6 +1018,7 @@ window.addEventListener('pageshow', (event) => {
     window.location.reload();
     return;
   }
+  if (!pageToken) return;
   watchPopupPreferences();
   startDateClock();
   void loadSubscriptions();

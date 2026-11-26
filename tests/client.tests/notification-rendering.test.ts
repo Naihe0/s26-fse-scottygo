@@ -95,6 +95,21 @@ describe('notification center rendering and refresh ownership', () => {
     jest.useRealTimers();
   });
 
+  test('a guest reads every update without a socket or the saved-routes scope', async () => {
+    localStorage.clear();
+    useSnapshots();
+    await import('../../client/scripts/notification');
+    await flush();
+    const urls = mockFetch.mock.calls.map(([url]) => url);
+    expect(urls).toEqual(
+      expect.arrayContaining(['/notifications/alerts', '/notifications/notifications'])
+    );
+    expect(urls).not.toContain('/notifications/subscriptions');
+    expect(document.querySelectorAll('.notif-title')).toHaveLength(2);
+    expect(document.getElementById('notif-saved-only')!.hidden).toBe(true);
+    expect(mockOn).not.toHaveBeenCalled();
+  });
+
   test('service feed text is displayed literally, without HTML execution', async () => {
     useSnapshots(
       [

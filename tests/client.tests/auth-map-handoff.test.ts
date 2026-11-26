@@ -13,7 +13,7 @@ jest.mock('../../client/scripts/utils/map-auth-return', () => {
   );
   return {
     ...actual,
-    returnToMapView: () => mockNavigate(actual.mapReturnPath())
+    returnFromSignIn: () => mockNavigate(actual.signInReturnPath())
   };
 });
 const flush = async () => {
@@ -94,8 +94,66 @@ test('a validated existing session follows the safe map handoff without signing 
   expect(mockRequest).not.toHaveBeenCalled();
 });
 
-test.each(['/auth', '/auth?returnTo=https://evil.example', '/auth#/account'])(
-  'ordinary or non-map auth URL %s does not activate the session shortcut',
+test.each([
+  ['/auth#/account', '/account'],
+  ['/auth#/subscriptions', '/subscriptions'],
+  ['/auth#/notifications', '/notifications']
+])(
+  'a validated session at %s returns to that section',
+  async (path, destination) => {
+    history.replaceState(null, '', path);
+    localStorage.setItem('token', 'existing-session');
+    mockLoggedIn.mockResolvedValueOnce(true);
+    await import('../../client/scripts/auth');
+    await flush();
+    expect(mockNavigate).toHaveBeenCalledWith(destination);
+  }
+);
+
+test('signing in from a guest section comes back to it with guest places', async () => {
+  history.replaceState(null, '', '/auth#/subscriptions');
+  localStorage.setItem(
+    'scottygo:rider-shortcuts:v2:guest',
+    JSON.stringify({
+      stops: [{ stopId: '4407', stopName: 'Forbes', lat: 40.44, lon: -79.94 }]
+    })
+  );
+  const memberToken = `head.${btoa(JSON.stringify({ userId: 'member-id' }))}.sig`;
+  mockRequest.mockResolvedValueOnce({
+    ...authenticated,
+    data: {
+      ...authenticated.data,
+      payload: { ...authenticated.data.payload, token: memberToken }
+    }
+  });
+  await import('../../client/scripts/auth');
+  document
+    .querySelector('form')!
+    .dispatchEvent(new Event('submit', { cancelable: true }));
+  await flush();
+  await jest.advanceTimersByTimeAsync(1200);
+  expect(mockNavigate).toHaveBeenCalledWith('/subscriptions');
+  expect(localStorage.getItem('scottygo:rider-shortcuts:v2:guest')).toBeNull();
+  expect(
+    localStorage.getItem(
+      `scottygo:rider-shortcuts:v2:${encodeURIComponent('user:member-id')}`
+    )
+  ).toContain('4407');
+});
+
+test('Continue without an account keeps only the shared map view', async () => {
+  document.body.insertAdjacentHTML(
+    'beforeend',
+    '<a href="/" data-guest-continue>Continue without an account</a>'
+  );
+  await import('../../client/scripts/auth');
+  expect(
+    document.querySelector('[data-guest-continue]')!.getAttribute('href')
+  ).toBe('/#/map?r=61C&s=PRT%2CCMU&dir=OB');
+});
+
+test.each(['/auth', '/auth?returnTo=https://evil.example', '/auth#/account?r=61A'])(
+  'ordinary or unrecognized auth URL %s does not activate the session shortcut',
   async (path) => {
     history.replaceState(null, '', path);
     localStorage.setItem('token', 'existing-session');

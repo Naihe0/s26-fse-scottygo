@@ -87,6 +87,7 @@ beforeEach(() => {
 afterEach(() => {
   dismissPopup();
   document.body.innerHTML = '';
+  localStorage.clear();
 });
 
 test('the route card names the route, its buses and its two actions', async () => {
@@ -113,6 +114,7 @@ test('Close keeps the route as a chip, and the chip brings back a working card',
   expect(chip()!.getAttribute('aria-label')).toBe('Show 61C McKeesport');
   chip()!.click();
   expect(card()).not.toBeNull();
+  localStorage.setItem('token', 'signed-in-rider');
   const subscribe = jest.fn();
   document.addEventListener('bellSubscribe', subscribe, { once: true });
   card()!.querySelector<HTMLButtonElement>('#bell-btn')!.click();
@@ -120,6 +122,46 @@ test('Close keeps the route as a chip, and the chip brings back a working card',
   expect(
     (subscribe.mock.calls[0] as unknown as [CustomEvent])[0].detail
   ).toEqual({ routeId: '61C' });
+});
+
+test('a guest who taps Subscribe is offered sign-in that returns to this route', async () => {
+  document.body.insertAdjacentHTML(
+    'beforeend',
+    '<div id="message-modal" inert><h2 id="modal-title"></h2><p id="modal-message"></p><button id="modal-ok">OK</button></div>'
+  );
+  window.history.replaceState(null, '', '/#/map?r=61C');
+  const assign = jest.fn();
+  const location = window.location;
+  Object.defineProperty(window, 'location', {
+    configurable: true,
+    value: { ...location, hash: location.hash, assign }
+  });
+  try {
+    await controller.showRouteInfoPopup(route.id);
+    const subscribe = jest.fn();
+    document.addEventListener('bellSubscribe', subscribe);
+    const bell = card()!.querySelector<HTMLButtonElement>('#bell-btn')!;
+    bell.click();
+    document.removeEventListener('bellSubscribe', subscribe);
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(bell.getAttribute('aria-pressed')).toBe('false');
+    expect(document.getElementById('modal-title')!.textContent).toBe(
+      'Sign in to save this route'
+    );
+    const buttons = [...document.querySelectorAll('#message-modal button')];
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      'Sign in',
+      'Not now'
+    ]);
+    (buttons[0] as HTMLButtonElement).click();
+    expect(assign).toHaveBeenCalledWith('/auth#/map?r=61C');
+    expect(document.getElementById('modal-ok')!.textContent).toBe('OK');
+  } finally {
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: location
+    });
+  }
 });
 
 test('a selected route without a card waits in the dock until it is cleared', async () => {

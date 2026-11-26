@@ -1,5 +1,5 @@
 import type { IStop } from '../../../common/transit.interface';
-import { authHeaders, getToken, isSameSession } from '../services/session';
+import { getToken, isSameSession } from '../services/session';
 import { validShortcutStopId } from './rider-shortcuts';
 
 export interface SharedStopNavigationOptions {
@@ -94,19 +94,15 @@ export class SharedStopNavigation {
     }, DEADLINE_MS);
     try {
       const response = await Promise.race([
+        // Public search: a shared stop opens without an account.
         fetch(`/search?q=${encodeURIComponent(stopId)}`, {
-          headers: authHeaders(),
           signal: controller.signal
         }),
         aborted
       ]);
       if (!current()) return;
       if (!response.ok) {
-        const message =
-          response.status === 401
-            ? 'Sign in again to open this stop.'
-            : 'Could not load this stop. Try again.';
-        this.options.onError(message, retry);
+        this.options.onError('Could not load this stop. Try again.', retry);
         return;
       }
       const body: unknown = await Promise.race([response.json(), aborted]);

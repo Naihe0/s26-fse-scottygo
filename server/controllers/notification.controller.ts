@@ -28,18 +28,20 @@ export default class NotificationController extends Controller {
   }
 
   public initializeRoutes(): void {
-    // The page itself is public; the browser handles sign-in.
+    // The page and both read-only feeds are public: agency alerts and recent
+    // rider notifications carry no account data. Saved routes and reports
+    // belong to an account, so everything after this point needs a session.
     this.router.get('/', (_req, res) =>
       this.sendPage(res, 'notifications.html')
     );
+    this.router.get('/notifications', this.searchNotifications.bind(this));
+    this.router.get('/alerts', this.getAlerts.bind(this));
 
     this.router.use(this.authenticateToken.bind(this));
     this.router.get('/subscriptions', this.getSubscriptions.bind(this));
     this.router.post('/subscriptions', this.subscribe.bind(this));
     this.router.delete('/subscriptions/:routeId', this.unsubscribe.bind(this));
     this.router.post('/reports', this.submitReport.bind(this));
-    this.router.get('/notifications', this.searchNotifications.bind(this));
-    this.router.get('/alerts', this.getAlerts.bind(this));
   }
 
   private async getSubscriptions(req: Request, res: Response): Promise<void> {

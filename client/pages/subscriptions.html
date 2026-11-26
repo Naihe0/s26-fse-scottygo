@@ -19,6 +19,33 @@
         >Your everyday routes, together. Manage popups while ScottyGo is
         open.</p
       >
+      <section
+        class="account-gate"
+        id="saved-guest"
+        aria-labelledby="saved-guest-title"
+        hidden
+      >
+        <h2 id="saved-guest-title">Save routes with an account</h2>
+        <ul>
+          <li>Keep up to 10 routes, on any device you sign in on.</li>
+          <li>See live rider reports for them while ScottyGo is open.</li>
+          <li>Mute or pause a route's popups without removing it.</li>
+        </ul>
+        <div class="account-gate__actions">
+          <a class="account-gate__primary" href="/auth#/subscriptions"
+            >Sign in</a
+          >
+          <a
+            class="account-gate__secondary"
+            href="/auth?view=register#/subscriptions"
+            >Create an account</a
+          >
+        </div>
+        <p class="account-gate__note"
+          >Accounts use a CMU email address. The map, arrivals and alerts work
+          without one. <a href="/">Open the map</a></p
+        >
+      </section>
       <div class="subscription-state">
         <p id="subscription-status" role="status" aria-live="polite"
           >Loading your saved routes…</p

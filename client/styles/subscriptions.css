@@ -256,6 +256,11 @@
   box-shadow: 0 3px 8px rgb(134 20 43 / 14%);
 }
 
+.add-route-btn[hidden],
+.subscription-state[hidden] {
+  display: none;
+}
+
 .add-route-btn:hover {
   background: var(--app-brand-strong);
 }

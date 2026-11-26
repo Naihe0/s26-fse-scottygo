@@ -34,6 +34,7 @@ import {
 } from '../utils/map-popup';
 import { getRouteTitle } from '../utils/route-display';
 import { showToast } from '../utils/toast';
+import { requireAccount } from '../utils/account-gate';
 import { getToken } from '../services/session';
 import { haversineMeters, METERS_PER_MILE } from '../../../common/geo';
 import { publicStopPath } from '../utils/public-stop-path';
@@ -1237,6 +1238,8 @@ export class VehicleTracker {
   }
 
   private handlePopupReport(vid: string): void {
+    // Reports belong to an account; ask before checking location or freshness.
+    if (!requireAccount('report')) return;
     const latestVehicle = this.vehicleData.get(vid);
     if (!latestVehicle || !this.isFresh(latestVehicle)) {
       showToast('Wait for a fresh bus location before submitting a report.');

@@ -1,18 +1,38 @@
 /**
  * App Header Component
  * Renders the top navigation bar with optional back button and hamburger menu.
- * Signed-in pages also get the four primary sections: inline links in a wide
- * header, or a bottom tab bar on phones (styled in shared.css).
+ * Every page gets the four primary sections: inline links in a wide header,
+ * or a bottom tab bar on phones (styled in shared.css). Guests see Sign in
+ * where signed-in riders see Account.
  *
  * Attributes:
  *   back  - Return to the previous ScottyGo page or offer a link to the map.
  */
 import { getSessionUserId, getToken, signOut } from '../services/session';
-import { sanitizeMapViewHash } from '../utils/map-auth-return';
+import {
+  mapSignInPath,
+  sanitizeMapViewHash,
+  sectionSignInPath
+} from '../utils/map-auth-return';
 
+/** The last map view per account, or for guests; none for an unreadable session. */
 function mapStorageKey(): string | null {
-  const user = getSessionUserId(getToken());
+  const token = getToken();
+  if (!token) return 'scottygo:last-map:guest';
+  const user = getSessionUserId(token);
   return user ? `scottygo:last-map:${user}` : null;
+}
+
+const currentPage = (): string =>
+  window.location.pathname.replace(/\/$/, '') || '/';
+
+/** Sign-in that comes back to this page, or to the current map view. */
+function signInHref(page = currentPage()): string {
+  if (page === '/subscriptions') return sectionSignInPath('subscriptions');
+  if (page === '/notifications') return sectionSignInPath('notifications');
+  if (page === '/account') return sectionSignInPath('account');
+  if (page === '/auth') return `/auth${window.location.search}${window.location.hash}`;
+  return mapSignInPath();
 }
 
 function lastMapPath(): string {
@@ -31,7 +51,9 @@ const sectionIcons = {
   alerts:
     '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
   account:
-    '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'
+    '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  signIn:
+    '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/>'
 };
 
 const sections = [
@@ -40,14 +62,25 @@ const sections = [
   { path: '/notifications', label: 'Alerts', icon: sectionIcons.alerts },
   { path: '/account', label: 'Account', icon: sectionIcons.account }
 ];
+const signInSection = {
+  path: '/auth',
+  label: 'Sign in',
+  icon: sectionIcons.signIn
+};
 
-/** One tap to each signed-in section. The map link reopens the last view. */
-function primaryNavigation(isCurrent: (path: string) => boolean): string {
-  const links = sections
+/** One tap to each section. The map link reopens the last view. */
+function primaryNavigation(
+  isCurrent: (path: string) => boolean,
+  signedIn: boolean,
+  signInLink: string
+): string {
+  const links = (signedIn ? sections : [...sections.slice(0, 3), signInSection])
     .map(({ path, label, icon }) => {
       const mapReturn = path === '/' ? ' data-map-return' : '';
+      const signIn = path === '/auth' ? ' data-sign-in' : '';
+      const href = path === '/auth' ? signInLink : path;
       const current = isCurrent(path) ? ' aria-current="page"' : '';
-      return `<a href="${path}"${mapReturn} class="app-primary-nav__item"${current}>
+      return `<a href="${href}"${mapReturn}${signIn} class="app-primary-nav__item"${current}>
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>
           <span>${label}</span>
         </a>`;
@@ -94,6 +127,14 @@ export class AppHeader extends HTMLElement {
     );
   };
 
+  // The map view changes after render; sign-in returns to the latest one.
+  private readonly refreshSignInLink = (event: MouseEvent): void => {
+    const link = (event.target as Element).closest<HTMLAnchorElement>(
+      'a[data-sign-in]'
+    );
+    if (link) link.setAttribute('href', signInHref());
+  };
+
   private readonly onOutsideClick = (event: MouseEvent): void => {
     if (!this.contains(event.target as Node)) this.setMenuOpen(false);
   };
@@ -136,6 +177,7 @@ export class AppHeader extends HTMLElement {
     window.removeEventListener('pagehide', this.rememberMap);
     window.removeEventListener('pageshow', this.refreshMapLinks);
     document.removeEventListener('click', this.onOutsideClick);
+    this.removeEventListener('click', this.refreshSignInLink);
     this.removeEventListener('keydown', this.onKeyDown);
     this.removeEventListener('focusout', this.onFocusOut);
   }
@@ -145,7 +187,7 @@ export class AppHeader extends HTMLElement {
     this.setAttribute('role', 'banner');
     this.menuOpen = false;
 
-    const page = window.location.pathname.replace(/\/$/, '') || '/';
+    const page = currentPage();
     const pageLabels: Record<string, string> = {
       '/': 'Map',
       '/map': 'Map',
@@ -160,8 +202,8 @@ export class AppHeader extends HTMLElement {
     const current = (path: string): string =>
       isCurrent(path) ? ' aria-current="page"' : '';
     const signedIn = Boolean(getToken());
-    const sectionNav =
-      signedIn && page !== '/auth' ? primaryNavigation(isCurrent) : '';
+    const signInLink = signInHref(page);
+    const sectionNav = primaryNavigation(isCurrent, signedIn, signInLink);
     const showBack = this.hasAttribute('back') && (page !== '/auth' || signedIn);
     const onMap = page === '/' || page === '/map';
     const backArrow = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -221,7 +263,7 @@ export class AppHeader extends HTMLElement {
             </div>
             <span>Alerts</span>
           </a>
-          <a href="/account" class="dropdown-item"${current('/account')}>
+          ${signedIn ? `<a href="/account" class="dropdown-item"${current('/account')}>
             <div class="icon-circle">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
@@ -229,9 +271,9 @@ export class AppHeader extends HTMLElement {
               </svg>
             </div>
             <span>Account</span>
-          </a>
+          </a>` : ''}
         </div>
-          <a href="/auth" class="dropdown-session"${signedIn ? ' id="menu-logout-btn"' : current('/auth')}>
+          <a href="${signedIn ? '/auth' : signInLink}" class="dropdown-session"${signedIn ? ' id="menu-logout-btn"' : ` data-sign-in${current('/auth')}`}>
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
                 <polyline points="16 17 21 12 16 7"></polyline>
@@ -256,6 +298,7 @@ export class AppHeader extends HTMLElement {
     this.addEventListener('keydown', this.onKeyDown);
     this.addEventListener('focusout', this.onFocusOut);
     document.addEventListener('click', this.onOutsideClick);
+    this.addEventListener('click', this.refreshSignInLink);
     if (onMap) {
       this.mapOwnerKey = mapStorageKey();
       window.addEventListener('pagehide', this.rememberMap);

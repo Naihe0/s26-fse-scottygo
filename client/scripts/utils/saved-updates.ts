@@ -13,6 +13,9 @@ export interface SavedUpdate {
 
 export const SAVED_UPDATE_LIMIT = 30;
 export const SAVED_UPDATES_PREFIX = 'scottygo:saved-updates:v1:';
+/** A guest's Reading list on this device, until they sign in. */
+const GUEST_KEY = SAVED_UPDATES_PREFIX + 'guest';
+const accountKey = (id: string) => SAVED_UPDATES_PREFIX + encodeURIComponent('user:' + id);
 type Records = Map<string, SavedUpdate>;
 interface ScopeState {
   records: Records;
@@ -111,7 +114,34 @@ function readRecords(raw: unknown, previous: Records): Records {
   return records;
 }
 
-/** Account-scoped browser snapshots, retained until explicitly removed. */
+const serialize = (records: Records) => JSON.stringify([...records.values()]
+  .map(({ entry, savedAt, updatedAt }) => ({ entry, savedAt, updatedAt })));
+
+/**
+ * After sign-in, the guest's Reading list joins the account's list on this
+ * device. Updates that do not fit under the limit stay with the guest list.
+ */
+export function moveGuestSavedUpdatesToAccount(): void {
+  const id = getSessionUserId(getToken());
+  if (!id) return;
+  try {
+    const stored = localStorage.getItem(GUEST_KEY);
+    if (!stored) return;
+    const guest = readRecords(JSON.parse(stored), new Map());
+    const account = readRecords(JSON.parse(localStorage.getItem(accountKey(id)) ?? '[]'), new Map());
+    const left: Records = new Map();
+    for (const [key, record] of guest) {
+      if (account.has(key)) continue;
+      if (account.size < SAVED_UPDATE_LIMIT) account.set(key, record);
+      else left.set(key, record);
+    }
+    localStorage.setItem(accountKey(id), serialize(account));
+    if (left.size) localStorage.setItem(GUEST_KEY, serialize(left));
+    else localStorage.removeItem(GUEST_KEY);
+  } catch { /* Unavailable storage leaves both lists as they were. */ }
+}
+
+/** Browser snapshots per account (or guest), retained until explicitly removed. */
 export class SavedUpdateStore {
   private scopes = new Map<string, ScopeState>();
   private temporary = new Map<string | null, string>();
@@ -121,7 +151,8 @@ export class SavedUpdateStore {
   private scope(): { key: string; persistent: boolean } {
     try { this.lastToken = getToken(); } catch { /* Retain this page's last known scope. */ }
     const id = getSessionUserId(this.lastToken);
-    if (id) return { key: SAVED_UPDATES_PREFIX + encodeURIComponent('user:' + id), persistent: true };
+    if (id) return { key: accountKey(id), persistent: true };
+    if (!this.lastToken) return { key: GUEST_KEY, persistent: true };
     if (!this.temporary.has(this.lastToken))
       this.temporary.set(this.lastToken, 'temporary:' + this.temporary.size);
     return { key: this.temporary.get(this.lastToken)!, persistent: false };
@@ -150,8 +181,7 @@ export class SavedUpdateStore {
   private persist(scope: ReturnType<SavedUpdateStore['state']>): void {
     if (!scope.persistent) return;
     try {
-      localStorage.setItem(scope.key, JSON.stringify([...scope.state.records.values()]
-        .map(({ entry, savedAt, updatedAt }) => ({ entry, savedAt, updatedAt }))));
+      localStorage.setItem(scope.key, serialize(scope.state.records));
       scope.state.dirty = false;
     } catch { scope.state.dirty = true; }
   }

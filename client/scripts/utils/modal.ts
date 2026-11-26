@@ -3,6 +3,9 @@ let dismissActive: ((restoreFocus: boolean) => void) | null = null;
 export interface ModalAction {
   label: string;
   action: () => void;
+  /** Offer the action as the main choice; the close button reads `dismissLabel`. */
+  primary?: boolean;
+  dismissLabel?: string;
 }
 
 /** Show one message dialog, keeping keyboard focus inside until dismissed. */
@@ -30,15 +33,21 @@ export function showModal(
   modalTitle.textContent = title;
   modalMessage.textContent = message;
   const actionButton = action ? document.createElement('button') : null;
+  const okLabel = okButton.textContent;
+  const okClass = okButton.className;
   if (actionButton && action) {
     actionButton.type = 'button';
-    actionButton.className = 'modal-btn modal-btn--secondary';
+    actionButton.className = `modal-btn modal-btn--${action.primary ? 'primary' : 'secondary'}`;
     actionButton.textContent = action.label;
-    okButton.insertAdjacentElement('afterend', actionButton);
+    if (action.primary) {
+      okButton.className = 'modal-btn modal-btn--secondary';
+      okButton.textContent = action.dismissLabel ?? 'Not now';
+      okButton.insertAdjacentElement('beforebegin', actionButton);
+    } else okButton.insertAdjacentElement('afterend', actionButton);
   }
   modal.classList.add('is-open');
   modal.removeAttribute('inert');
-  okButton.focus();
+  (action?.primary ? actionButton! : okButton).focus();
 
   let closed = false;
   const dismiss = (restoreFocus: boolean) => {
@@ -47,6 +56,8 @@ export function showModal(
     modal.classList.remove('is-open');
     modal.setAttribute('inert', '');
     okButton.removeEventListener('click', close);
+    okButton.textContent = okLabel;
+    okButton.className = okClass;
     actionButton?.removeEventListener('click', runAction);
     actionButton?.remove();
     modal.removeEventListener('keydown', onKeyDown);
@@ -67,9 +78,9 @@ export function showModal(
       close();
     } else if (event.key === 'Tab') {
       event.preventDefault();
-      const buttons = [okButton, actionButton].filter(
-        (button): button is HTMLElement => !!button
-      );
+      const buttons = (
+        action?.primary ? [actionButton, okButton] : [okButton, actionButton]
+      ).filter((button): button is HTMLElement => !!button);
       const index = buttons.indexOf(document.activeElement as HTMLElement);
       const next =
         index < 0

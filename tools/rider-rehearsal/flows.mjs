@@ -5,10 +5,11 @@ export const suiteGroups = {
   UC02: [
     'auth-map-handoff',
     'auth-service',
+    'app-header',
     'loginlogout.unit',
     'auth-rate-limit.unit'
   ],
-  UC03: ['map-guide-flow', 'map-key', 'feedback'],
+  UC03: ['map-guide-flow', 'map-key', 'feedback', 'tour-state'],
   UC04: [
     'map-location-recovery',
     'location-feedback',
@@ -101,7 +102,8 @@ export const alternateFlows = {
       'wrong|invalid|inactive|throttl|rate|missing'
     ],
     ['Unagreed account acceptance or rejection', 'terms|agree'],
-    ['Expired or replaced session', 'session|token|expired|switch|revoke']
+    ['Expired or replaced session', 'session|token|expired|switch|revoke'],
+    ['Guest use and sign-in from a section', 'guest|without an account']
   ],
   UC03: [
     ['Skip and replay', 'replay|tour'],

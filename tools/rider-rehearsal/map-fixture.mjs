@@ -18,6 +18,11 @@ export function installMapFixture() {
     }
   }
   class MapFixture extends Events {
+    addListener(type, handler) {
+      // There are no tiles to wait for: report the first render right away.
+      if (type === 'tilesloaded') setTimeout(handler, 50);
+      return super.addListener(type, handler);
+    }
     constructor(element, { center, zoom }) {
       super();
       this.center = center;

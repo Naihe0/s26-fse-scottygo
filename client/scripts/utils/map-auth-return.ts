@@ -47,6 +47,24 @@ export function mapReturnPath(hash = window.location.hash): string {
   return `/${sanitizeMapViewHash(hash) ?? ''}`;
 }
 
-export function returnToMapView(): void {
-  window.location.replace(mapReturnPath());
+/** Account sections a sign-in can come back to. A fixed list, never a URL. */
+export type AccountSection = 'subscriptions' | 'notifications' | 'account';
+const SECTION_RETURNS = new Set(['#/subscriptions', '#/notifications', '#/account']);
+
+export function sectionSignInPath(section: AccountSection): string {
+  return `/auth#/${section}`;
+}
+
+/** True when the sign-in URL names a place to return to. */
+export function hasSignInReturn(hash = window.location.hash): boolean {
+  return SECTION_RETURNS.has(hash) || sanitizeMapViewHash(hash) !== null;
+}
+
+/** Where a finished sign-in goes: a section page, or the map view. */
+export function signInReturnPath(hash = window.location.hash): string {
+  return SECTION_RETURNS.has(hash) ? hash.slice(1) : mapReturnPath(hash);
+}
+
+export function returnFromSignIn(): void {
+  window.location.replace(signInReturnPath());
 }

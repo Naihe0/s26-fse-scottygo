@@ -505,6 +505,38 @@ describe('live vehicle freshness and polling lifecycle', () => {
     ).toBe('false');
   });
 
+  test('a guest is asked to sign in before reporting, before any location check', async () => {
+    const report = jest.fn();
+    document.addEventListener('busReport', report);
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<div id="message-modal" inert><h2 id="modal-title"></h2><p id="modal-message"></p><button id="modal-ok">OK</button></div>'
+    );
+    try {
+      localStorage.removeItem('token');
+      getVehicles.mockResolvedValue({ vehicles: [vehicle('guest-view')] });
+      tracker.startPolling('61C');
+      await tick();
+      jest.mocked(addMarker.mock.results[0].value.onClick).mock.calls[0][0]();
+      document
+        .querySelector<HTMLButtonElement>('.map-popup__action-btn--report')!
+        .click();
+      expect(report).not.toHaveBeenCalled();
+      expect(showToast).not.toHaveBeenCalled();
+      expect(document.getElementById('modal-title')!.textContent).toBe(
+        'Sign in to report on this bus'
+      );
+      expect(
+        document.querySelector('#message-modal .modal-btn--primary')!.textContent
+      ).toBe('Sign in');
+      expect(document.getElementById('modal-ok')!.textContent).toBe('Not now');
+      document.getElementById('modal-ok')!.click();
+      expect(document.getElementById('modal-ok')!.textContent).toBe('OK');
+    } finally {
+      document.removeEventListener('busReport', report);
+    }
+  });
+
   test.each([false, true])(
     'an open bus popup cannot report with cleared GPS (admin bypass: %s)',
     async (isAdmin) => {

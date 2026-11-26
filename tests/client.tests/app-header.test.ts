@@ -23,19 +23,22 @@ afterEach(() => {
 });
 
 test.each([
-  ['/', 'Map', '/'],
-  ['/map', 'Map', '/'],
-  ['/subscriptions', 'Saved routes', '/subscriptions'],
-  ['/notifications', 'Alerts', '/notifications'],
-  ['/account/', 'Account', '/account'],
-  ['/auth', 'Sign in', '/auth']
+  ['/', 'Map', '/', false],
+  ['/map', 'Map', '/', false],
+  ['/subscriptions', 'Saved routes', '/subscriptions', false],
+  ['/notifications', 'Alerts', '/notifications', false],
+  ['/account/', 'Account', '/account', true],
+  ['/auth', 'Sign in', '/auth', false]
 ])(
   'identifies the current page at %s and keeps a direct map link',
-  (path, label, link) => {
+  (path, label, link, signedIn) => {
+    if (signedIn) localStorage.setItem('token', 'fixture-session');
     const header = mount(path);
     expect(header.getAttribute('role')).toBe('banner');
     expect(header.querySelector('.app-page-context')!.textContent).toBe(label);
-    const current = header.querySelectorAll('[aria-current="page"]');
+    const current = header.querySelectorAll(
+      '#dropdown-menu [aria-current="page"]'
+    );
     expect(current).toHaveLength(1);
     expect(current[0].getAttribute('href')).toBe(link);
     expect(header.querySelector('.app-brand')!.getAttribute('href')).toBe('/');
@@ -244,11 +247,52 @@ test.each([
   }
 );
 
-test('signed-out and sign-in pages show no section bar', () => {
-  expect(mount('/account').querySelector('.app-primary-nav')).toBeNull();
-  document.body.replaceChildren();
-  sessionFor('rider');
-  expect(mount('/auth', true).querySelector('.app-primary-nav')).toBeNull();
+test.each([
+  ['/#/map?r=61C', '/auth#/map?r=61C'],
+  ['/subscriptions', '/auth#/subscriptions'],
+  ['/notifications', '/auth#/notifications'],
+  ['/auth', '/auth']
+])(
+  'a guest on %s reaches Map, Saved routes, Alerts and a Sign in that comes back',
+  (url, signIn) => {
+    const header = mount(url);
+    const nav = header.querySelector('nav.app-primary-nav')!;
+    const links = [...nav.querySelectorAll<HTMLAnchorElement>('a')];
+    expect(links.map((link) => link.textContent!.trim())).toEqual([
+      'Map',
+      'Saved routes',
+      'Alerts',
+      'Sign in'
+    ]);
+    expect(links[3].getAttribute('href')).toBe(signIn);
+    expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    // The menu has no Account page for a guest, only Sign in.
+    expect(header.querySelector('.dropdown-item[href="/account"]')).toBeNull();
+    expect(
+      header.querySelector('.dropdown-session')!.getAttribute('href')
+    ).toBe(signIn);
+  }
+);
+
+test('a guest Sign in tapped later returns to the map view at that moment', () => {
+  const header = mount('/#/map?r=61C');
+  window.history.replaceState({}, '', '/#/map?r=71B&stop=123&lat=40.4');
+  const signIn = header.querySelector<HTMLAnchorElement>(
+    '.app-primary-nav [data-sign-in]'
+  )!;
+  signIn.addEventListener('click', (event) => event.preventDefault());
+  signIn.click();
+  expect(signIn.getAttribute('href')).toBe('/auth#/map?r=71B&stop=123');
+});
+
+test('a guest map view is remembered for the Map tab on other pages', () => {
+  const map = mount('/#/map?r=61C');
+  window.dispatchEvent(new Event('pagehide'));
+  map.remove();
+  const alerts = mount('/notifications');
+  expect(
+    alerts.querySelector('.app-primary-nav [data-map-return]')!.getAttribute('href')
+  ).toBe('/#/map?r=61C');
 });
 
 test('tapping the open section returns to its top without reloading', () => {

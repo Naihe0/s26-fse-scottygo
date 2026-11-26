@@ -16,7 +16,8 @@
     <main class="content">
       <h1 class="logo">ScottyGo</h1>
       <p class="page-intro"
-        >Your routes, live arrivals, and a smoother way around Pittsburgh.</p
+        >Sign in to save routes and report on buses. The live map, arrivals and
+        alerts work without an account.</p
       >
       <div class="auth-card">
         <!-- LOGIN VIEW -->
@@ -181,6 +182,9 @@
 
         <p id="status" class="status" role="status" aria-live="polite"></p>
       </div>
+      <a class="auth-guest" href="/" data-guest-continue
+        >Continue without an account</a
+      >
     </main>
     <div id="confirm-modal" class="modal-backdrop" inert>
       <div
@@ -329,9 +333,8 @@
       >
         <h2 id="decline-title" class="modal-title">Terms Declined</h2>
         <p class="modal-message"
-          >You will not be able to access any ScottyGo functionality before
-          agreeing to the terms. You are now being directed back to the login
-          page.</p
+          >Your account stays unavailable until you accept the terms. You can
+          keep using the map, arrivals and alerts without signing in.</p
         >
         <div class="modal-actions">
           <button

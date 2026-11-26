@@ -106,7 +106,7 @@ describe('My places rider shortcut interactions', () => {
       element.querySelector('[role="tab"][aria-selected="true"]')!.textContent
     ).toBe('Saved stops');
     expect(element.textContent).toContain(
-      'Stored in this browser, separately for each account.'
+      'Stored in this browser, one list per account.'
     );
     expect(element.textContent).toContain(
       'Open any stop on the map and tap Save stop.'

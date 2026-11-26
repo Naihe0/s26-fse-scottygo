@@ -8,15 +8,21 @@ import type {
 import { isSuccess } from '../../common/server.responses';
 import { authService } from './services/auth.service';
 import { getToken, storeSession } from './services/session';
-import { returnToMapView, sanitizeMapViewHash } from './utils/map-auth-return';
+import { moveGuestDataToAccount } from './utils/guest-data';
+import {
+  hasSignInReturn,
+  mapReturnPath,
+  returnFromSignIn
+} from './utils/map-auth-return';
 
-// A shared view can reach this page with an already valid session. Leave the
-// ordinary sign-in page unchanged and validate before following this handoff.
-if (sanitizeMapViewHash(window.location.hash) && getToken()) {
+// A shared view or a section can reach this page with an already valid
+// session. Leave the ordinary sign-in page unchanged and validate before
+// following this handoff.
+if (hasSignInReturn(window.location.hash) && getToken()) {
   void authService
     .isLoggedIn()
     .then((loggedIn) => {
-      if (loggedIn) returnToMapView();
+      if (loggedIn) returnFromSignIn();
     })
     .catch(() => {
       /* Keep sign-in available when session validation fails. */
@@ -41,6 +47,7 @@ const storeAuthFromResponse = (data: IResponse | null): void => {
   const payload = getAuthenticatedPayload(data);
   if (payload?.token && payload?.user) {
     storeSession(payload.token, payload.user.credentials.username);
+    moveGuestDataToAccount();
   }
 };
 
@@ -54,7 +61,8 @@ const getResponseMessage = (
     UserExists: 'Username exists, Log in or try another username',
     IncorrectPassword: 'Incorrect username or password',
     InvalidUsername: 'Username less than 4 characters or invalid',
-    InvalidEmail: 'You are ineligible, ScottyGo is CMU ONLY',
+    InvalidEmail:
+      'Accounts need a CMU email address. The map works without one.',
     MissingUsername: 'Missing Username',
     MissingPassword: 'Missing Password',
     InactiveAccount:
@@ -544,7 +552,7 @@ const confirmAgreement = async (
 const redirectToDirectory = (message: string): void => {
   setStatus(message);
   window.setTimeout(() => {
-    returnToMapView();
+    returnFromSignIn();
   }, 1200);
 };
 
@@ -870,5 +878,14 @@ termsDecline?.addEventListener('click', () => {
 
 declineOk?.addEventListener('click', () => {
   closeModal(declineModal);
-  window.location.href = '/';
+  window.location.href = mapReturnPath();
 });
+
+// "Create an account" links from guest pages open the registration form.
+if (new URLSearchParams(window.location.search).get('view') === 'register')
+  switchToRegister();
+
+// Leaving without an account keeps a shared map view, never another page.
+document
+  .querySelectorAll<HTMLAnchorElement>('[data-guest-continue]')
+  .forEach((link) => link.setAttribute('href', mapReturnPath()));

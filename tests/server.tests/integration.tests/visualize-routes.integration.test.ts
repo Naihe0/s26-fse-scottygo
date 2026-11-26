@@ -513,21 +513,21 @@ describe('TUC 1: Visualize Routes — Integration Tests', () => {
   });
 
   // --------------------------------------------------------------------------
-  // 10. NEGATIVE: GET /map/config without auth token — 401
+  // 10. POSITIVE: GET /map/config without auth token — guests can use the map
   // --------------------------------------------------------------------------
-  test('(-) GET /map/config without token — 401 MissingToken', async () => {
+  test('(+) GET /map/config without token — guests get the same config', async () => {
     const res = await request('GET', '/config');
 
-    expect(res.status).toBe(401);
-    const error = res.data as responses.IAppError;
-    expect(error.name).toBe('MissingToken');
-    expect(error.message).toContain('Token');
+    expect(res.status).toBe(200);
+    const config = (res.data as responses.ISuccess).payload as IConfig;
+    expect(config.lat).toBeCloseTo(40.4433, 4);
+    expect(config.defaultZoom).toBe(14);
   });
 
   // --------------------------------------------------------------------------
-  // 11. NEGATIVE: GET /map/config with invalid token — 401
+  // 11. POSITIVE: GET /map/config with a stale token — not rejected
   // --------------------------------------------------------------------------
-  test('(-) GET /map/config with invalid token — 401 InvalidToken', async () => {
+  test('(+) GET /map/config with invalid token — config is still public', async () => {
     const res = await request(
       'GET',
       '/config',
@@ -535,9 +535,8 @@ describe('TUC 1: Visualize Routes — Integration Tests', () => {
       'this.is.not.a.valid.jwt'
     );
 
-    expect(res.status).toBe(401);
-    const error = res.data as responses.IAppError;
-    expect(error.name).toBe('InvalidToken');
+    expect(res.status).toBe(200);
+    expect((res.data as responses.ISuccess).name).toBe('ConfigFound');
   });
 
   // --------------------------------------------------------------------------

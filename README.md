@@ -15,7 +15,7 @@ Originally built by a four-person team for CMU 18-652 _Foundations of Software E
 - **Discover Stops & Schedules** — Finds nearby stops within a walking radius of the user's location, shows arrival predictions and estimated walking time, and provides turn-by-turn **pedestrian navigation** with real-time GPS tracking and automatic rerouting.
 - **Live notifications** — User-submitted bus condition reports (crowdedness, priority seating, vehicle condition) plus route subscriptions, delivered in real time over WebSockets.
 - **Contextual search** — Keyword search across multiple contexts (routes, stops, users, subscriptions, notifications) with stop-word filtering and real-time autocomplete.
-- **Accounts** — Registration, login/logout, and account management with token-based authentication.
+- **Accounts** — Registration, login/logout, and account management with token-based authentication. The map, arrivals, search and alerts work without an account; saved routes and bus reports need one.
 
 ## Architecture
 

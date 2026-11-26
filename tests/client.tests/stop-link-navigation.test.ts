@@ -47,15 +47,11 @@ describe('shared and saved stop navigation', () => {
     globalThis.fetch = originalFetch;
   });
 
-  test('looks up the encoded public ID with authentication and opens its exact current record', async () => {
+  test('looks up the encoded public ID without sending the session and opens its exact current record', async () => {
     await navigation.open('cmu:123');
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/search?q=cmu%3A123',
-      expect.objectContaining({
-        headers: { Authorization: 'Bearer test-session' },
-        signal: expect.any(AbortSignal)
-      })
-    );
+    expect(fetchMock).toHaveBeenCalledWith('/search?q=cmu%3A123', {
+      signal: expect.any(AbortSignal)
+    });
     expect(openStop).toHaveBeenCalledWith(stop);
     expect(onError).not.toHaveBeenCalled();
     expect(jest.getTimerCount()).toBe(0);
@@ -184,9 +180,9 @@ describe('shared and saved stop navigation', () => {
     await jest.advanceTimersByTimeAsync(15_000);
     await pending;
     expect(onError.mock.calls[0][0]).toContain('too long');
-    fetchMock.mockResolvedValueOnce(response([], 401));
+    fetchMock.mockResolvedValueOnce(response([], 503));
     await navigation.open('cmu:123');
-    expect(onError.mock.calls[1][0]).toContain('Sign in again');
+    expect(onError.mock.calls[1][0]).toBe('Could not load this stop. Try again.');
     fetchMock.mockResolvedValueOnce({
       ok: true,
       status: 200,

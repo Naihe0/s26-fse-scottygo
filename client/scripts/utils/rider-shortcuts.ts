@@ -43,10 +43,12 @@ export const SHORTCUT_LIMITS = {
   recent: 8
 } as const;
 const PREFIX = 'scottygo:rider-shortcuts:v2:';
+/** A guest's places on this device, until they sign in. */
+const GUEST_KEY = `${PREFIX}guest`;
 const memory = new Map<string, RiderShortcuts>();
 const unavailable = new Set<string>();
 const listeners = new Set<(accountChanged?: boolean) => void>();
-let lastScope = { key: `${PREFIX}anonymous`, persistent: false };
+let lastScope = { key: GUEST_KEY, persistent: true };
 const temporaryScopes = new Map<string, string>();
 let nextId = 0;
 const blank = (): RiderShortcuts => ({
@@ -72,7 +74,7 @@ const coordinates = (lat: unknown, lng: unknown): boolean =>
 function storageScope(): { key: string; persistent: boolean } {
   try {
     const token = getToken();
-    if (!token) lastScope = { key: `${PREFIX}anonymous`, persistent: false };
+    if (!token) lastScope = { key: GUEST_KEY, persistent: true };
     else {
       let userId: unknown;
       try {
@@ -245,7 +247,7 @@ function clean(value: unknown): RiderShortcuts {
   return result;
 }
 
-/** Local to the immutable account ID and browser. Never persists tokens or automatic GPS history. */
+/** Local to this browser: one list per account ID, plus one for guests. Never persists tokens or automatic GPS history. */
 export function getRiderShortcuts(): RiderShortcuts {
   const { key, persistent } = storageScope();
   if (!persistent || unavailable.has(key)) return clean(memory.get(key));
@@ -292,6 +294,52 @@ function onStorage(event: StorageEvent): void {
   unavailable.delete(key);
   memory.delete(key);
   listeners.forEach((listener) => listener());
+}
+
+/**
+ * After sign-in, places a guest saved on this device join the account's list
+ * and leave the guest list. Account entries keep their place and win on
+ * duplicates; the guest's newer recent items come first. Whatever does not
+ * fit under a limit stays in the guest list.
+ */
+export function moveGuestShortcutsToAccount(): void {
+  const { key, persistent } = storageScope();
+  if (!persistent || key === GUEST_KEY) return;
+  let guest: RiderShortcuts;
+  try {
+    const stored = localStorage.getItem(GUEST_KEY);
+    if (!stored || stored.length >= 100_000) return;
+    guest = clean(JSON.parse(stored));
+  } catch {
+    return;
+  }
+  const account = getRiderShortcuts();
+  write({
+    stops: [...account.stops, ...guest.stops],
+    places: [...account.places, ...guest.places],
+    views: [...account.views, ...guest.views],
+    recent: [...guest.recent, ...account.recent]
+  });
+  if (unavailable.has(key)) return;
+  const moved = getRiderShortcuts();
+  const kept = <T>(items: T[], saved: T[], id: (item: T) => string) => {
+    const ids = new Set(saved.map(id));
+    return items.filter((item) => !ids.has(id(item)));
+  };
+  const left: RiderShortcuts = {
+    stops: kept(guest.stops, moved.stops, (stop) => stop.stopId),
+    places: kept(guest.places, moved.places, (place) => place.id),
+    views: kept(guest.views, moved.views, (view) => view.id),
+    recent: []
+  };
+  memory.delete(GUEST_KEY);
+  try {
+    if (left.stops.length || left.places.length || left.views.length)
+      localStorage.setItem(GUEST_KEY, JSON.stringify(left));
+    else localStorage.removeItem(GUEST_KEY);
+  } catch {
+    /* The account copy is written; a stale guest copy only repeats on the next sign-in. */
+  }
 }
 
 export function subscribeRiderShortcuts(

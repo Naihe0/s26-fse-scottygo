@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { SavedUpdateStore, SAVED_UPDATE_LIMIT, SAVED_UPDATES_PREFIX } from '../../client/scripts/utils/saved-updates';
+import { moveGuestSavedUpdatesToAccount, SavedUpdateStore, SAVED_UPDATE_LIMIT, SAVED_UPDATES_PREFIX } from '../../client/scripts/utils/saved-updates';
 import { inboxKey, type InboxEntry } from '../../client/scripts/utils/notification-inbox';
 
 const service = (id = 'detour'): InboxEntry => ({ kind: 'service', value: {
@@ -98,7 +98,7 @@ describe('account-scoped saved update snapshots', () => {
     expect(new SavedUpdateStore().has(service())).toBe(true);
   });
 
-  test('invalid and signed-out tokens use separate temporary memory with no persisted identities', () => {
+  test('invalid tokens use separate temporary memory and never reach the guest list', () => {
     const store = new SavedUpdateStore();
     localStorage.setItem('token','opaque-a');
     store.toggle(service());
@@ -112,6 +112,42 @@ describe('account-scoped saved update snapshots', () => {
     expect(store.list()).toEqual([]);
     expect(new SavedUpdateStore().list()).toEqual([]);
     expect(Object.keys(localStorage).some(key=>key.startsWith(SAVED_UPDATES_PREFIX))).toBe(false);
+  });
+
+  test('a guest Reading list stays in this browser and joins the account at sign-in', () => {
+    const guestKey = SAVED_UPDATES_PREFIX + 'guest';
+    new SavedUpdateStore().toggle(service('account-copy'));
+    localStorage.removeItem('token');
+    const store = new SavedUpdateStore();
+    expect(store.toggle(service())).toMatchObject({saved:true,ok:true,message:'Saved to Reading list.'});
+    store.toggle(live());
+    expect(JSON.parse(localStorage.getItem(guestKey)!)).toHaveLength(2);
+    localStorage.setItem('token','opaque');
+    moveGuestSavedUpdatesToAccount();
+    expect(JSON.parse(localStorage.getItem(guestKey)!)).toHaveLength(2);
+    localStorage.setItem('token',token('alice'));
+    moveGuestSavedUpdatesToAccount();
+    expect(localStorage.getItem(guestKey)).toBeNull();
+    expect(new SavedUpdateStore().list().map(r=>r.key).sort()).toEqual(
+      [inboxKey(service('account-copy')),inboxKey(service()),inboxKey(live())].sort());
+    localStorage.removeItem('token');
+    expect(new SavedUpdateStore().list()).toEqual([]);
+  });
+
+  test('updates beyond the account limit stay in the guest list', () => {
+    const account = new SavedUpdateStore();
+    for (let n=0;n<SAVED_UPDATE_LIMIT-1;n++) account.toggle(service(String(n)));
+    localStorage.removeItem('token');
+    const guest = new SavedUpdateStore();
+    guest.toggle(service('guest-a'));
+    guest.toggle(service('guest-b'));
+    localStorage.setItem('token',token('alice'));
+    moveGuestSavedUpdatesToAccount();
+    expect(new SavedUpdateStore().list()).toHaveLength(SAVED_UPDATE_LIMIT);
+    expect(new SavedUpdateStore().has(service('guest-a'))).toBe(true);
+    const left = JSON.parse(localStorage.getItem(SAVED_UPDATES_PREFIX + 'guest')!);
+    expect(left).toHaveLength(1);
+    expect(left[0].entry.value.id).toBe('guest-b');
   });
 
   test('blocked writes preserve saves and removals across reload instead of restoring stale disk data', () => {

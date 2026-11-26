@@ -1,5 +1,5 @@
-// Map page (the landing page after sign-in), map configuration, user lookup,
-// and transit search. Base path: /
+// Map page (the public landing page), map configuration, user lookup, and
+// transit search. Base path: /
 
 import { Request, Response } from 'express';
 import { User } from '../models/user.model';
@@ -37,16 +37,17 @@ export default class MapController extends Controller {
   }
 
   public initializeRoutes(): void {
-    const authenticate = this.authenticateToken.bind(this);
+    // Transit information is public, so riders can use the map without an
+    // account. Only account lookups need a session.
     this.router.get('/', (_req, res) => this.sendPage(res, 'map.html'));
-    this.router.get('/users/:username', authenticate, this.getUser.bind(this));
-    this.router.get('/config', authenticate, this.getMapConfig.bind(this));
+    this.router.get('/config', this.getMapConfig.bind(this));
+    this.router.get('/routes/search', this.searchRoutes.bind(this));
+    this.router.get('/search', this.searchTransit.bind(this));
     this.router.get(
-      '/routes/search',
-      authenticate,
-      this.searchRoutes.bind(this)
+      '/users/:username',
+      this.authenticateToken.bind(this),
+      this.getUser.bind(this)
     );
-    this.router.get('/search', authenticate, this.searchTransit.bind(this));
   }
 
   // GET /users/:username — own account, or any account for administrators

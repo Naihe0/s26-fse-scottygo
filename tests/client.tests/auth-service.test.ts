@@ -59,3 +59,43 @@ test('an earlier user subscription response cannot populate a newer session', as
   await syncing;
   expect(authService.isRouteSubscribed('61D')).toBe(false);
 });
+
+describe('checkSession', () => {
+  const answer = (status: number, name: string) =>
+    jest.mocked(axios.request).mockResolvedValueOnce({ status, data: { name } });
+  beforeEach(() => {
+    localStorage.clear();
+    jest.mocked(axios.request).mockReset();
+  });
+
+  test('no stored session is a guest, without asking the server', async () => {
+    expect(await authService.checkSession()).toBe('guest');
+    expect(axios.request).not.toHaveBeenCalled();
+  });
+
+  test('an accepted session stays signed in', async () => {
+    localStorage.setItem('token', 'session');
+    localStorage.setItem('username', 'member');
+    answer(200, 'UserFound');
+    expect(await authService.checkSession()).toBe('signedIn');
+  });
+
+  test('a rejected session ends and is cleared, without leaving the page', async () => {
+    localStorage.setItem('token', 'session');
+    localStorage.setItem('username', 'member');
+    answer(401, 'UnauthorizedRequest');
+    expect(await authService.checkSession()).toBe('ended');
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(localStorage.getItem('username')).toBeNull();
+  });
+
+  test('a failed check keeps the session for the next account request', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+    localStorage.setItem('token', 'session');
+    localStorage.setItem('username', 'member');
+    answer(503, 'ServiceUnavailable');
+    expect(await authService.checkSession()).toBe('signedIn');
+    expect(localStorage.getItem('token')).toBe('session');
+    error.mockRestore();
+  });
+});

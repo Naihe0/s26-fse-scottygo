@@ -404,17 +404,40 @@ describe('SearchInfo REST integration tests', () => {
     expect(success.payload).toEqual([]);
   });
 
-  test('GET search endpoints require JWT bearer token', async () => {
+  test('search and recent rider notifications are public', async () => {
     const routeRes = await request('GET', '/routes/search?q=61C');
+    const transitRes = await request('GET', '/search?q=east');
     const notifRes = await request(
       'GET',
       '/notifications/notifications?q=test'
     );
 
-    expect(routeRes.status).toBe(401);
-    expect((routeRes.data as responses.IAppError).name).toBe('MissingToken');
+    expect(routeRes.status).toBe(200);
+    expect((routeRes.data as responses.ISuccess).name).toBe(
+      'SearchTransitCompleted'
+    );
+    expect(transitRes.status).toBe(200);
+    expect(notifRes.status).toBe(200);
+    expect((notifRes.data as responses.ISuccess).name).toBe(
+      'NotificationsRetrieved'
+    );
+  });
 
-    expect(notifRes.status).toBe(401);
-    expect((notifRes.data as responses.IAppError).name).toBe('MissingToken');
+  test('a stale token does not block public search', async () => {
+    const res = await request(
+      'GET',
+      '/search?q=east',
+      undefined,
+      'this.is.not.a.valid.jwt'
+    );
+
+    expect(res.status).toBe(200);
+  });
+
+  test('saved routes still require JWT bearer token', async () => {
+    const res = await request('GET', '/notifications/subscriptions');
+
+    expect(res.status).toBe(401);
+    expect((res.data as responses.IAppError).name).toBe('MissingToken');
   });
 });

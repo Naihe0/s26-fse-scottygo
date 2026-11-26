@@ -343,6 +343,23 @@ body {
   background-color: rgba(196, 18, 48, 0.06);
 }
 
+/* Guests can leave sign-in without an account. */
+.auth-guest {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 16px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--app-brand);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.auth-guest:hover {
+  background-color: rgba(196, 18, 48, 0.06);
+}
+
 /* ── Divider between submit and switch ────────────────────────── */
 
 .form-divider {

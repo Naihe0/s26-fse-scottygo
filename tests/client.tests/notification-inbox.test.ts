@@ -5,6 +5,7 @@ import {
   groupInbox,
   inboxAccount,
   inboxFingerprint,
+  moveGuestReadStateToAccount,
   shareInboxSummary,
   sortInbox,
   type InboxEntry
@@ -108,7 +109,25 @@ describe('personal notification read state', () => {
     localStorage.setItem('username', 'after');
     expect(inboxAccount()).toBe('user:immutable');
     localStorage.removeItem('token');
-    expect(inboxAccount()).toBeNull();
+    expect(inboxAccount()).toBe('guest');
+  });
+
+  test('a guest keeps read marks on this device, and they move to the account at sign-in', () => {
+    const token = (userId: string) =>
+      `head.${btoa(JSON.stringify({ userId }))}.signature`;
+    new NotificationReadStore().setRead(service('guest-read'), true);
+    expect(new NotificationReadStore().isRead(service('guest-read'))).toBe(true);
+    localStorage.setItem('token', token('member'));
+    new NotificationReadStore().setRead(service('member-read'), true);
+    moveGuestReadStateToAccount();
+    const member = new NotificationReadStore();
+    expect(member.isRead(service('guest-read'))).toBe(true);
+    expect(member.isRead(service('member-read'))).toBe(true);
+    localStorage.removeItem('token');
+    // The guest list is empty now, and another account never sees these.
+    expect(new NotificationReadStore().isRead(service('guest-read'))).toBe(false);
+    localStorage.setItem('token', token('someone-else'));
+    expect(new NotificationReadStore().isRead(service('guest-read'))).toBe(false);
   });
 
   test('does not reuse username receipts for another account or an opaque session', () => {

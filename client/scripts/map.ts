@@ -9,7 +9,8 @@ import {
   getToken,
   getSessionUserId,
   getUsername,
-  isSameSession
+  isSameSession,
+  signOut
 } from './services/session';
 import type { IConfig, IMapMarker } from '../../common/map.interface';
 import type { IStop, IPrediction } from '../../common/transit.interface';
@@ -69,6 +70,11 @@ import { URLSyncManager } from './state/url-sync';
 import { MapNavigationCoordinator } from './state/map-navigation';
 import { synchronizeMapFilterControls } from './state/map-filter-controls';
 import { mapSignInPath } from './utils/map-auth-return';
+import {
+  rememberTourSeen,
+  shouldStartTour,
+  tourSeenOnDevice
+} from './utils/tour-state';
 import { FilterController } from './controllers/filter-controller';
 import { PredictionController } from './controllers/prediction-controller';
 import { fillWalkingDetails } from './components/walking-summary';
@@ -176,13 +182,14 @@ async function getMapConfig(): Promise<IConfig | null> {
 // Document-ready event handler
 document.addEventListener('DOMContentLoaded', async function (e: Event) {
   e.preventDefault();
-  const loggedIn: boolean = await authService.isLoggedIn(); // Check if user logged in
-  if (!loggedIn) {
-    window.location.replace(mapSignInPath());
-    return;
-  }
+  // The map is public. An ended session continues as a guest; account
+  // actions offer sign-in when a rider reaches them.
+  const session = await authService.checkSession();
+  const signedIn = session === 'signedIn';
+  if (session === 'ended')
+    showToast('Your session ended. Sign in again to use saved routes and reports.');
 
-  const username = getUsername();
+  const username = signedIn ? getUsername() : null;
   const pageAccountId = getSessionUserId(getToken());
   window.addEventListener('storage', (event) => {
     if ((event.key === 'token' || event.key === null) &&
@@ -448,19 +455,26 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
     // Restore persisted planned location marker (if user set one previously)
     restorePlannedLocationMarker();
 
-    // Start onboarding tutorial for first-time users (account-based)
+    // First visit on this device, or an account that has not finished it.
     const tutorial = document.querySelector(
       'onboarding-tutorial'
     ) as IOnboardingTutorialElement | null;
-    if (tutorial && userAccount && !userAccount.onboardingComplete) {
-      // Mark onboarding complete on server when tutorial finishes
-      tutorial.addEventListener('tutorial-complete', async () => {
-        if (!getToken()) return;
-        await axios.patch(
-          '/account/onboarding',
-          {},
-          { headers: authHeaders(), validateStatus: () => true }
-        );
+    const markAccountToured = () =>
+      getToken()
+        ? axios.patch(
+            '/account/onboarding',
+            {},
+            { headers: authHeaders(), validateStatus: () => true }
+          )
+        : undefined;
+    // Finishing the tour in this browser or on the account covers the other,
+    // so neither signing in nor signing out shows it to the same rider again.
+    if (userAccount?.onboardingComplete) rememberTourSeen();
+    else if (userAccount && tourSeenOnDevice()) void markAccountToured();
+    if (tutorial && shouldStartTour(userAccount, signedIn)) {
+      tutorial.addEventListener('tutorial-complete', () => {
+        rememberTourSeen();
+        void markAccountToured();
       });
 
       // Wait for the map to fully render before starting the tutorial
@@ -716,6 +730,10 @@ export const registerSubscriptionEvents = (): void => {
         { headers: authHeaders(), validateStatus: () => true }
       );
       if (!isSameSession(token)) return;
+      if (res.status === 401) {
+        signOut(mapSignInPath());
+        return;
+      }
       if (res.status === 201 && res.data.name === 'RouteSubscribed') {
         authService.addSubscription(routeId);
         document.dispatchEvent(
@@ -758,6 +776,10 @@ export const registerSubscriptionEvents = (): void => {
         { headers: authHeaders(), validateStatus: () => true }
       );
       if (!isSameSession(token)) return;
+      if (res.status === 401) {
+        signOut(mapSignInPath());
+        return;
+      }
       if (res.status === 200 || res.status === 404) {
         authService.removeSubscription(routeId);
         document.dispatchEvent(
@@ -820,6 +842,8 @@ const registerBusReportEvents = (): void => {
       if (res.status === 201) {
         submission.onSuccess();
         showToast(res.data.message ?? 'Report submitted. Thank you!');
+      } else if (res.status === 401) {
+        submission.onError('Your session ended. Sign in again to send this report.');
       } else {
         const serverMsg: string | undefined = res.data?.message;
         submission.onError(

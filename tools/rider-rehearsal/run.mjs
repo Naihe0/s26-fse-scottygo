@@ -147,7 +147,63 @@ async function step(id, action) {
     result.push(outcome);
   }
 }
+const sections = () =>
+  page.getByRole('navigation', { name: 'ScottyGo sections' });
 try {
+  await go('/');
+  await step(
+    'UC02-A5 Use the map, Saved routes and Alerts as a guest',
+    async () => {
+      await page.locator('#map[data-ready]').waitFor();
+      // A first visit in this browser opens the tour once.
+      await page
+        .locator('dialog.rider-guide[open]')
+        .getByRole('button', { name: 'End tour' })
+        .click();
+      assert.equal(
+        await page.evaluate(() => localStorage.getItem('scottygo:map-tour:v1')),
+        'done'
+      );
+      assert.equal(await page.evaluate(() => localStorage.getItem('token')), null);
+      // Subscribe explains the account; Not now keeps the route on the map.
+      await inMenu('#route-filter-btn');
+      await page.locator('.route-search-input').fill('McKeesport');
+      await page.locator('.route-search-input').press('Enter');
+      await page.waitForURL(/r=61C/);
+      await click('#map-popup #bell-btn');
+      const gate = page.locator('#message-modal.is-open');
+      assert.equal(
+        await gate.locator('#modal-title').innerText(),
+        'Sign in to save this route'
+      );
+      await gate.getByRole('button', { name: 'Not now' }).click();
+      await gate.waitFor({ state: 'hidden' });
+      assert.match(page.url(), /r=61C/);
+      // Saved routes explains what an account adds.
+      await sections().getByRole('link', { name: 'Saved routes' }).click();
+      await page.locator('#saved-guest').waitFor();
+      assert.equal(
+        await page.locator('#add-route-btn').isVisible(),
+        false
+      );
+      // Alerts read without an account, without the Saved routes scope.
+      await sections().getByRole('link', { name: 'Alerts' }).click();
+      await page.locator('.notif-title').first().waitFor();
+      assert.equal(await page.locator('#notif-saved-only').isVisible(), false);
+      // Sign in comes back to this section; leaving it returns to the map.
+      await sections().getByRole('link', { name: 'Sign in' }).click();
+      await page.waitForURL(/\/auth#\/notifications$/);
+      await page
+        .getByRole('link', { name: 'Continue without an account' })
+        .click();
+      await page.locator('#map[data-ready]').waitFor();
+      assert.equal(
+        await page.locator('dialog.rider-guide[open]').count(),
+        0,
+        'The tour opens once per browser'
+      );
+    }
+  );
   await go('/auth');
   await step(
     'UC01 Create an account, review identity and accept terms',
@@ -383,7 +439,7 @@ try {
     }
   );
   await step(
-    'UC14 Share an exact platform and reopen through sign-in',
+    'UC14 Share an exact platform, open it signed out, then sign in',
     async () => {
       await click('#map-popup .map-popup__share-stop');
       const link = await page.evaluate(() => window.sharedPublicLink);
@@ -392,6 +448,13 @@ try {
       await click('#menu-logout-btn');
       await page.waitForURL(/\/auth/);
       await go('/#/map?stop=7117');
+      // A shared stop opens without an account.
+      await page.locator('.stop-arrival-board').waitFor();
+      assert.match(
+        await page.locator('#map-popup .map-popup__title').innerText(),
+        /Forbes/
+      );
+      await sections().getByRole('link', { name: 'Sign in' }).click();
       await page.waitForURL(/\/auth#\/map\?stop=7117/);
       await page.locator('#login-username').fill('rider');
       await page.locator('#login-password').fill('Demo1!');

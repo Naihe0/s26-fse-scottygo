@@ -49,7 +49,7 @@ jest.mock('axios', () => ({
 }));
 jest.mock('../../client/scripts/services/auth.service', () => ({
   authService: {
-    isLoggedIn: jest.fn(async () => true),
+    checkSession: jest.fn(async () => 'signedIn'),
     getCurrentUserAccount: jest.fn(async () => null),
     syncSubscriptionsFromServer: jest.fn(async () => undefined)
   }

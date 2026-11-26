@@ -837,3 +837,33 @@ describe('saved routes interactions and recovery', () => {
     expect(el<HTMLButtonElement>('add-route-btn').disabled).toBe(false);
   });
 });
+
+describe('saved routes for guests', () => {
+  beforeEach(() => {
+    jest.resetModules();
+    localStorage.clear();
+    global.fetch = mockFetch;
+    mockFetch.mockReset().mockResolvedValue(result([]));
+    document.body.innerHTML = readFileSync(
+      join(__dirname, '../../client/pages/subscriptions.html'),
+      'utf8'
+    ).match(/<body>([\s\S]*)<\/body>/)![1];
+  });
+
+  test('a guest sees what an account adds, with a sign-in that comes back here', async () => {
+    await boot();
+    const gate = el('saved-guest');
+    expect(gate.hidden).toBe(false);
+    expect(
+      gate.querySelector('.account-gate__primary')!.getAttribute('href')
+    ).toBe('/auth#/subscriptions');
+    expect(
+      gate.querySelector('.account-gate__secondary')!.getAttribute('href')
+    ).toBe('/auth?view=register#/subscriptions');
+    expect(el('add-route-btn').hidden).toBe(true);
+    expect(document.querySelector('.subscription-state')!.hasAttribute('hidden')).toBe(true);
+    expect(
+      mockFetch.mock.calls.some(([url]) => url === '/notifications/subscriptions')
+    ).toBe(false);
+  });
+});

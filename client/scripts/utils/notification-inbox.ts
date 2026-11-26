@@ -29,6 +29,7 @@ interface ReadReceipt {
 export const INBOX_READ_LIMIT = 500;
 const READ_MAX_AGE = 45 * 24 * 60 * 60_000;
 const STORAGE_PREFIX = 'scottygo:notification-inbox:v1:';
+export const GUEST_INBOX = 'guest';
 
 /** A compact content identity; it is never used for authentication. */
 function fingerprint(text: string): string {
@@ -88,11 +89,15 @@ export function inboxFingerprint(entry: InboxEntry): string {
   );
 }
 
-/** The immutable account ID namespaces preferences across password/session changes. */
+/**
+ * The immutable account ID namespaces preferences across password/session
+ * changes. Guests share one namespace on this device; an unreadable session
+ * gets none, so its read state stays in memory.
+ */
 export function inboxAccount(): string | null {
   try {
     const token = getToken();
-    if (!token) return null;
+    if (!token) return GUEST_INBOX;
     const encoded = token.split('.')[1];
     if (encoded) {
       try {
@@ -112,6 +117,49 @@ export function inboxAccount(): string | null {
     return null;
   } catch {
     return null;
+  }
+}
+
+/** Valid, unexpired receipts from browser storage, which is untrusted input. */
+function readReceipts(stored: unknown, now = Date.now()): ReadReceipt[] {
+  if (!Array.isArray(stored)) return [];
+  return stored.slice(0, INBOX_READ_LIMIT).filter(
+    (item) =>
+      item &&
+      typeof item.key === 'string' &&
+      item.key.length <= 2000 &&
+      typeof item.fingerprint === 'string' &&
+      item.fingerprint.length <= 100 &&
+      Number.isFinite(item.readAt) &&
+      item.readAt >= now - READ_MAX_AGE &&
+      item.readAt <= now + 60_000
+  );
+}
+
+/** After sign-in, a guest's read marks on this device join the account's. */
+export function moveGuestReadStateToAccount(): void {
+  const account = inboxAccount();
+  if (!account || account === GUEST_INBOX) return;
+  const guestKey = STORAGE_PREFIX + GUEST_INBOX;
+  const accountKey = STORAGE_PREFIX + encodeURIComponent(account);
+  try {
+    const stored = localStorage.getItem(guestKey);
+    if (!stored) return;
+    const newest = new Map<string, ReadReceipt>();
+    for (const item of [
+      ...readReceipts(JSON.parse(localStorage.getItem(accountKey) ?? '[]')),
+      ...readReceipts(JSON.parse(stored))
+    ]) {
+      const known = newest.get(item.key);
+      if (!known || item.readAt > known.readAt) newest.set(item.key, item);
+    }
+    const receipts = [...newest.values()]
+      .sort((a, b) => b.readAt - a.readAt)
+      .slice(0, INBOX_READ_LIMIT);
+    localStorage.setItem(accountKey, JSON.stringify(receipts));
+    localStorage.removeItem(guestKey);
+  } catch {
+    /* Unavailable storage leaves both as they were. */
   }
 }
 
@@ -146,22 +194,7 @@ export class NotificationReadStore {
         localStorage.getItem(STORAGE_PREFIX + encodeURIComponent(account)) ??
           '[]'
       );
-      if (!Array.isArray(stored)) return;
-      const now = Date.now();
-      for (const item of stored.slice(0, INBOX_READ_LIMIT)) {
-        if (
-          !item ||
-          typeof item.key !== 'string' ||
-          item.key.length > 2000 ||
-          typeof item.fingerprint !== 'string' ||
-          item.fingerprint.length > 100 ||
-          !Number.isFinite(item.readAt) ||
-          item.readAt < now - READ_MAX_AGE ||
-          item.readAt > now + 60_000
-        )
-          continue;
-        this.records.set(item.key, item);
-      }
+      for (const item of readReceipts(stored)) this.records.set(item.key, item);
     } catch {
       /* Keep the session usable when browser storage is unavailable. */
     }
