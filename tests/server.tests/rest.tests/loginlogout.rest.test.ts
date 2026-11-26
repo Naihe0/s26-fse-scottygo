@@ -231,18 +231,28 @@ describe('LoginLogout Integration Tests', () => {
     expect((res.data as responses.IAppError).name).toBe('UserNotFound');
   });
 
+  // The map configuration is public, so the account lookup is the protected
+  // resource that shows whether a request still carries a session.
   test('logout succeeds by removing token on client and blocking protected access', async () => {
-    const res = await request('GET', '/config');
+    const res = await request(
+      'GET',
+      `/users/${agreedUser.credentials.username}`
+    );
 
     expect(res.status).toBe(401);
     expect((res.data as responses.IAppError).name).toBe('MissingToken');
   });
 
   test('logout is unsuccessful when token is still present and protected access is still allowed', async () => {
-    const res = await request('GET', '/config', undefined, userToken);
+    const res = await request(
+      'GET',
+      `/users/${agreedUser.credentials.username}`,
+      undefined,
+      userToken
+    );
 
     expect(res.status).toBe(200);
     const success = res.data as responses.ISuccess;
-    expect(success.name).toBe('ConfigFound');
+    expect(success.name).toBe('UserFound');
   });
 });
