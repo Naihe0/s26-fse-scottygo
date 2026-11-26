@@ -10,6 +10,7 @@ import { authService } from './services/auth.service';
 import { getToken, storeSession } from './services/session';
 import { moveGuestDataToAccount } from './utils/guest-data';
 import {
+  continueWithoutAccount,
   hasSignInReturn,
   mapReturnPath,
   returnFromSignIn
@@ -878,7 +879,7 @@ termsDecline?.addEventListener('click', () => {
 
 declineOk?.addEventListener('click', () => {
   closeModal(declineModal);
-  window.location.href = mapReturnPath();
+  continueWithoutAccount();
 });
 
 // "Create an account" links from guest pages open the registration form.

@@ -68,3 +68,8 @@ export function signInReturnPath(hash = window.location.hash): string {
 export function returnFromSignIn(): void {
   window.location.replace(signInReturnPath());
 }
+
+/** Leaving Sign in without an account keeps only the sanitized map view. */
+export function continueWithoutAccount(): void {
+  window.location.assign(mapReturnPath());
+}

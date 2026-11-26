@@ -13,7 +13,8 @@ jest.mock('../../client/scripts/utils/map-auth-return', () => {
   );
   return {
     ...actual,
-    returnFromSignIn: () => mockNavigate(actual.signInReturnPath())
+    returnFromSignIn: () => mockNavigate(actual.signInReturnPath()),
+    continueWithoutAccount: () => mockNavigate(actual.mapReturnPath())
   };
 });
 const flush = async () => {
@@ -150,6 +151,29 @@ test('Continue without an account keeps only the shared map view', async () => {
   expect(
     document.querySelector('[data-guest-continue]')!.getAttribute('href')
   ).toBe('/#/map?r=61C&s=PRT%2CCMU&dir=OB');
+});
+
+test('declining the terms keeps the account closed and opens the shared map as a guest', async () => {
+  mockRequest.mockResolvedValueOnce({
+    status: 401,
+    data: { name: 'UnauthorizedRequest' }
+  });
+  document.body.insertAdjacentHTML(
+    'beforeend',
+    '<div id="decline-modal" inert><button id="decline-ok">OK</button></div>'
+  );
+  await import('../../client/scripts/auth');
+  document
+    .querySelector('form')!
+    .dispatchEvent(new Event('submit', { cancelable: true }));
+  await flush();
+  document.getElementById('terms-decline')!.click();
+  const declined = document.getElementById('decline-modal')!;
+  expect(declined.hasAttribute('inert')).toBe(false);
+  document.getElementById('decline-ok')!.click();
+  expect(mockNavigate).toHaveBeenCalledWith('/#/map?r=61C&s=PRT%2CCMU&dir=OB');
+  expect(localStorage.getItem('token')).toBeNull();
+  expect(mockRequest).toHaveBeenCalledTimes(1);
 });
 
 test.each(['/auth', '/auth?returnTo=https://evil.example', '/auth#/account?r=61A'])(
