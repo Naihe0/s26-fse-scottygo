@@ -118,6 +118,13 @@ export async function rehearseStopReadability(page, fixture, capture) {
       await page.setViewportSize({ width: 320, height: 710 });
     await selectStop(longLabel);
     await toggle.waitFor();
+    // Chromium rounds a 44px target to 43.99997px on some translated frames.
+    // Measure the settled card and keep the exact minimum hit area.
+    await card.evaluate(async (node) => {
+      await Promise.allSettled(
+        node.getAnimations().map((animation) => animation.finished)
+      );
+    });
     const rect = await toggle.boundingBox();
     assert.ok(rect.height >= 44 && rect.width >= 44);
     assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
