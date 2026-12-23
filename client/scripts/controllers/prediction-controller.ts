@@ -13,12 +13,13 @@ import { mapIcon } from '../utils/map-icon';
  * Extracted from FilterController so that popup / prediction changes no
  * longer require edits to the main filter state machine.
  *
- * Dependencies on FilterController state (route colors, walk-time estimate)
+ * Dependencies on map state (route colors, walk-time estimate)
  * are injected as callbacks via setRouteColorProvider / setWalkTimeProvider.
  */
 
 import type { IStop, IPrediction } from '../../../common/transit.interface';
 
+import type { StopWalk } from '../utils/walk-margin';
 import { StopArrivalBoard } from '../components/stop-arrival-board';
 
 interface StopPopupContext {
@@ -61,8 +62,8 @@ export class PredictionController {
   /** Provided by FilterController — returns the display color for a route ID. */
   private getRouteColor: (routeId: string) => string = () => '#4285F4';
 
-  /** Provided by FilterController — returns walk minutes to a stop, or null. */
-  private getWalkMinutes: (lat: number, lon: number) => number | null = () =>
+  /** Provided by the map — returns a walk from an explicit origin, or null. */
+  private getWalkEstimate: (lat: number, lon: number) => StopWalk | null = () =>
     null;
 
   /** Currently minimised stop (for A3 restore). */
@@ -115,9 +116,9 @@ export class PredictionController {
     this.getRouteColor = fn;
   }
 
-  /** Register a walk-time estimator (called once from FilterController). */
-  setWalkTimeProvider(fn: (lat: number, lon: number) => number | null): void {
-    this.getWalkMinutes = fn;
+  /** Register the map’s walk-time estimator. */
+  setWalkTimeProvider(fn: (lat: number, lon: number) => StopWalk | null): void {
+    this.getWalkEstimate = fn;
   }
 
   /** Notify map navigation when an explicit stop choice replaces earlier intent. */
@@ -220,7 +221,9 @@ export class PredictionController {
         snapshot?.rows ?? [],
         snapshot?.state === 'ready',
         this.getRouteColor,
-        stop
+        stop,
+        () => this.getWalkEstimate(stop.lat, stop.lon),
+        snapshot?.fetchedAt
       ),
       unavailable: snapshot?.state !== 'ready',
       warming: snapshot?.state === 'warming'
@@ -241,11 +244,12 @@ export class PredictionController {
       ? 'CMU Shuttle Stop'
       : `Stop #${stop.stopId}`;
 
-    // Walking time estimate (TUC4 Step 4, R4: 1km ≈ 15 min)
-    const walkMin = this.getWalkMinutes(stop.lat, stop.lon);
-    if (walkMin !== null) {
-      subheader.append(this.buildWalkTime(walkMin));
-    }
+    subheader.insertAdjacentHTML(
+      'beforeend',
+      `<span class="map-popup__walk-time" hidden>
+        ${mapIcon('directions_walk', 'map-popup__walk-icon')}<span data-walk-label></span>
+      </span>`
+    );
 
     const directionsBtn = this.buildDirectionsButton();
     const notice = document.createElement('div');
@@ -344,13 +348,6 @@ export class PredictionController {
     refresh();
   }
 
-  private buildWalkTime(walkMin: number): HTMLElement {
-    const walk = document.createElement('span');
-    walk.className = 'map-popup__walk-time';
-    walk.innerHTML = `${mapIcon('directions_walk', 'map-popup__walk-icon')}~${walkMin} min walk`;
-    return walk;
-  }
-
   private buildDirectionsButton(): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.className = 'map-popup__directions-btn';
@@ -431,7 +428,7 @@ export class PredictionController {
         const retryFocused = document.activeElement === retry;
         ctx.unavailable = fresh?.state !== 'ready' || !navigator.onLine;
         ctx.warming = navigator.onLine && fresh?.state === 'warming';
-        if (!ctx.unavailable && fresh) ctx.board.refresh(fresh.rows);
+        if (!ctx.unavailable && fresh) ctx.board.refresh(fresh.rows, fresh.fetchedAt);
         ctx.board.setActive(!ctx.unavailable && !document.hidden);
         updateNotice();
         if (retryFocused && !ctx.unavailable)

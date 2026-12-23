@@ -48,6 +48,8 @@ export interface IVehicleResult {
 
 export interface IArrivalSnapshot {
   rows: IPrediction[];
+  /** Last successful provider retrieval, independent of the browser request. */
+  fetchedAt?: number;
   state: 'ready' | 'warming' | 'unavailable';
 }
 
@@ -228,7 +230,13 @@ export class TransitApiService {
       const rows = payloadOf<IPrediction[]>(res, 'PredictionsRetrieved');
       if (!Array.isArray(rows)) return null;
       const state = res.data.metadata?.state;
-      return { rows, state: state === 'warming' || state === 'unavailable' ? state : 'ready' };
+      const timestamp = res.data.metadata?.lastFetched;
+      const fetchedAt = typeof timestamp === 'string' ? Date.parse(timestamp) : NaN;
+      return {
+        rows,
+        state: state === 'warming' || state === 'unavailable' ? state : 'ready',
+        ...(Number.isFinite(fetchedAt) ? { fetchedAt } : {})
+      };
     } catch (error) {
       if (!signal?.aborted) console.error('[TransitApiService] getArrivalSnapshot error:', error);
       return null;

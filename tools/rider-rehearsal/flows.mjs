@@ -41,6 +41,7 @@ export const suiteGroups = {
     'prediction-requests',
     'prediction-shortcuts',
     'stop-boarding',
+    'walk-margin',
     'arrival-identity',
     'departure-watch',
     'share-departure'
@@ -194,6 +195,10 @@ export const alternateFlows = {
     [
       'Watch one departure, remind, explicitly choose next and share',
       'watch|reminder|departure|summary'
+    ],
+    [
+      'Walk estimates, precise boarding-time boundaries and stale inputs',
+      'walk margin|walk hints|walk origin'
     ]
   ],
   UC11: [

@@ -184,6 +184,7 @@ export function apiFixture() {
         }))
       );
       result.json.metadata = {
+        lastFetched: new Date(Date.now() - (events.arrivalAge ?? 0)).toISOString(),
         state: events.arrivalUnavailable ? 'unavailable' : 'ready'
       };
       return result;

@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { rehearseWalkMargins } from './walk-margin.mjs';
 import { verifyMapTargets } from './map-targets.mjs';
 import { installMapFixture } from './map-fixture.mjs';
 import { apiFixture } from './feeds.mjs';
@@ -407,12 +408,20 @@ try {
     await verifyMapTargets(page, 'stop', capture);
     await capture('stop');
   });
+  await step('UC10-A6 Compare walks using fresh arrivals only', async () => {
+    await rehearseWalkMargins(page, fixture, capture);
+  });
   await step(
     'UC10 Compare, select, refresh and restore stop departures',
     async () => {
       const pop = page.locator('#map-popup');
       await pop.locator('.stop-arrival-board summary').click();
       await capture('board');
+      const info = pop.getByRole('button', { name: 'Walk estimates' });
+      await info.click();
+      assert.match(await pop.locator('[data-walk-help]').innerText(), /hills or crossings/);
+      await info.click();
+      assert.equal(await info.getAttribute('aria-expanded'),'false');
       const view = pop.getByLabel('Show departures');
       const boardRows = pop.locator('.stop-arrival-board [data-key]');
       await boardRows.first().click();

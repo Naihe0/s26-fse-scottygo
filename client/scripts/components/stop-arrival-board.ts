@@ -1,6 +1,7 @@
 import type { IPrediction, IStop } from '../../../common/transit.interface';
 import { keyArrivalRows } from '../utils/arrival-identity';
 import { DepartureWatch } from './departure-watch';
+import { walkMargins, type StopWalk } from '../utils/walk-margin';
 
 const PAGE_SIZE = 8;
 const localClock = new Intl.DateTimeFormat('en-US', {
@@ -44,12 +45,16 @@ export class StopArrivalBoard {
   private checkedAt: number | null;
   private unavailable: boolean;
   private watch?: DepartureWatch;
+  private active = true;
+  private shown: IPrediction[] = [];
 
   constructor(
     private predictions: IPrediction[],
     available: boolean,
     private readonly routeColor: (route: string) => string,
-    stop?: Pick<IStop, 'stopId' | 'stopName'>
+    stop?: Pick<IStop, 'stopId' | 'stopName'>,
+    private readonly readWalk?: () => StopWalk | null,
+    private fetchedAt?: number
   ) {
     this.predictions = validArrivals(predictions);
     this.keys = keyArrivalRows(this.predictions);
@@ -84,18 +89,20 @@ export class StopArrivalBoard {
     const scrollTop = host.querySelector('ul')?.scrollTop ?? 0;
     host.innerHTML = `
       <div class="arrival-board__bar">
-        <details><summary>Arrivals <span aria-hidden="true">▾</span></summary>
+        <details><summary aria-label="Arrivals and filters">Arrivals <span aria-hidden="true">▾</span></summary>
           <div class="arrival-board__options">
             <label data-route-label>Route <select data-route></select></label>
-            <label>Show departures <select data-view><option value="all">All departures</option><option value="first">Next per route</option><option value="selected">Selected only</option></select></label>
-            <label>Time window <select data-within><option value="0">Any time</option><option value="15">Next 15 minutes</option><option value="30">Next 30 minutes</option><option value="60">Next hour</option></select></label>
-            <label><input type="checkbox" data-clock> Pittsburgh clock time</label>
+            <label>Show departures <select data-view><option value="all">All trips</option><option value="first">Next per line</option><option value="selected">Selected</option></select></label>
+            <label>Time window <select data-within><option value="0">Any time</option><option value="15">Next 15 min</option><option value="30">Next 30 min</option><option value="60">Next hour</option></select></label>
+            <label class="arrival-board__clock"><input type="checkbox" data-clock aria-label="Pittsburgh clock time"> Clock time (ET)</label>
+            <button type="button" data-walk-info aria-expanded="false" aria-controls="stop-walk-help" hidden>Walk estimates</button>
+            <p id="stop-walk-help" data-walk-help hidden>Spare time is the full minutes left after an estimated walk. Under 2 minutes is tight. The estimate uses straight-line distance and may miss hills or crossings.</p>
           </div>
         </details>
         <button type="button" data-refresh aria-label="Refresh arrival times"><span data-checked></span><span aria-hidden="true">↻</span></button>
       </div>
       <div class="arrival-board__hint">
-        <span>Tap buses to include in directions</span>
+        <span>Select buses for directions</span>
         <button type="button" data-clear>Clear selection</button>
       </div>
       <ul class="map-popup__list" aria-label="Upcoming arrivals"></ul>
@@ -109,6 +116,12 @@ export class StopArrivalBoard {
       if (!this.watch || row.length !== 1) return;
       this.watch.start(this.keys.get(row[0])!, row[0]);
       this.syncWatchMode();
+    });
+    const info = host.querySelector<HTMLButtonElement>('[data-walk-info]')!;
+    const help = host.querySelector<HTMLElement>('[data-walk-help]')!;
+    info.addEventListener('click', () => {
+      help.hidden = !help.hidden;
+      info.setAttribute('aria-expanded', String(!help.hidden));
     });
     const details = host.querySelector('details')!;
     details.open = this.expanded;
@@ -158,7 +171,8 @@ export class StopArrivalBoard {
     this.host.querySelector('ul')!.scrollTop = scrollTop;
   }
 
-  refresh(predictions: IPrediction[]): void {
+  refresh(predictions: IPrediction[], fetchedAt?: number): void {
+    this.fetchedAt = fetchedAt;
     const previous = new Map(
       this.predictions.map((p) => [this.keys.get(p), p.predictedArrivalTime])
     );
@@ -197,7 +211,22 @@ export class StopArrivalBoard {
       this.render();
       return;
     }
-    this.host.querySelectorAll<HTMLElement>('[data-arrival]').forEach((row) => {
+    const walk = this.updateWalk();
+    const margins = walkMargins(
+      this.shown,
+      this.active && !document.hidden && !this.unavailable ? walk : null,
+      this.fetchedAt,
+      now,
+      (row) => this.adjustments.has(this.keys.get(row)!)
+    );
+    const info = this.host.querySelector<HTMLButtonElement>('[data-walk-info]')!;
+    const hideInfo = !walk || walk.minutes < 1;
+    if (info.hidden !== hideInfo) info.hidden = hideInfo;
+    if (hideInfo && info.getAttribute('aria-expanded') === 'true') {
+      info.setAttribute('aria-expanded', 'false');
+      this.host.querySelector<HTMLElement>('[data-walk-help]')!.hidden = true;
+    }
+    this.host.querySelectorAll<HTMLElement>('[data-arrival]').forEach((row, index) => {
       const timestamp = Number(row.dataset.arrival);
       const time = row.querySelector('time')!;
       const label =
@@ -205,7 +234,31 @@ export class StopArrivalBoard {
           ? `${localClock.format(timestamp)} ET`
           : countdown(timestamp, now);
       if (time.textContent !== label) time.textContent = label;
+      const badge = row.querySelector<HTMLElement>('[data-margin]')!;
+      const margin = margins[index];
+      const tone = margin?.tone ?? '';
+      if (badge.dataset.margin !== tone) {
+        badge.dataset.margin = tone;
+        badge.hidden = !margin;
+      }
+      const text = margin?.label ?? '';
+      const copy = badge.querySelector('span')!;
+      if (copy.textContent !== text) copy.textContent = text;
     });
+  }
+
+  private updateWalk(): StopWalk | null {
+    const walk = this.active && !document.hidden ? this.readWalk?.() ?? null : null;
+    const label = this.host.closest('.map-popup')?.querySelector<HTMLElement>('[data-walk-label]');
+    if (!label) return walk;
+    const target = label.parentElement!;
+    const hidden = !walk;
+    if (target.hidden !== hidden) target.hidden = hidden;
+    const text = walk
+      ? `~${walk.minutes} min walk${walk.source === 'planned' ? ' from chosen start' : ''}`
+      : '';
+    if (label.textContent !== text) label.textContent = text;
+    return walk;
   }
 
   private visibleDepartures(): IPrediction[] {
@@ -268,6 +321,7 @@ export class StopArrivalBoard {
       routes.length <= 1;
     const filtered = this.visibleDepartures();
     const visible = filtered.slice(0, this.limit);
+    this.shown = visible;
     list.replaceChildren(...visible.map((p) => this.createRow(p)));
     if (visible.length < filtered.length) {
       const item = document.createElement('li');
@@ -351,13 +405,24 @@ export class StopArrivalBoard {
     ]
       .filter(Boolean)
       .join(' · ');
-    row.append(route, time, meta);
+    const arrival = document.createElement('span');
+    arrival.className = 'arrival-board__time';
+    arrival.append(time, meta);
+    const margin = document.createElement('span');
+    margin.className = 'arrival-board__margin';
+    margin.dataset.margin = '';
+    margin.hidden = true;
+    margin.append(document.createElement('span'));
+    const check = document.createElement('span');
+    check.className = 'arrival-board__check';
+    check.setAttribute('aria-hidden', 'true');
+    row.append(route, arrival, margin, check);
     const delta = this.adjustments.get(key);
     if (delta !== undefined) {
       const change = document.createElement('small');
       change.className = 'arrival-board__change';
       change.textContent = `Updated · ${Math.abs(delta)} min ${delta < 0 ? 'earlier' : 'later'}`;
-      row.append(change);
+      row.insertBefore(change, check);
     }
     row.addEventListener('click', () => {
       if (this.selected.has(key)) this.selected.delete(key);
@@ -386,7 +451,11 @@ export class StopArrivalBoard {
   }
 
   /** A restored/foreground card must fetch current arrivals before reminders resume. */
-  setActive(active: boolean): void { this.watch?.setActive(active); }
+  setActive(active: boolean): void {
+    this.active = active;
+    this.watch?.setActive(active);
+    if (this.host) this.tick();
+  }
 
   private syncWatchData(): void {
     this.watch?.update(new Map(this.predictions.map(p => [this.keys.get(p)!, p])), !this.unavailable, this.checkedAt);

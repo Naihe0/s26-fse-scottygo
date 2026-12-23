@@ -47,7 +47,24 @@ export async function rehearseDepartureWatch(page, fixture, desktop) {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: `output/playwright/flow-series/flow-03-watch-${desktop ? 'desktop' : 'phone'}-${width}.png` });
   }
-  await page.setViewportSize(viewport);
+  const largeType = await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  try {
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 760 });
+      const back = watch.getByRole('button', { name: 'All arrivals', exact: true });
+      const refresh = await pop.locator('[data-refresh]').boundingBox();
+      const box = await back.boundingBox();
+      assert.ok(refresh && box && refresh.y + refresh.height <= box.y,
+        'Refresh and All arrivals need separate hit areas');
+      await back.click({ timeout: 1500 });
+      await watch.waitFor({ state: 'hidden' });
+      await pop.locator('[data-watch-selected]').click();
+      await watch.waitFor();
+    }
+  } finally {
+    await largeType.evaluate((element) => element.remove());
+    await page.setViewportSize(viewport);
+  }
   await watch.locator('[data-watch-back]').click();
   await watch.waitFor({ state: 'hidden' });
   assert.match(await pop.locator('[data-directions-label]').innerText(), /1 bus/);

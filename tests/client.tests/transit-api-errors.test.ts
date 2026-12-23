@@ -39,6 +39,16 @@ describe('Transit queries distinguish no service from a failed request', () => {
     });
   });
 
+  test('the stop snapshot carries provider time independently from the browser response time', async () => {
+    const lastFetched = '2026-12-23T15:00:00.000Z';
+    http.get.mockResolvedValue({status: 200, data: {
+      name:'PredictionsRetrieved',payload:[], metadata:{state:'ready',lastFetched}
+    }});
+    expect(await transitApiService.getArrivalSnapshot('7117')).toEqual({
+      rows:[], state:'ready', fetchedAt:Date.parse(lastFetched)
+    });
+  });
+
   test('a paused stop snapshot keeps cached rows for the card and suppresses live nearby comparisons', async () => {
     const rows = [{ stopId: '7117', routeId: '61C', predictedArrivalTime: 1 }];
     http.get.mockResolvedValue({ status: 200, data: {

@@ -42,8 +42,7 @@ import { URLSyncManager } from '../state/url-sync';
 import type { IRouteOption } from '../components/route-selector';
 import {
   buildRouteOptions,
-  buildServiceBannerMarkup,
-  estimateWalkMinutes
+  buildServiceBannerMarkup
 } from './filter-controller.helpers';
 import { AuthService } from '../services/auth.service';
 import { getToken, isSameSession } from '../services/session';
@@ -108,9 +107,6 @@ export class FilterController {
     predCtrl.setRouteColorProvider(
       (routeId) =>
         this.routeColorCache.get(routeId) || this.getFallbackRouteColor(routeId)
-    );
-    predCtrl.setWalkTimeProvider((lat, lon) =>
-      this.estimateWalkMinutes(lat, lon)
     );
     window.addEventListener('pagehide', () => this.stopHealthPolling());
     window.addEventListener('pageshow', (event) => {
@@ -1666,11 +1662,6 @@ export class FilterController {
         this.routeRenderer.showRoute(route.id);
       }
     }
-  }
-
-  /** Estimated walk from the rider's location (1 km ≈ 15 min). */
-  private estimateWalkMinutes(stopLat: number, stopLon: number): number | null {
-    return estimateWalkMinutes(this.userLocation, stopLat, stopLon);
   }
 
   // -------------------------------------------------------------------

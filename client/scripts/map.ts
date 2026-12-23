@@ -78,6 +78,7 @@ import {
 } from './utils/tour-state';
 import { FilterController } from './controllers/filter-controller';
 import { PredictionController } from './controllers/prediction-controller';
+import { StopWalkSource } from './utils/stop-walk';
 import { fillWalkingDetails } from './components/walking-summary';
 import { walkingConnection } from './utils/walking-departures';
 import { DirectionsController, type IWalkingSummary } from './controllers/directions-controller';
@@ -97,6 +98,15 @@ import {
 
 // Global instances
 const mapStateManager = MapStateManager.getInstance();
+const stopWalk = new StopWalkSource(() => {
+  const state = mapStateManager.getState();
+  if (mapStateManager.hasCustomPlannedLocation() && state.plannedLocation)
+    return { source: 'planned', position: state.plannedLocation };
+  // The map can center on campus even when location was never granted.
+  return state.gpsPermissionGranted && state.currentLocation
+    ? { source: 'gps', position: state.currentLocation }
+    : null;
+}, () => requestUserLocation(true));
 const urlSyncManager = URLSyncManager.getInstance();
 const filterController = FilterController.getInstance();
 const directionsController = DirectionsController.getInstance();
@@ -361,7 +371,9 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
       urlSyncManager.setSelectedStop(null);
       mapNavigation.cancel();
     });
-    PredictionController.getInstance().setSelectionCallback((stop) => {
+    const predictions = PredictionController.getInstance();
+    predictions.setWalkTimeProvider((lat, lng) => stopWalk.estimate(lat, lng));
+    predictions.setSelectionCallback((stop) => {
       cancelSharedStop();
       urlSyncManager.setSelectedStop(stop.stopId);
       mapNavigation.cancel();
@@ -947,11 +959,15 @@ export function requestUserLocation(retry = false): void {
       onPosition: handleUserPosition,
       onError: handleLocationFailure
     });
-    window.addEventListener('pagehide', () => locationController?.stop());
+    window.addEventListener('pagehide', () => {
+      stopWalk.suspend();
+      locationController?.stop();
+    });
     window.addEventListener('pageshow', (event) => {
       if (event.persisted) requestUserLocation(true);
     });
     document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopWalk.suspend();
       if (document.visibilityState === 'visible' && locationRetryNeeded) {
         requestUserLocation(true);
       }
@@ -978,6 +994,7 @@ function handleUserPosition(position: GeolocationPosition): void {
   };
   locationRetryNeeded = false;
   clearLocationFeedback();
+  stopWalk.recordFix(position.timestamp);
   mapStateManager.setCurrentLocation(location);
   userLocation = location;
   const customLocation = mapStateManager.hasCustomPlannedLocation();

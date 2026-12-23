@@ -91,7 +91,7 @@ const mockTracker = {
   setAdminProximityBypass: jest.fn(), updateUserLocation: jest.fn(),
   cancelFollow: jest.fn()
 };
-const mockPredictions = { setSelectionCallback: jest.fn() };
+const mockPredictions = { setSelectionCallback: jest.fn(), setWalkTimeProvider: jest.fn() };
 const mockURL = {
   initialize: jest.fn(), onRestore: jest.fn(), setSelectedStop: jest.fn()
 };
@@ -223,6 +223,8 @@ test.each([1, 2, 3])('GPS failure %i leaves the shared stop visible instead of c
   attempts[0].error({ code, message: 'Unavailable' } as GeolocationPositionError);
   expect(mockMap.setCenter).not.toHaveBeenCalled();
   expect(state.getState().gpsPermissionGranted).toBe(false);
+  const readWalk = mockPredictions.setWalkTimeProvider.mock.calls.at(-1)![0];
+  expect(readWalk(stop.lat, stop.lon)).toBeNull();
   expect(document.getElementById('location-feedback')).not.toBeNull();
   expect(mockDirections.updateUserLocation).toHaveBeenLastCalledWith(null);
 });

@@ -243,7 +243,7 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 
 **Alternate flows.**
 
-- **UC10-A1 — Narrow the board.** Expand **Arrivals**, choose **Route**, **Show departures → Next per route/Selected only**, and **Time window → Next 15 minutes/Next 30 minutes/Next hour**. Toggle **Pittsburgh clock time**. Load more rows where offered, use **Clear selection**, and use **Show all departures** to reset a filtered empty view.
+- **UC10-A1 — Narrow the board.** Expand **Arrivals**, choose **Route**, **Show departures → Next per line/Selected**, and **Time window → Next 15 min/Next 30 min/Next hour**. Toggle **Clock time (ET)**. Load more rows where offered, use **Clear selection**, and use **Show all departures** to reset a filtered empty view.
 - **UC10-A2 — Distinguish repeated and changed visits.** Supply two visits by one bus, select one, then refresh. Only that visit is selected. An identifiable ETA shifting at least two minutes shows its earlier/later revision. An estimate more than a minute in the past reads **Estimate passed** rather than remaining Due.
 - **UC10-A3 — Lose and regain the feed.** Start with warming data, a healthy empty response, or a failed/unavailable provider. Warming/failure must not say a healthy **No upcoming arrivals**. If cached rows exist, keep them with absolute Pittsburgh times and unavailable feedback. **Retry arrivals** or a successful poll restores fresh countdowns and preserves valid selections.
 - **UC10-A4 — Keep the stop handy.** Minimize and restore the card; its board state survives. **Save stop/Saved** toggles the personal shortcut; **Share stop** opens UC14. Close ends this stop's board.
@@ -256,6 +256,12 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 4. Refresh with the watched visit missing, then interrupt the feed. Preserve the last identity and clock with the relevant explanation; do not choose another bus automatically. Missing, paused, hidden or stale data cannot trigger a reminder. Minimize and return, then wait for refreshed arrivals before resuming.
 5. Tap **Share departure**. Share the public departure summary and stop link, with an unavailable-data qualifier when needed. Cancel native sharing to end without copying; denied clipboard access offers manual copy.
 6. Tap **All arrivals** or press Escape to end the watch and return to the comparison list. Closing the stop card ends its reminders.
+
+**UC10-A6 — Compare the walk with arrival times.** Open a stop from GPS or a chosen start. Check the walking estimate beneath the stop name. The automatic campus fallback is never treated as your location.
+
+1. Compare the upcoming trips. **Walk takes longer** means the estimated walk exceeds the remaining time. **Tight walk** means under two full minutes would remain. Otherwise the row shows approximate whole minutes to spare. The comparison uses seconds, so the rounded countdown can appear equal to the walking time even when the walk would take longer.
+2. Open **Arrivals → Walk estimates** for the assumptions. The estimate uses straight-line distance and a 15-minute kilometre. Allow for crossings and slopes. Verify your route and destination before selecting a trip. The app leaves all choices to you.
+3. Switch the start or restore the page. A selected start is labeled. GPS-based hints wait for a recent position. Scheduled, unassigned, delayed, passed or significantly revised trips have no margin badge. A missing or stale provider timestamp, a failed refresh or a hidden page suppresses comparisons. Recovery preserves selected visits.
 
 **Finish/cancel.** A selected departure can continue to Directions (UC12); closing the card ends the comparison and watch. **Test method.** Browser fixture healthy, empty, repeated-vehicle, revised and unavailable boards, plus watch/next/reminder/share actions; Hosted observed arrivals; prediction-requests, prediction-shortcuts, stop-boarding, arrival-identity, departure-watch and share-departure tests plus provider metadata checks. Native share-sheet presentation and iPhone background behavior remain physical-device checks.
 
