@@ -675,7 +675,17 @@ try {
       await submit.click();
       await page.locator('#bus-report-error').waitFor({ state: 'visible' });
       assert.match(firstAttempt.submissionId, /^[0-9a-f]{32}$/);
-      await submit.click();
+      const error = page.locator('#bus-report-error');
+      assert.match(await error.innerText(), /confirm delivery/);
+      const retry = page.getByRole('button', { name: 'Retry report' });
+      await page.route(origin + '/notifications/reports', async (route) => {
+        assert.deepEqual(route.request().postDataJSON(), firstAttempt);
+        await route.fulfill({ status: 503, body: 'Unavailable' });
+      }, { times: 1 });
+      await retry.click();
+      await retry.waitFor();
+      assert.match(await error.innerText(), /avoid a duplicate/);
+      await retry.click();
       await page
         .locator('dialog.bus-report[open]')
         .waitFor({ state: 'hidden' });

@@ -20,6 +20,7 @@ import { MongoDB } from '../../../server/db/mongo.db';
 import AuthController from '../../../server/controllers/auth.controller';
 import NotificationController from '../../../server/controllers/notification.controller';
 import DAC from '../../../server/db/dac';
+import { ReportDelivery } from '../../../server/models/report-delivery';
 import * as responses from '../../../common/server.responses';
 import {
   ISubscription,
@@ -482,6 +483,142 @@ describe('TUC3: Subscriptions', () => {
 });
 
 describe('TUC3: Bus Reports', () => {
+  test('the empty pending queue does not scan the report history', async () => {
+    const reports = mongoose.model('BusReport');
+    // Test startup drops collections and their indexes after connecting.
+    await reports.createIndexes();
+    await DAC.db.saveBusReport({
+      _id: 'history',
+      userId: 'test-rider',
+      vid: 'past-bus',
+      routeId: '61C',
+      lat: nearBus.lat,
+      lon: nearBus.lon,
+      condition: 'Clean',
+      createdAt: new Date(Date.now() - 3600000).toISOString()
+    });
+    const plan = await reports.collection
+      .find({ notificationPending: true })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .explain('executionStats');
+    expect(plan.executionStats.totalDocsExamined).toBe(0);
+    expect(JSON.stringify(plan.queryPlanner.winningPlan)).toContain('IXSCAN');
+  });
+
+  test('a cold worker recovers only fresh changes and never republishes an inserted notice', async () => {
+    const base = {
+      userId: 'test-rider',
+      vid: 'recovered-bus',
+      routeId: '61C',
+      lat: nearBus.lat,
+      lon: nearBus.lon,
+      notificationPending: true
+    };
+    const time = (age: number) => new Date(Date.now() - age).toISOString();
+    await DAC.db.saveBusReport({
+      ...base,
+      _id: 'late-report',
+      createdAt: time(6000),
+      crowdedness: 'Packed',
+      condition: 'Dirty',
+      moderationFlag: 'irrelevant',
+      comment: 'withheld'
+    });
+    await DAC.db.saveBusReport({
+      ...base,
+      _id: 'newer-report',
+      createdAt: time(3000),
+      crowdedness: 'Empty',
+      notificationPending: undefined
+    });
+    await DAC.db.saveBusReport({
+      ...base,
+      _id: 'expired-report',
+      createdAt: time(31 * 60000),
+      prioritySeating: 'Available'
+    });
+    const announce = jest.fn();
+    const cold = new ReportDelivery(DAC.db);
+    await Promise.all([cold.recover(announce), cold.recover(announce)]);
+    expect(announce).toHaveBeenCalledTimes(1);
+    const notice = announce.mock.calls[0][0];
+    expect(notice.changedFields).toEqual(['condition']);
+    expect(notice.message).not.toMatch(/withheld|Packed/);
+    expect(notice.createdAt).toBe(
+      (await DAC.db.findBusReport('late-report'))!.createdAt
+    );
+    expect(
+      (await DAC.db.findBusReport('expired-report'))!.notificationPending
+    ).toBeUndefined();
+    // Lose the final acknowledgement. Replaying must not duplicate the feed
+    // entry, publish the old crowd level or extend the original expiry.
+    await mongoose
+      .model('BusReport')
+      .updateOne({ _id: 'late-report' }, { notificationPending: true });
+    await new ReportDelivery(DAC.db).recover(announce);
+    await DAC.db.saveBusReport({
+      ...base,
+      _id: 'same-after-restart',
+      createdAt: time(500),
+      crowdedness: 'Empty',
+      condition: 'Dirty'
+    });
+    await new ReportDelivery(DAC.db).recover(announce);
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(await DAC.db.getRecentNotifications({ vid: base.vid })).toHaveLength(
+      1
+    );
+    expect(await DAC.db.pendingBusReports(10)).toHaveLength(0);
+  });
+
+  test('retrying a saved report repairs a failed notice once, even after the bus leaves', async () => {
+    const vid = 'interrupted-bus';
+    mockVehicles.getVehicles.mockReturnValue([{ ...nearBus, vid }]);
+    mockModeration.moderate.mockResolvedValue({
+      flagged: true,
+      category: 'irrelevant'
+    });
+    const body = {
+      vid,
+      routeId: '61C',
+      lat: nearBus.lat,
+      lon: nearBus.lon,
+      crowdedness: 'Packed',
+      comment: 'Do not publish this text',
+      submissionId: 'f'.repeat(32)
+    };
+    const send = (data: object = body) =>
+      request('POST', '/notifications/reports', data, memberToken);
+    const failed = jest
+      .spyOn(DAC.db, 'saveNotification')
+      .mockRejectedValueOnce(new Error('simulated outage before notice write'));
+    try {
+      expect((await send()).status).toBe(500);
+    } finally {
+      failed.mockRestore();
+    }
+    const reports = mongoose.model('BusReport');
+    expect(await reports.countDocuments({ vid })).toBe(1);
+    expect(await DAC.db.getRecentNotifications({ vid })).toHaveLength(0);
+    mockVehicles.getVehicles.mockReturnValue([]);
+    expect((await send({ ...body, comment: 'changed' })).status).toBe(400);
+    expect(await DAC.db.getRecentNotifications({ vid })).toHaveLength(0);
+    const receipts = await Promise.all(
+      Array.from({ length: 12 }, () => send())
+    );
+    expect(receipts.every((r) => r.status === 201)).toBe(true);
+    expect((receipts[0].data as responses.ISuccess).payload).not.toHaveProperty(
+      'notificationPending'
+    );
+    expect(await reports.countDocuments({ vid })).toBe(1);
+    const notices = await DAC.db.getRecentNotifications({ vid });
+    expect(notices).toHaveLength(1);
+    expect(notices[0].message).toContain('Packed');
+    expect(notices[0].message).not.toContain(body.comment);
+    expect(mockModeration.moderate).toHaveBeenCalledTimes(1);
+  });
+
   test('100 concurrent identical submissions store 100 reports and one linked notification', async () => {
     const vid = 'concurrent-bus';
     mockVehicles.getVehicles.mockReturnValue([{ ...nearBus, vid }]);
@@ -566,7 +703,11 @@ describe('TUC3: Bus Reports', () => {
     expect((await send({ ...body, condition: 'Clean' })).status).toBe(400);
     expect((await send({ ...body, submissionId: 123 })).status).toBe(400);
     // Drop the response to an edited draft after the real notification insert.
-    const edited = { ...body, condition: 'Clean', submissionId: 'b'.repeat(32) };
+    const edited = {
+      ...body,
+      condition: 'Clean',
+      submissionId: 'b'.repeat(32)
+    };
     const abort = new AbortController();
     const save = DAC.db.saveNotification.bind(DAC.db);
     const lostResponse = jest

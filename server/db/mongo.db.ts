@@ -1,6 +1,11 @@
 // MongoDB/Mongoose implementation of IDatabase.
 
-import { IDatabase, IMemorySampleRecord, IStoredBusReport } from './dac';
+import {
+  IDatabase,
+  IMemorySampleRecord,
+  IStoredBusReport,
+  ReportBaseline
+} from './dac';
 import mongoose from 'mongoose';
 import { Schema, model } from 'mongoose';
 import {
@@ -153,6 +158,7 @@ const MSubscriptionSet = model<ISubscriptionSet>(
 
 // ── Bus Report Schema (TUC3) ──────────────────────────────────────────
 const BusReportSchema = new Schema<IStoredBusReport>({
+  notificationPending: { type: Boolean },
   moderationFlag: { type: String, enum: ['irrelevant', 'inappropriate'] },
   _id: { type: String, required: true },
   userId: { type: String, required: true },
@@ -168,6 +174,10 @@ const BusReportSchema = new Schema<IStoredBusReport>({
 });
 
 BusReportSchema.index({ vid: 1, createdAt: -1 });
+BusReportSchema.index(
+  { createdAt: -1 },
+  { partialFilterExpression: { notificationPending: true } }
+);
 
 const MBusReport = model<IStoredBusReport>('BusReport', BusReportSchema);
 
@@ -231,7 +241,9 @@ export class MongoDB implements IDatabase {
         'Database reset requires ALLOW_DB_RESET=true and is forbidden in production'
       );
     }
-    if (mongoose.connection.readyState !== mongoose.ConnectionStates.connected) {
+    if (
+      mongoose.connection.readyState !== mongoose.ConnectionStates.connected
+    ) {
       log.info('Not connected, reconnecting before init...');
       await this.connect();
     }
@@ -502,12 +514,69 @@ export class MongoDB implements IDatabase {
     return (await new MBusReport(report).save()).toObject();
   }
 
-  async saveNotification(notification: INotification): Promise<INotification> {
-    const saved = await new MNotification({
-      ...notification,
-      _expiresAt: new Date(Date.now() + NOTIFICATION_RETENTION_MS)
-    }).save();
-    return withoutInternalFields(saved.toObject());
+  async pendingBusReports(limit: number): Promise<IStoredBusReport[]> {
+    return MBusReport.find({ notificationPending: true })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean();
+  }
+
+  async finishBusReport(id: string): Promise<void> {
+    await MBusReport.updateOne(
+      { _id: id, notificationPending: true },
+      { $unset: { notificationPending: 1 } }
+    );
+  }
+
+  async recentBusConditions(
+    vid: string,
+    routeId: string
+  ): Promise<ReportBaseline> {
+    // Partial answers need independent timestamps. Only look up the latest
+    // completed observation for each field when this bus is cold.
+    const baseline: ReportBaseline = {};
+    const since = new Date(
+      Date.now() - NOTIFICATION_RETENTION_MS
+    ).toISOString();
+    const fields = ['crowdedness', 'prioritySeating', 'condition'] as const;
+    await Promise.all(
+      fields.map(async (field) => {
+        const last = await MBusReport.findOne(
+          {
+            vid,
+            routeId,
+            createdAt: { $gte: since },
+            notificationPending: { $ne: true },
+            [field]: { $exists: true }
+          },
+          { _id: 0, createdAt: 1, [field]: 1 }
+        )
+          .sort({ createdAt: -1 })
+          .lean();
+        if (last?.[field])
+          baseline[field] = { value: last[field], at: last.createdAt };
+      })
+    );
+    return baseline;
+  }
+
+  async saveNotification(
+    notification: INotification
+  ): Promise<INotification | null> {
+    const _id = notification._id ?? uuidV4();
+    const result = await MNotification.updateOne(
+      { _id },
+      {
+        $setOnInsert: {
+          ...notification,
+          _expiresAt: new Date(
+            Date.parse(notification.createdAt) + NOTIFICATION_RETENTION_MS
+          )
+        }
+      },
+      { upsert: true, runValidators: true }
+    );
+    return result.upsertedCount ? { ...notification, _id } : null;
   }
 
   async getRecentNotifications(

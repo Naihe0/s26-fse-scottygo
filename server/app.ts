@@ -16,6 +16,7 @@ import tripshotService from './services/tripshot.service';
 import alertsService from './services/alerts.service';
 import memoryMonitorService from './services/memory-monitor.service';
 import { TransitModel } from './models/transit.model';
+import { deliveryFor } from './models/report-delivery';
 import { STAGE, BIND_ADDRESS, ENV } from './env';
 import {
   ClientToServerEvents,
@@ -119,6 +120,7 @@ class App {
 
   private dailyRefreshIntervalId: ReturnType<typeof setInterval> | null = null;
 
+  private reportRecovery?: ReturnType<typeof setInterval>;
   private isShuttingDown = false;
 
   constructor(
@@ -200,6 +202,7 @@ class App {
     }
     if (this.isShuttingDown) return;
 
+    this.startReportRecovery();
     this.startLiveFeeds();
     memoryMonitorService.capture('realtime-pollers.started');
     this.scheduleDailyCacheRefresh();
@@ -252,7 +255,21 @@ class App {
     this.dailyRefreshIntervalId.unref?.();
   }
 
+  private startReportRecovery(): void {
+    const delivery = deliveryFor(this.db);
+    const recover = () => {
+      void delivery.recover((notice) => {
+        if (!this.isShuttingDown)
+          this.io.to(routeRoom(notice.routeId)).emit('liveNotification', notice);
+      }).catch(() => log.warn('Unable to check pending reports. Will retry.'));
+    };
+    recover();
+    this.reportRecovery = setInterval(recover, 30_000);
+    this.reportRecovery.unref?.();
+  }
+
   private stopBackgroundWork(): void {
+    if (this.reportRecovery) clearInterval(this.reportRecovery);
     this.isShuttingDown = true;
     memoryMonitorService.stop();
     vehiclePositionsService.stop();

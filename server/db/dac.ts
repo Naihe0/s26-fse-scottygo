@@ -12,6 +12,7 @@ import {
   ITransitCacheType,
   ISubscription,
   IBusReport,
+  ILastKnownBusStatus,
   INotification
 } from '../../common/transit.interface';
 
@@ -30,10 +31,15 @@ export interface IMemorySampleRecord {
   critical: boolean;
 }
 
-// Only the moderation outcome is needed to reproduce the private receipt.
+/** Private delivery metadata. Neither field belongs in an API receipt. */
 export interface IStoredBusReport extends IBusReport {
   moderationFlag?: 'irrelevant' | 'inappropriate';
+  notificationPending?: boolean;
 }
+
+export type ReportBaseline = Partial<
+  Record<keyof ILastKnownBusStatus, { value: string; at: string }>
+>;
 
 export interface IDatabase {
   connect(): Promise<void>;
@@ -112,7 +118,12 @@ export interface IDatabase {
 
   saveBusReport(report: IStoredBusReport): Promise<IStoredBusReport>;
 
-  saveNotification(notification: INotification): Promise<INotification>;
+  pendingBusReports(limit: number): Promise<IStoredBusReport[]>;
+  finishBusReport(id: string): Promise<void>;
+  recentBusConditions(vid: string, routeId: string): Promise<ReportBaseline>;
+
+  /** A previously inserted notice must not be broadcast again. */
+  saveNotification(notification: INotification): Promise<INotification | null>;
 
   /** Notifications from the retention window matching the filter, newest first. */
   getRecentNotifications(

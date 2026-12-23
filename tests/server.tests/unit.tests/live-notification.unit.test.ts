@@ -49,6 +49,9 @@ function createMockDb(overrides: Partial<IDatabase> = {}): IDatabase {
     saveSubscription: jest.fn(),
     deleteSubscription: jest.fn(),
     findBusReport: jest.fn(),
+    pendingBusReports: jest.fn().mockResolvedValue([]),
+    finishBusReport: jest.fn().mockResolvedValue(undefined),
+    recentBusConditions: jest.fn().mockResolvedValue({}),
     saveBusReport: jest.fn(),
     saveNotification: jest.fn(),
     getRecentNotifications: jest.fn(),
@@ -84,16 +87,6 @@ const nearbyCoords = { lat: 40.441, lon: -79.996 };
 
 /** User coordinates far from the sample vehicle (> 0.5 miles). */
 const farCoords = { lat: 40.5, lon: -80.1 };
-
-// ============================================================================
-// Reset internal state between tests
-// ============================================================================
-
-function resetLastKnownStatus(): void {
-  // Access private static map via bracket notation to reset between tests
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (NotificationModel as any).lastKnownStatus = new Map();
-}
 
 // ============================================================================
 // Subscription Business Rules (R1, R2)
@@ -195,10 +188,6 @@ describe('Subscription rules', () => {
 // ============================================================================
 
 describe('Bus report validation', () => {
-  beforeEach(() => {
-    resetLastKnownStatus();
-  });
-
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -284,10 +273,6 @@ describe('Bus report validation', () => {
 // ============================================================================
 
 describe('Proximity validation (R9)', () => {
-  beforeEach(() => {
-    resetLastKnownStatus();
-  });
-
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -386,10 +371,6 @@ describe('Proximity validation (R9)', () => {
 // ============================================================================
 
 describe('Status change detection and notification (R6, R12)', () => {
-  beforeEach(() => {
-    resetLastKnownStatus();
-  });
-
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -554,7 +535,6 @@ describe('Concurrent bus reports', () => {
   const packed = { ...base, crowdedness: 'Packed' };
 
   beforeEach(() => {
-    resetLastKnownStatus();
     jest
       .spyOn(vehiclePositionsService, 'getVehicles')
       .mockReturnValue([sampleVehicle, { ...sampleVehicle, vid: 'V200' }]);
@@ -646,10 +626,6 @@ describe('Concurrent bus reports', () => {
 // ============================================================================
 
 describe('Content moderation (R11)', () => {
-  beforeEach(() => {
-    resetLastKnownStatus();
-  });
-
   afterEach(() => {
     jest.restoreAllMocks();
   });

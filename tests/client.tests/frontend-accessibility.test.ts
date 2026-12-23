@@ -105,7 +105,10 @@ test('a failed report preserves its draft, prevents duplicate sends, and can be 
   expect(submissions).toHaveLength(1);
   expect(form.classList.contains('is-open')).toBe(true);
   expect(submit.disabled).toBe(true);
-  submissions[0].onError('Network unavailable. Please retry.');
+  submissions[0].onError('Network unavailable. Please retry.', true);
+  expect(submit.textContent).toBe('Retry report');
+  expect(submit.getAttribute('aria-describedby')).toBe('bus-report-error');
+  expect(document.activeElement).toBe(submit);
   expect(form.querySelector('.report-review')!.textContent).toContain(
     'My report draft'
   );
@@ -115,10 +118,17 @@ test('a failed report preserves its draft, prevents duplicate sends, and can be 
   );
   submit.click();
   expect(submissions).toHaveLength(2);
+  expect(form.querySelector<HTMLElement>('#bus-report-error')!.hidden).toBe(true);
+  expect(submit.hasAttribute('aria-describedby')).toBe(false);
   expect(submissions[1].report.comment).toBe('My report draft');
   expect(submissions[0].report.submissionId).toMatch(/^[0-9a-f]{32}$/);
   expect(submissions[1].report.submissionId).toBe(submissions[0].report.submissionId);
-  submissions[1].onError('Try again');
+  submissions[1].onError('Your session ended.');
+  form.querySelector<HTMLButtonElement>('[data-close]')!.click();
+  expect(form.querySelector('.bus-report__hint')!.textContent).toContain(
+    'may already have arrived'
+  );
+  form.querySelector<HTMLButtonElement>('[data-keep]')!.click();
   form.querySelector<HTMLButtonElement>('[data-edit="3"]')!.click();
   const edited = form.querySelector('textarea')!;
   edited.value = 'Updated message';

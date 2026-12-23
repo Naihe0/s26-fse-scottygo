@@ -829,6 +829,11 @@ const registerBusReportEvents = (): void => {
 
   document.addEventListener('busReportSubmitted', async (e: Event) => {
     const submission = (e as CustomEvent<IBusReportSubmission>).detail;
+    const unconfirmed = () =>
+      submission.onError(
+        'We couldn’t confirm delivery. Retry here to avoid a duplicate report.',
+        true
+      );
     try {
       const res = await axios.post(
         '/notifications/reports',
@@ -842,6 +847,8 @@ const registerBusReportEvents = (): void => {
       if (res.status === 201) {
         submission.onSuccess();
         showToast(res.data.message ?? 'Report submitted. Thank you!');
+      } else if (res.status >= 500 || res.status === 408) {
+        unconfirmed();
       } else if (res.status === 401) {
         submission.onError('Your session ended. Sign in again to send this report.');
       } else {
@@ -851,9 +858,7 @@ const registerBusReportEvents = (): void => {
         );
       }
     } catch {
-      submission.onError(
-        'Failed to submit report. Your draft is saved here; please try again.'
-      );
+      unconfirmed();
     }
   });
 };

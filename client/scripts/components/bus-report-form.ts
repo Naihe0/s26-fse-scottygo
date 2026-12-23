@@ -12,7 +12,7 @@ import { escapeHtml } from '../utils/html';
 export interface IBusReportSubmission {
   report: Record<string, unknown>;
   onSuccess(): void;
-  onError(message: string): void;
+  onError(message: string, unconfirmed?: boolean): void;
 }
 
 export interface BusReportFormElement extends HTMLElement {
@@ -95,6 +95,7 @@ class BusReportForm extends HTMLElement implements BusReportFormElement {
   private lon = 0;
   private submitting = false;
   private submissionVersion = 0;
+  private unconfirmed = false;
   private lastAttempt?: { body: string; id: string };
   private returnTo: HTMLElement | null = null;
   private editingReview = false;
@@ -129,6 +130,7 @@ class BusReportForm extends HTMLElement implements BusReportFormElement {
           : null;
     this.submissionVersion++;
     this.lastAttempt = undefined;
+    this.unconfirmed = false;
     this.submitting = false;
     this.setAttribute('aria-busy', 'false');
     this.vid = vid;
@@ -148,6 +150,7 @@ class BusReportForm extends HTMLElement implements BusReportFormElement {
   close(): void {
     this.submissionVersion++;
     this.lastAttempt = undefined;
+    this.unconfirmed = false;
     this.submitting = false;
     this.answers = {};
     this.setAttribute('aria-busy', 'false');
@@ -184,7 +187,7 @@ class BusReportForm extends HTMLElement implements BusReportFormElement {
           ${
             this.confirmingDiscard
               ? `<h2 id="report-heading" tabindex="-1">Discard this report?</h2>
-            <p class="bus-report__hint">Your answers have not been sent.</p>
+            <p class="bus-report__hint">${this.unconfirmed ? 'Your report may already have arrived. Closing removes this draft.' : 'This closes the form and removes your answers.'}</p>
             <div class="bus-report__nav"><button type="button" data-keep>Keep editing</button><button type="button" data-discard>Discard</button></div>`
               : `<label class="report-topic">Report section<select>${jumpOptions}</select></label>
             <div class="bus-report__body">
@@ -389,17 +392,25 @@ class BusReportForm extends HTMLElement implements BusReportFormElement {
     payload.submissionId = this.lastAttempt.id;
     this.submitting = true;
     const version = ++this.submissionVersion;
+    this.hideError();
     this.setSubmissionBusy(true);
     const detail: IBusReportSubmission = {
       report: payload,
       onSuccess: () => {
         if (version === this.submissionVersion) this.close();
       },
-      onError: (message) => {
+      onError: (message, unconfirmed = false) => {
         if (version !== this.submissionVersion) return;
         this.submitting = false;
+        this.unconfirmed ||= unconfirmed;
         this.setSubmissionBusy(false);
         this.showError(message);
+        const button = this.querySelector<HTMLButtonElement>('#bus-report-next');
+        if (button && unconfirmed) {
+          button.textContent = 'Retry report';
+          button.setAttribute('aria-describedby', 'bus-report-error');
+          button.focus({ preventScroll: true });
+        }
       }
     };
     this.dispatchEvent(
@@ -415,6 +426,7 @@ class BusReportForm extends HTMLElement implements BusReportFormElement {
     });
     this.setAttribute('aria-busy', String(busy));
     const submit = this.querySelector('#bus-report-next');
+    submit?.removeAttribute('aria-describedby');
     if (submit) submit.textContent = busy ? 'Submitting...' : 'Submit report';
   }
 
