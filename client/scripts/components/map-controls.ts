@@ -1,3 +1,4 @@
+import { mapIcon, type MapIconName } from '../utils/map-icon';
 /**
  * Map Controls Component
  * One button beside search opens the route, system and direction filters and
@@ -75,20 +76,17 @@ export function summarizeFilters(state: Readonly<IMapState>): FilterSummary {
 const sentenceCase = (text: string): string =>
   text.charAt(0).toUpperCase() + text.slice(1);
 
-const icon = (name: string, extra = ''): string =>
-  `<span class="material-icons-outlined${extra}" aria-hidden="true">${name}</span>`;
-
 const filterRow = (
   id: string,
   key: string,
-  iconName: string,
+  iconName: MapIconName,
   name: string
 ): string => `
   <button type="button" class="map-menu__row" id="${id}">
-    ${icon(iconName)}
+    ${mapIcon(iconName)}
     <span class="map-menu__name" aria-hidden="true">${name}</span>
     <span class="map-menu__value" data-filter-value="${key}" aria-hidden="true"></span>
-    ${icon('chevron_right', ' map-menu__chevron')}
+    ${mapIcon('chevron_right', 'map-menu__chevron')}
   </button>`;
 
 export class MapControls extends HTMLElement {
@@ -126,7 +124,7 @@ export class MapControls extends HTMLElement {
     const shareLabel = canShare ? 'Share map view' : 'Copy view link';
     this.innerHTML = `
       <button type="button" class="map-menu__toggle" id="map-menu-btn" title="Filters and map options" aria-label="Filters and map options">
-        ${icon('tune')}
+        ${mapIcon('tune')}
       </button>
       <section class="map-menu" id="map-menu" aria-label="Filters and map options">
         <h2 class="map-menu__heading">Show on map</h2>
@@ -134,22 +132,22 @@ export class MapControls extends HTMLElement {
         ${filterRow('system-filter-btn', 'system', 'commute', 'System')}
         ${filterRow('direction-filter-btn', 'direction', 'sync_alt', 'Direction')}
         <button type="button" class="map-menu__row map-menu__clear" id="clear-filters-btn" hidden>
-          ${icon('filter_alt_off')}
+          ${mapIcon('filter_alt_off')}
           <span class="map-menu__name">Clear all filters</span>
         </button>
         <h2 class="map-menu__heading">Map</h2>
         <div class="map-menu__zoom" role="group" aria-label="Zoom">
-          ${icon('zoom_in')}
+          ${mapIcon('zoom_in')}
           <span class="map-menu__name" aria-hidden="true">Zoom</span>
-          <button type="button" data-zoom="zoomOut" aria-label="Zoom out">${icon('remove')}</button>
-          <button type="button" data-zoom="zoomIn" aria-label="Zoom in">${icon('add')}</button>
+          <button type="button" data-zoom="zoomOut" aria-label="Zoom out">${mapIcon('remove')}</button>
+          <button type="button" data-zoom="zoomIn" aria-label="Zoom in">${mapIcon('add')}</button>
         </div>
         <button type="button" class="map-menu__row" id="layers-btn" aria-label="Map appearance" aria-haspopup="dialog" aria-expanded="false" disabled>
-          ${icon('layers')}
+          ${mapIcon('layers')}
           <span class="map-menu__name" aria-hidden="true">Map appearance</span>
         </button>
         <button type="button" class="map-menu__row" id="copy-view-link-btn" aria-label="${shareLabel}">
-          ${icon(canShare ? 'ios_share' : 'link')}
+          ${mapIcon(canShare ? 'ios_share' : 'link')}
           <span class="map-menu__name" aria-hidden="true">${shareLabel}</span>
         </button>
         <map-key></map-key>

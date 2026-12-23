@@ -1,3 +1,4 @@
+import { mapIcon } from './utils/map-icon';
 // Map page entry point: wires the map provider, filters, live tracking,
 // directions, location handling, and page-level panels and popups.
 
@@ -1179,12 +1180,12 @@ function showPlannedLocationPopup(label: string): void {
   popup.className = 'planned-location-popup';
   popup.innerHTML = `
     <div class="planned-location-popup__header">
-      <span class="material-icons-outlined planned-location-popup__icon">place</span>
+      ${mapIcon('place', 'planned-location-popup__icon')}
       <strong class="planned-location-popup__label"></strong>
     </div>
     <p class="planned-location-popup__desc">Planned location</p>
     <button class="planned-location-popup__remove" id="planned-location-remove">
-      <span class="material-icons-outlined">close</span>
+      ${mapIcon('close')}
       Remove &amp; use current location
     </button>
   `;

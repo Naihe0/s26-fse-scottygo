@@ -1,3 +1,4 @@
+import { mapIcon } from '../utils/map-icon';
 /**
  * Zoom Controls Component
  * Provides zoom in/out buttons for map navigation
@@ -7,13 +8,13 @@ export class ZoomControls extends HTMLElement {
     this.innerHTML = `
       <div class="zoom-panel">
         <button class="circle-btn" id="zoom-in-btn" title="Zoom In" aria-label="Zoom in">
-          <span class="material-icons-outlined">add</span>
+          ${mapIcon('add')}
         </button>
         <button class="circle-btn" id="zoom-out-btn" title="Zoom Out" aria-label="Zoom out">
-          <span class="material-icons-outlined">remove</span>
+          ${mapIcon('remove')}
         </button>
         <button class="circle-btn" id="recenter-btn" title="Recenter on User Location" aria-label="Recenter on your location">
-          <span class="material-icons-outlined">my_location</span>
+          ${mapIcon('my_location')}
         </button>
       </div>
     `;

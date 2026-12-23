@@ -1,3 +1,4 @@
+import { mapIcon } from '../utils/map-icon';
 /**
  * One "Explore" button for the rider's browsing tools. The tools stay in the
  * page markup so each keeps its own dialog; this element only discloses their
@@ -12,6 +13,8 @@ export class ExploreMenu extends HTMLElement {
     const toggle = this.querySelector<HTMLButtonElement>('#explore-btn');
     const panel = this.querySelector<HTMLElement>('#explore-menu');
     if (!toggle || !panel) return;
+    if (!toggle.querySelector('.map-icon'))
+      toggle.insertAdjacentHTML('afterbegin', mapIcon('explore'));
     this.menu ??= new MapMenu(toggle, panel);
     this.menu.connect();
     panel.addEventListener('click', this.onChoose);

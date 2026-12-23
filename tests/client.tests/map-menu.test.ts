@@ -139,3 +139,21 @@ test('a removed menu stops listening to the page', () => {
   toggle.click();
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
 });
+
+test('map icons survive reattaching Explore without duplicate symbols or spoken icon text', () => {
+  const menu = document.querySelector('explore-menu')!;
+  menu.remove();
+  document.body.append(menu);
+  expect(byId('explore-btn').querySelectorAll('svg.map-icon')).toHaveLength(1);
+  expect(byId('explore-btn').textContent).toBe('Explore');
+  for (const button of [
+    byId('explore-btn'),
+    byId('map-menu-btn'),
+    byId('layers-btn')
+  ]) {
+    const icon = button.querySelector('.map-icon');
+    expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    expect(icon?.getAttribute('focusable')).toBe('false');
+    expect(icon?.textContent).toBe('');
+  }
+});

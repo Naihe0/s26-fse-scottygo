@@ -117,7 +117,13 @@ test('Close keeps the route as a chip, and the chip brings back a working card',
   localStorage.setItem('token', 'signed-in-rider');
   const subscribe = jest.fn();
   document.addEventListener('bellSubscribe', subscribe, { once: true });
-  card()!.querySelector<HTMLButtonElement>('#bell-btn')!.click();
+  const bell = card()!.querySelector<HTMLButtonElement>('#bell-btn')!;
+  const symbol = bell.querySelector('svg[aria-hidden="true"]');
+  expect(symbol).not.toBeNull();
+  bell.click();
+  expect(bell.getAttribute('aria-pressed')).toBe('true');
+  expect(bell.getAttribute('aria-label')).toBe('Subscribe to route');
+  expect(bell.querySelector('svg')).toBe(symbol);
   expect(subscribe).toHaveBeenCalledTimes(1);
   expect(
     (subscribe.mock.calls[0] as unknown as [CustomEvent])[0].detail

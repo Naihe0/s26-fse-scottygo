@@ -1,3 +1,4 @@
+import { mapIcon } from '../utils/map-icon';
 import type { ILatLng } from '../../../common/map.interface';
 import type {
   INearbyStop,
@@ -83,7 +84,7 @@ export class NearbyStopsPanel extends HTMLElement {
   connectedCallback(): void {
     this.innerHTML = `
       <button type="button" class="nearby-stops__launch" aria-expanded="false" aria-controls="nearby-stops-sheet">
-        <span class="material-icons-outlined" aria-hidden="true">near_me</span>
+        ${mapIcon('near_me')}
         <span class="rider-tools__label">Near me<small>Stops and arrivals within a short walk</small></span>
       </button>
       <dialog id="nearby-stops-sheet" class="nearby-stops__sheet" aria-labelledby="nearby-stops-title">

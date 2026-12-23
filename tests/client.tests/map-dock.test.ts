@@ -49,9 +49,10 @@ test('chips live in the dock with a visible name and an action label', () => {
   expect(tabs.parentElement).toBe(document.querySelector('.map-dock'));
   expect(tabs.getAttribute('role')).toBe('group');
   expect(chips()).toEqual(['Show Forbes at Campus']);
-  expect(chip('stop').querySelector('.map-popup-tab__icon')!.textContent).toBe(
-    'place'
-  );
+  const stopIcon = chip('stop').querySelector('svg.map-popup-tab__icon')!;
+  expect(stopIcon.getAttribute('aria-hidden')).toBe('true');
+  expect(stopIcon.querySelector('path')!.getAttribute('d')).toMatch(/^M/);
+  expect(stopIcon.textContent).toBe('');
   expect(chip('stop').querySelector('.map-popup-tab__label')!.textContent).toBe(
     'Forbes at Campus'
   );

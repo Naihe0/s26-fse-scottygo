@@ -1,3 +1,4 @@
+import { mapIcon } from '../utils/map-icon';
 /**
  * Location Search Component
  * Choose between GPS, a searched place, the map center, campus or a saved
@@ -53,7 +54,7 @@ export class LocationSearch
         <div class="location-search-default">
           <header class="start-picker__header"><div><strong tabindex="-1" data-start-heading>Starting point</strong><p data-current-start></p></div><button type="button" data-close-start aria-label="Close starting points">×</button></header>
           <div class="location-search-item location-search-current" role="option" tabindex="0">
-            <span class="material-icons-outlined location-search-icon">my_location</span>
+            ${mapIcon('my_location', 'location-search-icon')}
             <div class="location-search-item-content">
               <span class="location-search-label">Current Location</span>
               <span class="location-search-sublabel" id="location-search-current-sublabel"></span>
@@ -61,9 +62,9 @@ export class LocationSearch
           </div>
           <div class="location-search-divider"></div>
           <div class="location-search-item location-search-custom" role="option" tabindex="0">
-            <span class="material-icons-outlined location-search-icon">edit_location_alt</span>
+            ${mapIcon('edit_location_alt', 'location-search-icon')}
             <span class="location-search-label">Set a different location</span>
-            <span class="material-icons-outlined location-search-arrow">chevron_right</span>
+            ${mapIcon('chevron_right', 'location-search-arrow')}
           </div>
           <div class="start-picker__quick"><button type="button" data-campus>Use CMU campus</button><button type="button" data-center>Use map center</button></div>
           <div class="start-picker__stops" hidden><label>Start at a saved stop<select data-start-stop></select></label><button type="button" data-use-stop>Use stop</button></div>
@@ -71,7 +72,7 @@ export class LocationSearch
         <div class="location-search-places" hidden>
           <div class="location-search-places-header">
             <button class="location-search-back-btn" aria-label="Back">
-              <span class="material-icons-outlined">arrow_back</span>
+              ${mapIcon('arrow_back')}
             </button>
             <input
               type="text"

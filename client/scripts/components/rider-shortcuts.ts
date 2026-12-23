@@ -1,3 +1,4 @@
+import { mapIcon } from '../utils/map-icon';
 import type { ILatLng } from '../../../common/map.interface';
 import { haversineMeters } from '../../../common/geo';
 import { focusInMenu } from '../utils/map-menu';
@@ -126,11 +127,7 @@ export class RiderShortcuts extends HTMLElement {
     trigger.innerHTML =
       '<span class="rider-tools__label">My places<small>Saved stops, places and map views</small></span>';
     trigger.setAttribute('aria-haspopup', 'dialog');
-    const icon = document.createElement('span');
-    icon.className = 'material-icons-outlined';
-    icon.setAttribute('aria-hidden', 'true');
-    icon.textContent = 'bookmarks';
-    trigger.prepend(icon);
+    trigger.insertAdjacentHTML('afterbegin', mapIcon('bookmarks'));
     this.dialog = document.createElement('dialog');
     this.dialog.className = 'rider-shortcuts-dialog';
     this.dialog.setAttribute('aria-labelledby', 'rider-shortcuts-title');

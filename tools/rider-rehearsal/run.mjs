@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { verifyMapTargets } from './map-targets.mjs';
 import { installMapFixture } from './map-fixture.mjs';
 import { apiFixture } from './feeds.mjs';
 import { socketFixture } from './socket-fixture.mjs';
@@ -177,6 +178,8 @@ try {
       await page.locator('.route-search-input').fill('McKeesport');
       await page.locator('.route-search-input').press('Enter');
       await page.waitForURL(/r=61C/);
+      await page.locator('#map-popup #bell-btn').waitFor();
+      await verifyMapTargets(page, 'route', capture);
       await click('#map-popup #bell-btn');
       const gate = page.locator('#message-modal.is-open');
       assert.equal(
@@ -269,6 +272,7 @@ try {
     );
   });
   await step('UC03 Tour and map key', async () => {
+    await verifyMapTargets(page, 'home', capture);
     await capture('home');
     await inMenu('.map-key__toggle');
     await page.getByRole('button', { name: 'Take the map tour' }).click();
@@ -400,6 +404,7 @@ try {
     await page.locator('#transit-search-input').fill('7117');
     await click('.search-result-stop[data-stop-id="7117"]');
     await page.locator('.stop-arrival-board').waitFor();
+    await verifyMapTargets(page, 'stop', capture);
     await capture('stop');
   });
   await step(
@@ -442,6 +447,8 @@ try {
         'Refresh made no predictions request'
       );
       await pop.locator('.map-popup__save-stop').click();
+      const savedIcon = pop.locator('.map-popup__save-stop[aria-pressed="true"] .map-icon');
+      assert.notEqual(await savedIcon.evaluate((svg) => getComputedStyle(svg).fill), 'none');
       await rehearseDepartureWatch(page, fixture, desktop);
       await pop.getByRole('button', { name: 'Minimize' }).click();
       await click('.map-popup-tab[data-type="stop"]');
@@ -451,6 +458,8 @@ try {
   await step(
     'UC14 Share an exact platform, open it signed out, then sign in',
     async () => {
+      const restored = page.locator('#map-popup .map-popup__save-stop[aria-pressed="true"] .map-icon');
+      assert.notEqual(await restored.evaluate((svg) => getComputedStyle(svg).fill), 'none');
       await click('#map-popup .map-popup__share-stop');
       const link = await page.evaluate(() => window.sharedPublicLink);
       assert.equal(link, origin + '/#/map?stop=7117');
@@ -646,6 +655,7 @@ try {
     const follow = page.locator('.map-popup__action-btn--follow');
     await follow.click();
     assert.equal(await follow.getAttribute('aria-pressed'), 'true');
+    await verifyMapTargets(page, 'bus', capture);
     await follow.click();
   });
   await step(

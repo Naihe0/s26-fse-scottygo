@@ -1,3 +1,4 @@
+import { mapIcon } from '../utils/map-icon';
 /** Search routes and stops through GET /search without interrupting map navigation. */
 import { MapStateManager } from '../state/map-state';
 import type { IRoute, IStop } from '../../../common/transit.interface';
@@ -283,9 +284,9 @@ export class TransitSearch extends HTMLElement {
           ? 'PRT'
           : '';
     return `<div id="search-option-${index}" class="search-result-item search-result-route" data-route-id="${escapeHtml(route.id)}" role="option" aria-selected="false">
-      <span class="material-icons-outlined search-result-icon" aria-hidden="true">directions_bus</span>
+      ${mapIcon('directions_bus', 'search-result-icon')}
       <span class="search-result-content"><span class="search-result-name">${highlightMatch(label, query)}</span>${system ? `<span class="search-result-meta">${system}</span>` : ''}</span>
-      <span class="material-icons-outlined search-result-arrow" aria-hidden="true">chevron_right</span>
+      ${mapIcon('chevron_right', 'search-result-arrow')}
     </div>`;
   }
 
@@ -317,9 +318,9 @@ export class TransitSearch extends HTMLElement {
       })
       .join('');
     return `<div id="search-option-${index}" class="search-result-item search-result-stop" data-stop-id="${escapeHtml(stop.stopId)}" role="option" aria-selected="false">
-      <span class="material-icons-outlined search-result-icon" aria-hidden="true">place</span>
+      ${mapIcon('place', 'search-result-icon')}
       <span class="search-result-content"><span class="search-result-name">${highlightMatch(stop.stopName, query)}</span><span class="search-result-meta">Stop ${highlightMatch(stop.stopId, query)}${distance}</span>${badges ? `<span class="search-result-badges">${badges}</span>` : ''}</span>
-      <span class="material-icons-outlined search-result-arrow" aria-hidden="true">chevron_right</span>
+      ${mapIcon('chevron_right', 'search-result-arrow')}
     </div>`;
   }
 
@@ -418,9 +419,9 @@ export class TransitSearch extends HTMLElement {
     return `<div class="search-bar">
       <div class="search-wrapper">
         <div class="search-box">
-          <span class="material-icons-outlined search-icon" aria-hidden="true">search</span>
+          ${mapIcon('search', 'search-icon')}
           <input type="text" id="transit-search-input" placeholder="Search routes or stops" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search routes or stops" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="search-results" />
-          <button type="button" class="search-clear-btn" id="search-clear-btn" aria-label="Clear search"><span class="material-icons-outlined" aria-hidden="true">close</span></button>
+          <button type="button" class="search-clear-btn" id="search-clear-btn" aria-label="Clear search">${mapIcon('close')}</button>
         </div>
         <div class="search-dropdown" id="search-dropdown" hidden>
           <div class="search-type-filter" role="group" aria-label="Filter search results" hidden>

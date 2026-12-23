@@ -12,6 +12,23 @@
   --gray-800: #1f2937;
 }
 
+/* Sized with the control, stable even when the network blocks web fonts. */
+.map-icon {
+  display: inline-block;
+  flex: none;
+  font-size: 22px;
+  vertical-align: middle;
+  pointer-events: none;
+}
+.route-info__icon {
+  font-size: 16px;
+  vertical-align: text-bottom;
+}
+.map-popup__save-stop[aria-pressed='true'] .map-icon,
+.bell-btn[aria-pressed='true'] .map-icon {
+  fill: currentColor;
+}
+
 html {
   height: 100%;
   overflow: hidden;
@@ -20,7 +37,7 @@ html {
 
 body {
   font-family:
-    'Inter',
+    system-ui,
     -apple-system,
     BlinkMacSystemFont,
     'Segoe UI',
@@ -184,7 +201,7 @@ app-header {
   background: transparent;
   color: #202124;
   font-family:
-    'Inter',
+    system-ui,
     -apple-system,
     system-ui,
     sans-serif;
@@ -213,7 +230,7 @@ app-header {
   transition: background 0.15s ease;
 }
 
-.search-clear-btn .material-icons-outlined {
+.search-clear-btn .map-icon {
   font-size: 18px;
 }
 
@@ -614,7 +631,7 @@ input:checked + .slider:before {
   border: 1px solid var(--gray-300);
   outline: none;
   font-size: 14px;
-  font-family: 'Inter', sans-serif;
+  font-family: system-ui, sans-serif;
   background: var(--white);
   color: var(--gray-900);
   transition: border-color 0.2s;
@@ -670,7 +687,7 @@ input:checked + .slider:before {
   cursor: pointer;
   font-weight: 600;
   font-size: 14px;
-  font-family: 'Inter', sans-serif;
+  font-family: system-ui, sans-serif;
   color: var(--gray-900);
   transition: all 0.2s ease;
   text-align: center;
@@ -1109,7 +1126,7 @@ input:checked + .slider:before {
   color: #fff;
   font-size: 13px;
   font-weight: 600;
-  font-family: 'Roboto Mono', monospace;
+  font-family: ui-monospace, monospace;
   text-align: center;
 }
 
@@ -1193,7 +1210,7 @@ input:checked + .slider:before {
   font-family: inherit;
 }
 
-.map-popup__action-btn .material-icons-outlined {
+.map-popup__action-btn .map-icon {
   font-size: 18px;
 }
 
@@ -1493,7 +1510,7 @@ bus-report-form.is-open .bus-report-backdrop {
 .map-popup__minimize { font-weight: bold; }
 /* Full touch targets without widening the gap between the two buttons. */
 .map-popup__close { margin-right: -12px; }
-.map-popup__minimize + .map-popup__close { margin-left: -10px; }
+.map-popup__minimize + .map-popup__close { margin-left: -6px; }
 
 .map-popup__minimize:hover,
 .map-popup__close:hover {
@@ -1521,6 +1538,7 @@ bus-report-form.is-open .bus-report-backdrop {
    ============================================ */
 
 .map-popup__directions-btn {
+  font-family: inherit;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1543,7 +1561,7 @@ bus-report-form.is-open .bus-report-backdrop {
   background: #255fc6;
 }
 
-.map-popup__directions-btn .material-icons-outlined {
+.map-popup__directions-btn .map-icon {
   font-size: 20px;
 }
 
@@ -1703,7 +1721,7 @@ bus-report-form.is-open .bus-report-backdrop {
   color: #fff;
   font-size: 12px;
   font-weight: 600;
-  font-family: 'Roboto Mono', monospace;
+  font-family: ui-monospace, monospace;
 }
 
 .directions-panel__bus-time {
@@ -1925,7 +1943,7 @@ location-search {
   border-radius: 8px;
   color: #202124;
   font-family:
-    'Inter',
+    system-ui,
     -apple-system,
     system-ui,
     sans-serif;
@@ -1948,7 +1966,7 @@ location-search {
     0 4px 16px rgba(0, 0, 0, 0.18),
     0 0 0 1px rgba(0, 0, 0, 0.04);
   font-family:
-    'Inter',
+    system-ui,
     -apple-system,
     system-ui,
     sans-serif;
@@ -2028,13 +2046,13 @@ location-search {
   cursor: pointer;
   transition: background 0.15s ease;
   font-family:
-    'Inter',
+    system-ui,
     -apple-system,
     system-ui,
     sans-serif;
 }
 
-.planned-location-popup__remove .material-icons-outlined {
+.planned-location-popup__remove .map-icon {
   font-size: 18px;
 }
 

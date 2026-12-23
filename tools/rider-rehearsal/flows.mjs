@@ -9,7 +9,7 @@ export const suiteGroups = {
     'loginlogout.unit',
     'auth-rate-limit.unit'
   ],
-  UC03: ['map-guide-flow', 'map-key', 'feedback', 'tour-state'],
+  UC03: ['map-guide-flow', 'map-key', 'map-menu', 'feedback', 'tour-state'],
   UC04: [
     'map-location-recovery',
     'location-feedback',
@@ -19,6 +19,7 @@ export const suiteGroups = {
     'planned-location-storage'
   ],
   UC05: [
+    'route-card',
     'map-filter-controls',
     'route-control-interactions',
     'transit-startup-recovery',

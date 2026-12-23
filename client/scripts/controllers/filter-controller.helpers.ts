@@ -1,3 +1,4 @@
+import { mapIcon } from '../utils/map-icon';
 import type { IRoute } from '../../../common/transit.interface';
 import type { ILatLng } from '../../../common/map.interface';
 import { haversineMeters } from '../../../common/geo';
@@ -46,7 +47,7 @@ export const buildServiceBannerMarkup = (
 
   return `
     <div class="service-status-banner__content">
-      <span class="material-icons-outlined service-status-banner__icon">cloud_off</span>
+      ${mapIcon('cloud_off', 'service-status-banner__icon')}
       <div class="service-status-banner__text">
         <strong>${escapeHtml(title)}</strong>
         <ul>${issueList}</ul>

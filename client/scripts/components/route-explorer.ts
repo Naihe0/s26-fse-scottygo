@@ -1,3 +1,4 @@
+import { mapIcon } from '../utils/map-icon';
 import type { ILatLng } from '../../../common/map.interface';
 import type {
   IRoute,
@@ -152,7 +153,7 @@ export class RouteExplorer extends HTMLElement {
   private renderShell(): void {
     this.innerHTML = `
       <button type="button" class="route-explorer__trigger" aria-expanded="false" aria-controls="${this.panelId}">
-        <span class="material-icons-outlined" aria-hidden="true">route</span>
+        ${mapIcon('route')}
         <span class="rider-tools__label">Stops and buses<small data-trigger-route></small></span>
       </button>
       <dialog id="${this.panelId}" class="route-explorer__dialog" aria-labelledby="${this.panelId}-title">

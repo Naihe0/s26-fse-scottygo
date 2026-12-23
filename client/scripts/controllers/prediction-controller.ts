@@ -1,3 +1,4 @@
+import { mapIcon } from '../utils/map-icon';
 /**
  * Prediction Controller
  *
@@ -299,7 +300,7 @@ export class PredictionController {
     const actions = document.createElement('div');
     actions.className = 'map-popup__actions map-popup__shortcut-actions';
     actions.innerHTML =
-      '<button type="button" class="map-popup__action-btn map-popup__save-stop" title="Save stop"><span class="material-icons-outlined" aria-hidden="true">bookmark_border</span><span>Save stop</span></button><button type="button" class="map-popup__action-btn map-popup__share-stop" title="Share stop"><span class="material-icons-outlined" aria-hidden="true">share</span><span>Share stop</span></button>';
+      `<button type="button" class="map-popup__action-btn map-popup__save-stop" title="Save stop">${mapIcon('bookmark_border')}<span>Save stop</span></button><button type="button" class="map-popup__action-btn map-popup__share-stop" title="Share stop">${mapIcon('share')}<span>Share stop</span></button>`;
     return actions;
   }
 
@@ -319,19 +320,11 @@ export class PredictionController {
       if (!isCurrent()) return;
       const saved = isStopSaved(stop.stopId);
       save.setAttribute('aria-pressed', String(saved));
-      save.querySelector('.material-icons-outlined')!.textContent = saved
-        ? 'bookmark'
-        : 'bookmark_border';
       save.querySelector('span:last-child')!.textContent = saved
         ? 'Saved'
         : 'Save stop';
       save.title = saved ? 'Remove saved stop' : 'Save stop';
-      save.setAttribute(
-        'aria-label',
-        saved
-          ? `Remove saved stop ${stop.stopName}`
-          : `Save stop ${stop.stopName}`
-      );
+      save.setAttribute('aria-label', `Save stop ${stop.stopName}`);
     };
     // Restored popup HTML has no listeners; avoid rebinding a live node twice.
     if (!this.shortcutBindings.has(popup)) {
@@ -354,7 +347,7 @@ export class PredictionController {
   private buildWalkTime(walkMin: number): HTMLElement {
     const walk = document.createElement('span');
     walk.className = 'map-popup__walk-time';
-    walk.innerHTML = `<span class="material-icons-outlined map-popup__walk-icon" aria-hidden="true">directions_walk</span>~${walkMin} min walk`;
+    walk.innerHTML = `${mapIcon('directions_walk', 'map-popup__walk-icon')}~${walkMin} min walk`;
     return walk;
   }
 
@@ -362,7 +355,7 @@ export class PredictionController {
     const btn = document.createElement('button');
     btn.className = 'map-popup__directions-btn';
     btn.innerHTML = `
-      <span class="material-icons-outlined" aria-hidden="true">directions_walk</span>
+      ${mapIcon('directions_walk')}
       <span data-directions-label>Directions</span>
     `;
     return btn;

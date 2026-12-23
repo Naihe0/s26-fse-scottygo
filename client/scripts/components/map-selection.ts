@@ -1,3 +1,4 @@
+import { mapIcon } from '../utils/map-icon';
 import type { MapHitTarget } from '../utils/map-hit-test';
 
 let dismissActive: ((restoreFocus: boolean) => void) | null = null;
@@ -98,10 +99,7 @@ export function showMapSelection(
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'map-selection__choice';
-      const icon = document.createElement('span');
-      icon.className = 'material-icons-outlined map-selection__icon';
-      icon.setAttribute('aria-hidden', 'true');
-      icon.textContent = group.icon;
+      button.innerHTML = mapIcon(group.icon, 'map-selection__icon');
       const text = document.createElement('span');
       text.className = 'map-selection__label';
       const label = document.createElement('strong');
@@ -112,7 +110,7 @@ export function showMapSelection(
         detail.textContent = candidate.selection.detail;
         text.append(detail);
       }
-      button.append(icon, text);
+      button.append(text);
       button.addEventListener('click', () => {
         dismiss(true);
         candidate.select();

@@ -1,3 +1,4 @@
+import { mapIcon, type MapIconName } from './map-icon';
 /**
  * Shared map-popup utilities — unified minimize / restore / dismiss lifecycle.
  *
@@ -69,13 +70,13 @@ function trackCardSpace(): void {
  * Returns { popup, subheader } ready to be populated by the caller.
  *
  * @param iconModifier  BEM modifier for the icon span, e.g. 'stop' or 'bus'
- * @param iconName      Material icon name, e.g. 'place' or 'directions_bus'
+ * @param iconName      Map icon name, e.g. 'place' or 'directions_bus'
  * @param titleText     Text for the bold title element
  * @param minimizeTitle Optional title attribute on the minimize button
  */
 export function createMapPopup(
-  iconModifier: string,
-  iconName: string,
+  iconModifier: PopupType,
+  iconName: MapIconName,
   titleText: string,
   minimizeTitle?: string
 ): { popup: HTMLDivElement; subheader: HTMLDivElement } {
@@ -87,7 +88,7 @@ export function createMapPopup(
   header.className = 'map-popup__header';
   const titleAttr = minimizeTitle ? ` title="${minimizeTitle}"` : '';
   header.innerHTML = `
-    <span class="material-icons-outlined map-popup__icon map-popup__icon--${iconModifier}">${iconName}</span>
+    ${mapIcon(iconName, `map-popup__icon map-popup__icon--${iconModifier}`)}
     <strong class="map-popup__title">${escapeHtml(titleText)}</strong>
     <button type="button" class="map-popup__minimize" aria-label="Minimize"${titleAttr}>&ndash;</button>
     <button type="button" class="map-popup__close" aria-label="Close">&times;</button>
@@ -229,7 +230,7 @@ export function minimizePopup(
 }
 
 const TAB_ORDER: PopupType[] = ['route', 'stop', 'bus'];
-const TAB_ICONS: Record<PopupType, string> = {
+const TAB_ICONS: Record<PopupType, MapIconName> = {
   route: 'route',
   stop: 'place',
   bus: 'directions_bus'
@@ -281,7 +282,7 @@ function _createTab(
       : '';
   const marker = badgeText
     ? `<span class="map-popup-tab__badge"${style}>${escapeHtml(badgeText)}</span>`
-    : `<span class="material-icons-outlined map-popup-tab__icon" aria-hidden="true">${TAB_ICONS[type]}</span>`;
+    : `${mapIcon(TAB_ICONS[type], 'map-popup-tab__icon')}`;
   tab.innerHTML = `${marker}<span class="map-popup-tab__label">${escapeHtml(label)}</span>`;
   tab.setAttribute(
     'aria-label',

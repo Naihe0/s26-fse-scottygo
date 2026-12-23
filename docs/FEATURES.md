@@ -101,6 +101,8 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 
 **Actor and preconditions.** A rider has a ready map. The first-use tour opens once per browser and once per account; finishing it in either place covers the other.
 
+**Weak-network check.** Block external font requests. Search, filters, Explore and location must each keep their own icon. At 320, 390 and 393 CSS pixels, open a stop and a bus. Before scrolling, check the names and touch targets for Directions, Save, Share, Report, Alerts and Follow. Saving and restoring a stop keeps the bookmark filled. Close and Minimize have separate touch areas.
+
 **UC03-M**
 
 1. Open **Filters and map options**, then **Map key**. **Reading the map** identifies Reported bus, Estimated movement, Delayed location, Bus stop, Your location, Planning location and Routes & detours.

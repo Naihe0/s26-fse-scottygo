@@ -1,7 +1,7 @@
 nearby-stops-panel {
   display: block;
   color: #18303b;
-  font-family: 'Inter', sans-serif;
+  font-family: system-ui, sans-serif;
 }
 .nearby-stops__launch {
   display: flex;
@@ -16,11 +16,11 @@ nearby-stops-panel {
   box-shadow: 0 2px 8px #0f172a14;
   pointer-events: auto;
   font:
-    600 12px 'Inter',
+    600 12px system-ui,
     sans-serif;
   cursor: pointer;
 }
-.nearby-stops__launch .material-icons-outlined {
+.nearby-stops__launch .map-icon {
   font-size: 18px;
 }
 .nearby-stops__sheet {

@@ -1,3 +1,4 @@
+import { mapIcon } from '../utils/map-icon';
 import { createBusIcon } from '../utils/bus-icon';
 import { createLocationIcon } from '../utils/location-icon';
 import { createStopIcon } from '../utils/stop-icon';
@@ -16,9 +17,9 @@ export class MapKey extends HTMLElement {
   connectedCallback(): void {
     this.innerHTML = `
       <button type="button" class="map-key__toggle" aria-expanded="false" aria-controls="map-key-panel">
-        <span class="material-icons-outlined" aria-hidden="true">info</span>
+        ${mapIcon('info')}
         <span class="map-menu__name">Map key</span>
-        <span class="material-icons-outlined map-menu__chevron" aria-hidden="true">expand_more</span>
+        ${mapIcon('expand_more', 'map-menu__chevron')}
       </button>
       <section id="map-key-panel" class="map-key__panel" aria-labelledby="map-key-title" hidden>
         <h2 id="map-key-title">Reading the map</h2>

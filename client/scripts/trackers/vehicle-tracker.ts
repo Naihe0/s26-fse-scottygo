@@ -1,3 +1,4 @@
+import { mapIcon } from '../utils/map-icon';
 /**
  * Vehicle Tracker
  * Polls cached backend feeds, keeps one marker per bus, and owns the shared
@@ -1106,21 +1107,21 @@ export class VehicleTracker {
     actions.className = 'map-popup__actions';
     const reportBtnHtml = this.isFresh(vehicle)
       ? `<button class="map-popup__action-btn map-popup__action-btn--report">
-           <span class="material-icons-outlined">warning_amber</span>
+           ${mapIcon('report')}
            <strong>Report</strong>
          </button>`
       : `<button class="map-popup__action-btn map-popup__action-btn--report" disabled title="Wait for a fresh vehicle report before submitting a report">
-           <span class="material-icons-outlined">warning_amber</span>
+           ${mapIcon('report')}
            <strong>Report</strong>
          </button>`;
     actions.innerHTML = `
       ${reportBtnHtml}
       <button class="map-popup__action-btn map-popup__action-btn--check">
-        <span class="material-icons-outlined">task_alt</span>
+        ${mapIcon('notifications_none')}
         <strong>Alerts</strong>
       </button>
       <button class="map-popup__action-btn map-popup__action-btn--follow" aria-label="Follow bus" aria-pressed="false" title="Keep this bus centered; drag the map to pause">
-        <span class="material-icons-outlined" aria-hidden="true">gps_fixed</span>
+        ${mapIcon('gps_fixed')}
         <strong>Follow</strong>
       </button>
     `;

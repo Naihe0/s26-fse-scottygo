@@ -20,7 +20,7 @@ rider-shortcuts {
   align-items: center;
   gap: 6px;
 }
-.rider-shortcuts__trigger .material-icons-outlined {
+.rider-shortcuts__trigger .map-icon {
   font-size: 19px;
 }
 .rider-shortcuts-dialog {

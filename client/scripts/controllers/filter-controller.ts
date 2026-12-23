@@ -1,3 +1,4 @@
+import { mapIcon, type MapIconName } from '../utils/map-icon';
 /**
  * Filter Controller
  * Applies route, system, direction, and schedule filters to the map; loads
@@ -1137,7 +1138,7 @@ export class FilterController {
     explore.dataset.exploreRoute = 'true';
     explore.setAttribute('aria-label', 'Explore stops and buses');
     explore.innerHTML =
-      '<span class="material-icons-outlined" aria-hidden="true">format_list_bulleted</span><span aria-hidden="true">Stops and buses</span>';
+      `${mapIcon('format_list_bulleted')}<span aria-hidden="true">Stops and buses</span>`;
     actions.append(explore, document.createElement('route-bell'));
     return actions;
   }
@@ -1303,13 +1304,13 @@ export class FilterController {
    */
   private buildRouteInfoSection(
     sectionModifier: string,
-    iconName: string,
+    iconName: MapIconName,
     label: string,
     itemsHtml: string[]
   ): string {
     return [
       `<div class="route-info__section route-info__section--${sectionModifier}">`,
-      `<div class="route-info__label"><span class="material-icons-outlined" style="font-size:16px;vertical-align:text-bottom">${iconName}</span> ${label}</div>`,
+      `<div class="route-info__label">${mapIcon(iconName, 'route-info__icon')} ${label}</div>`,
       ...itemsHtml,
       '</div>'
     ].join('');

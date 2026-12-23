@@ -1,3 +1,4 @@
+import { mapIcon } from '../utils/map-icon';
 import { escapeHtml } from '../utils/html';
 import { getRiderShortcuts } from '../utils/rider-shortcuts';
 
@@ -124,7 +125,7 @@ export class RouteSelectorPanel
           <button type="button" class="route-controls-close" aria-label="Close route filter"><span aria-hidden="true">×</span></button>
         </div>
         <div class="route-search-wrapper">
-          <span class="material-icons-outlined route-search-icon" aria-hidden="true">search</span>
+          ${mapIcon('search', 'route-search-icon')}
           <input type="search" class="route-search-input" aria-label="Search routes" placeholder="Route number or name" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" />
           <button type="button" class="route-search-clear" aria-label="Clear route search" hidden><span aria-hidden="true">×</span></button>
         </div>
