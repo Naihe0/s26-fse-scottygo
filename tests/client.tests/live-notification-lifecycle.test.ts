@@ -17,9 +17,13 @@ test('pagehide rejects late popup delivery and persisted pageshow resumes', asyn
   localStorage.setItem('token', 'test-token');
   global.fetch = jest
     .fn()
-    .mockResolvedValue({ ok: true, json: async () => ({ payload: [] }) });
+    .mockResolvedValue({
+      ok: true,
+      json: async () => ({ payload: [{ routeId: '61C' }] })
+    });
   await import('../../client/scripts/components/live-notifications');
   document.dispatchEvent(new Event('DOMContentLoaded'));
+  await jest.advanceTimersByTimeAsync(1);
   const notification = {
     routeId: '61C',
     vid: '3400',
@@ -37,6 +41,15 @@ test('pagehide rejects late popup delivery and persisted pageshow resumes', asyn
     new PageTransitionEvent('pageshow', { persisted: true })
   );
   expect(mockConnect).toHaveBeenCalledTimes(1);
+  await jest.advanceTimersByTimeAsync(5000);
+  const feedCalls = () =>
+    (global.fetch as jest.Mock).mock.calls.filter(
+      ([url]) => url === '/notifications/notifications'
+    );
+  expect(feedCalls()).toHaveLength(0);
+  mockHandlers.get('connect')!(undefined);
+  await jest.advanceTimersByTimeAsync(200);
+  expect(feedCalls()).toHaveLength(1);
   mockHandlers.get('liveNotification')!(notification);
   expect(document.querySelector('.live-notif-card')).not.toBeNull();
   window.dispatchEvent(new PageTransitionEvent('pagehide'));

@@ -590,6 +590,72 @@ body {
     transform: translateY(0);
   }
 }
+.live-notif-summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px 8px 12px;
+  border-bottom: 0;
+}
+.live-notif-container:has(.live-notif-summary:only-child) .live-notif-all {
+  display: none;
+}
+.live-summary-link {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 10px;
+}
+.live-summary-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  color: var(--app-brand);
+  background: var(--app-brand-soft);
+}
+.live-summary-copy {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.25;
+}
+.live-summary-copy > span {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--app-muted);
+  white-space: nowrap;
+}
+.live-summary-copy bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.live-summary-cta {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--app-brand);
+}
+.live-summary-link:hover .live-summary-cta {
+  text-decoration: underline;
+}
+.live-notif-summary .live-notif-dismiss {
+  position: static;
+  flex: 0 0 44px;
+  border-left: 1px solid var(--app-border);
+  border-radius: 0 12px 12px 0;
+}
 .live-notif-header {
   display: flex;
   align-items: center;
@@ -724,6 +790,7 @@ body {
 
 .toast-notification {
   position: fixed;
+  width: max-content;
   bottom: calc(var(--app-tabbar-height) + max(20px, var(--app-safe-bottom)));
   left: 50%;
   transform: translateX(-50%);
@@ -742,6 +809,20 @@ body {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 
+@media (max-width: 768px) {
+  /* A status message must never intercept Apply/Cancel on a bottom sheet. */
+  body:has(.map-popup) > .toast-notification,
+  body:has(.map-popup) > .live-notif-container {
+    top: calc(134px + env(safe-area-inset-top, 0px));
+    bottom: auto;
+  }
+  body:has(.toggle-filter-panel.visible, .route-selector-panel.visible, > .live-notif-container) > .toast-notification {
+    top: calc(58px + env(safe-area-inset-top, 0px));
+    bottom: auto;
+    max-height: 62px;
+    overflow-y: auto;
+  }
+}
 .toast-notification button {
   flex: 0 0 44px;
   width: 44px;

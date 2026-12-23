@@ -18,6 +18,8 @@ interface PopupEntry {
   hovered: boolean;
   focused: boolean;
   createdAt: string;
+  routes: string[];
+  summary?: INotification[];
 }
 
 /** Owns popup timers and DOM; socket/reconnection logic stays in its component. */
@@ -48,6 +50,76 @@ export class LiveNotificationStack {
     if (this.seen.size > MAX_REMEMBERED)
       this.seen.delete(this.seen.values().next().value!);
 
+    const title = this.routeTitle(notification.routeId);
+    const message = this.formatMessage(notification.message);
+    this.mount(
+      this.createCard(notification, title, message),
+      [notification.routeId],
+      notification.createdAt,
+      READING_TIME_MS,
+      `${title}. Rider report. ${message.slice(0, 300)}`
+    );
+  }
+
+  showSummary(updates: INotification[]): void {
+    if (!updates.length) return;
+    const current = this.entries.find((entry) => entry.summary);
+    if (current) {
+      this.fillSummary(current, [...updates, ...current.summary!]);
+      return;
+    }
+    const card = document.createElement('article');
+    card.className = 'live-notif-card live-notif-summary';
+    card.innerHTML =
+      '<a class="live-summary-link"><span class="live-summary-icon" aria-hidden="true">' +
+      '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8m0-5v5h5M12 7v5l3 2"/></svg></span>' +
+      '<span class="live-summary-copy"><strong></strong><span><bdi></bdi> · <time></time></span></span>' +
+      '<span class="live-summary-cta">View unread</span></a>' +
+      '<button type="button" class="live-notif-dismiss" aria-label="Dismiss missed updates">×</button>';
+    const entry = this.mount(card, [], updates[0].createdAt, 10_000, '');
+    if (entry) this.fillSummary(entry, updates);
+  }
+
+  private fillSummary(entry: PopupEntry, updates: INotification[]): void {
+    const { card } = entry;
+    this.pause(entry);
+    entry.summary = updates;
+    entry.remaining = 10_000;
+    entry.createdAt = updates[0].createdAt;
+    const routes = [...new Set(updates.map((n) => n.routeId))];
+    entry.routes = routes;
+    const title = `${updates.length} missed update${updates.length === 1 ? '' : 's'}`;
+    const names =
+      routes.slice(0, 2).map(this.routeTitle).join(', ') +
+      (routes.length > 2 ? ` +${routes.length - 2}` : '');
+    const params = new URLSearchParams({ type: 'live', unread: '1' });
+    if (routes.length === 1) params.set('route', routes[0]);
+    else params.set('saved', '1');
+    card.querySelector('a')!.href = '/notifications?' + params;
+    card.querySelector('strong')!.textContent = title;
+    card.querySelector('bdi')!.textContent = names;
+    card.querySelector('time')!.dateTime = updates[0].createdAt;
+    this.resume(entry);
+    this.announce(`${title}. ${names}. View unread in Alerts.`);
+  }
+
+  forgetRoute(route: string): void {
+    for (const entry of [...this.entries]) {
+      if (!entry.routes.includes(route)) continue;
+      const kept = entry.summary?.filter((notice) => notice.routeId !== route);
+      if (kept?.length) this.fillSummary(entry, kept);
+      else this.remove(entry, true);
+    }
+  }
+
+  private mount(
+    card: HTMLElement,
+    routes: string[],
+    createdAt: string,
+    remaining: number,
+    announcement: string
+  ): PopupEntry | undefined {
     const container = this.getContainer();
     if (this.entries.length >= MAX_CARDS) {
       const oldestIdle = this.entries.find(
@@ -61,16 +133,14 @@ export class LiveNotificationStack {
       this.remove(oldestIdle);
     }
 
-    const title = this.routeTitle(notification.routeId);
-    const message = this.formatMessage(notification.message);
-    const card = this.createCard(notification, title, message);
     const entry: PopupEntry = {
       card,
-      remaining: READING_TIME_MS,
+      routes,
+      remaining,
       startedAt: 0,
       hovered: false,
       focused: false,
-      createdAt: notification.createdAt
+      createdAt
     };
     this.entries.push(entry);
     container.querySelector('.live-notif-items')!.append(card);
@@ -99,7 +169,8 @@ export class LiveNotificationStack {
       this.resume(entry);
     });
     this.resume(entry);
-    this.announce(`${title}. Rider report. ${message.slice(0, 300)}`);
+    if (announcement) this.announce(announcement);
+    return entry;
   }
 
   destroy(): void {

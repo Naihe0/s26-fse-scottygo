@@ -17,6 +17,7 @@
 
 import { io, Socket } from 'socket.io-client';
 import { LiveNotificationStack } from './live-notification-stack';
+import { RiderCatchUp } from './rider-catch-up';
 import type {
   ServerToClientEvents,
   ClientToServerEvents
@@ -47,28 +48,85 @@ const subscribedRoutes = new Set<string>();
 
 // Routes we want to be in — joined when socket connects (and on reconnect).
 const activeRoutes = new Set<string>();
+let subscriptionsRequest: AbortController | undefined;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+let retryDelay = 3000;
+let needsRefresh = false;
+let disconnected = false;
+
+function currentSession(): boolean {
+  return !!socketToken && !suspended && isSameSession(socketToken);
+}
+
+const catchUp = new RiderCatchUp(
+  (route) =>
+    currentSession() && activeRoutes.has(route) && !isRouteMuted(route),
+  (updates) => notificationStack().showSummary(updates)
+);
+
+function pauseDelivery(lostTransport = false): void {
+  if (!currentSession()) return;
+  needsRefresh = true;
+  if (!document.getElementById('notif-list'))
+    catchUp.away(activeRoutes, lostTransport);
+}
+
+function restoreDelivery(): void {
+  if (!currentSession() || document.hidden || disconnected) return;
+  if (needsRefresh && !subscriptionsRequest) void init();
+}
+
+function stopReload(): void {
+  clearTimeout(retryTimer);
+  retryTimer = undefined;
+  subscriptionsRequest?.abort();
+  subscriptionsRequest = undefined;
+}
+
+function resetSession(): void {
+  initializationVersion++;
+  stopReload();
+  catchUp.destroy();
+  socketToken = null;
+  socket?.disconnect();
+  socket = null;
+  disconnected = false;
+  needsRefresh = false;
+  retryDelay = 3000;
+  subscribedRoutes.clear();
+  activeRoutes.clear();
+  popupStack?.destroy();
+  popupStack = null;
+}
+
+function leaveRoom(routeId: string): void {
+  catchUp.forget(routeId);
+  popupStack?.forgetRoute(routeId);
+  if (activeRoutes.delete(routeId))
+    socket?.emit('unsubscribeRoute', { routeId });
+}
 
 function joinRoute(routeId: string): void {
   subscribedRoutes.add(routeId);
   if (isRouteMuted(routeId) || activeRoutes.has(routeId)) return;
   activeRoutes.add(routeId);
+  catchUp.joined(routeId);
   socket?.emit('subscribeRoute', { routeId });
 }
 
 function leaveRoute(routeId: string): void {
   subscribedRoutes.delete(routeId);
-  activeRoutes.delete(routeId);
-  socket?.emit('unsubscribeRoute', { routeId });
+  leaveRoom(routeId);
 }
 
 function synchronizePopupRooms(): void {
   if (suspended || !isSameSession(socketToken)) return;
   for (const routeId of subscribedRoutes) {
     if (isRouteMuted(routeId)) {
-      if (activeRoutes.delete(routeId))
-        socket?.emit('unsubscribeRoute', { routeId });
+      leaveRoom(routeId);
     } else if (!activeRoutes.has(routeId)) {
       activeRoutes.add(routeId);
+      catchUp.joined(routeId);
       socket?.emit('subscribeRoute', { routeId });
     }
   }
@@ -79,14 +137,7 @@ function watchPopupPreferences(): void {
   stopPreferenceWatch = subscribeRoutePopupPreferences((reason) => {
     if (suspended) return;
     if (reason === 'session' || !isSameSession(socketToken)) {
-      initializationVersion++;
-      socket?.disconnect();
-      socket = null;
-      socketToken = null;
-      subscribedRoutes.clear();
-      activeRoutes.clear();
-      popupStack?.destroy();
-      popupStack = null;
+      resetSession();
       void init();
     } else synchronizePopupRooms();
   });
@@ -99,22 +150,39 @@ function connect(): void {
   socketToken = token;
   socket = io({ auth: { token } });
 
-  socket.on('connect', () => {
-    if (suspended || !isSameSession(token)) return;
-    // Rejoin all tracked rooms on (re)connect
-    activeRoutes.forEach((routeId) => {
-      socket!.emit('subscribeRoute', { routeId });
-    });
+  const connection = socket;
+  const current = () => socket === connection && currentSession();
+  connection.on('disconnect', () => {
+    if (!current()) return;
+    disconnected = true;
+    pauseDelivery(true);
+  });
+  connection.on('connect', () => {
+    if (!current()) return;
+    disconnected = false;
+    for (const routeId of activeRoutes)
+      connection.emit('subscribeRoute', { routeId });
+    if (needsRefresh && document.getElementById('notif-list'))
+      document.dispatchEvent(new Event('scottygo:notification'));
+    restoreDelivery();
   });
 
-  socket.on('liveNotification', (notif: INotification) => {
-    if (suspended || !isSameSession(token)) return;
+  connection.on('liveNotification', (notif: INotification) => {
+    if (
+      !current() ||
+      !activeRoutes.has(notif.routeId) ||
+      isRouteMuted(notif.routeId)
+    )
+      return;
+    if (document.hidden) {
+      pauseDelivery();
+      return;
+    }
+    if (!catchUp.remember(notif)) return;
     document.dispatchEvent(
       new CustomEvent('scottygo:notification', { detail: notif })
     );
-    if (!isRouteMuted(notif.routeId)) {
-      showPopup(notif);
-    }
+    notificationStack().show(notif);
   });
 }
 
@@ -159,16 +227,24 @@ document.addEventListener('notifRouteUnmute', (e: Event) => {
 
 let popupStack: LiveNotificationStack | null = null;
 
-function showPopup(notif: INotification): void {
+function notificationStack(): LiveNotificationStack {
   popupStack ??= new LiveNotificationStack(
     (routeId) => getRouteTitle(routeId, routeDisplayById),
     (message) => formatNotificationMessage(message, routeDisplayById)
   );
-  popupStack.show(notif);
+  return popupStack;
 }
 
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pauseDelivery();
+  else restoreDelivery();
+});
+window.addEventListener('offline', () => pauseDelivery(true));
+window.addEventListener('online', restoreDelivery);
 window.addEventListener('pagehide', () => {
+  pauseDelivery();
   suspended = true;
+  stopReload();
   initializationVersion++;
   stopPreferenceWatch?.();
   stopPreferenceWatch = undefined;
@@ -181,14 +257,10 @@ window.addEventListener('pageshow', (event) => {
   if (!event.persisted) return;
   suspended = false;
   watchPopupPreferences();
-  if (!isSameSession(socketToken)) {
-    socket?.disconnect();
-    socket = null;
-    activeRoutes.clear();
-    subscribedRoutes.clear();
-  }
+  if (!isSameSession(socketToken)) resetSession();
+  disconnected = !!socket;
   socket?.connect();
-  void init();
+  if (!subscriptionsRequest) void init();
 });
 // ── Initialisation ────────────────────────────────────────────────────────────
 
@@ -201,30 +273,57 @@ async function init(): Promise<void> {
 
   if (!token) return;
 
-  // Fetch active subscriptions and join their socket rooms (skipping muted ones)
-  try {
-    const routes = await fetchRouteDisplayMap(authHeaders());
-    if (suspended || version !== initializationVersion || !isSameSession(token))
-      return;
-    routeDisplayById = routes;
-
-    const res = await fetch('/notifications/subscriptions', {
-      headers: authHeaders()
+  // Route names are optional. A slow catalog must not delay room membership.
+  if (!routeDisplayById.size) {
+    void fetchRouteDisplayMap(authHeaders()).then((routes) => {
+      if (isSameSession(token) && !suspended) routeDisplayById = routes;
     });
-    if (!res.ok) return;
-    const data = await res.json();
-    if (suspended || version !== initializationVersion || !isSameSession(token))
+  }
+  stopReload();
+  const request = new AbortController();
+  subscriptionsRequest = request;
+  const timeout = setTimeout(() => request.abort(), 8000);
+  request.signal.addEventListener('abort', () => clearTimeout(timeout), {
+    once: true
+  });
+  const current = () =>
+    !suspended && version === initializationVersion && isSameSession(token);
+  try {
+    const res = await fetch('/notifications/subscriptions', {
+      headers: authHeaders(),
+      signal: request.signal
+    });
+    if (!current()) return;
+    if (res.status === 401 || res.status === 403) {
+      resetSession();
       return;
-    const subs: { routeId: string }[] = data.payload ?? [];
-    const updated = new Set(subs.map((s) => s.routeId));
+    }
+    if (!res.ok) throw new Error('Subscriptions unavailable');
+    const data = await res.json();
+    if (!current()) return;
+    if (!Array.isArray(data.payload)) throw new Error('Invalid subscriptions');
+    const updated = new Set<string>(
+      data.payload.map((s: { routeId: string }) => s.routeId)
+    );
     for (const routeId of subscribedRoutes)
       if (!updated.has(routeId)) leaveRoute(routeId);
-    subs.forEach(({ routeId }) => {
-      subscribedRoutes.add(routeId);
-    });
+    for (const route of updated) subscribedRoutes.add(route);
     synchronizePopupRooms();
+    retryDelay = 3000;
+    if (!document.hidden && !disconnected) {
+      needsRefresh = false;
+      catchUp.resume();
+    }
   } catch {
-    // Best-effort: socket joins will be retried on reconnect
+    if (!current()) return;
+    needsRefresh = true;
+    if (!document.hidden && !disconnected) {
+      retryTimer = setTimeout(restoreDelivery, retryDelay);
+      retryDelay = Math.min(retryDelay * 2, 60_000);
+    }
+  } finally {
+    clearTimeout(timeout);
+    if (subscriptionsRequest === request) subscriptionsRequest = undefined;
   }
 }
 

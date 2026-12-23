@@ -765,6 +765,10 @@ function init(): void {
       route: params.get('route') || undefined,
       bus: params.get('bus') || undefined
     };
+  if (view === 'live') {
+    savedOnly = !!token && params.get('saved') === '1';
+    unreadOnly = params.get('unread') === '1';
+  }
   loadReadingContext();
   if (!token) savedOnly = false;
   // A fresh interaction wins over a slow returning page's saved scroll/focus.

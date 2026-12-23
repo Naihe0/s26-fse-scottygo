@@ -166,3 +166,45 @@ test('destroy cancels timers and removes the stack', () => {
   expect(jest.getTimerCount()).toBe(0);
   expect(document.querySelector('.live-notif-container')).toBeNull();
 });
+
+test('a single quiet summary keeps keyboard focus and adjusts routes and link when muted', () => {
+  const btn = document.createElement('button');
+  document.body.append(btn);
+  btn.focus();
+  stack.showSummary([
+    fixture(),
+    fixture('n2'),
+    { ...fixture('n3'), routeId: '71D' }
+  ]);
+  expect(document.activeElement).toBe(btn);
+  const link = document.querySelector<HTMLAnchorElement>('.live-summary-link')!;
+  expect(link.getAttribute('href')).toBe(
+    '/notifications?type=live&unread=1&saved=1'
+  );
+  expect(link.textContent).toContain('3 missed updates');
+  expect(link.textContent).not.toContain('Crowding');
+  link.focus();
+  stack.forgetRoute('61C');
+  expect(link.textContent).toContain('1 missed update');
+  expect(link.textContent).not.toContain('61C');
+  expect(link.getAttribute('href')).toBe(
+    '/notifications?type=live&unread=1&route=71D'
+  );
+  expect(document.activeElement).toBe(link);
+  jest.advanceTimersByTime(20_000);
+  expect(cards()).toHaveLength(1);
+  btn.focus();
+  jest.advanceTimersByTime(10_000);
+  expect(cards()).toHaveLength(0);
+});
+
+test('combine quick reconnects, keep text literal, and drop the final muted route', () => {
+  const routeId = '<img onerror=alert(1)>';
+  stack.showSummary([{ ...fixture(), routeId }]);
+  stack.showSummary([{ ...fixture('n2'), routeId }]);
+  expect(cards()).toHaveLength(1);
+  expect(cards()[0].textContent).toContain('2 missed updates');
+  expect(document.querySelector('img')).toBeNull();
+  stack.forgetRoute(routeId);
+  expect(cards()).toHaveLength(0);
+});

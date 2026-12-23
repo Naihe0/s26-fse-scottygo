@@ -297,4 +297,6 @@ Account/route identifiers in these events are bounded to 128 characters. Reconne
 | `alertUpdate` | Full `IServiceAlert[]` snapshot, broadcast to connected authenticated clients. |
 | `searchSuggestions` | Transit context currently emits up to five strings; notification context emits up to eight `{label, type, routeId?, vid?}` objects. `type` is `route`, `vehicle`, `alert`, or `notification`. Empty/invalid queries can return `[]`. |
 
+After an interruption, the web client reconciles `GET /notifications/subscriptions` before reading `GET /notifications/notifications`. The summary links to `/notifications?type=live&unread=1` with a `route` parameter for one line or `saved=1` for several. These page parameters select an inbox view. Read receipts remain local to the browser.
+
 The shared socket interface still declares an application `ping` event, but no handler is registered for it. Use Socket.IO's built-in connection lifecycle for liveness. There is no background push protocol, replay cursor, delivery acknowledgement, or durable event queue; the UI refreshes REST snapshots to recover current data after reconnect.

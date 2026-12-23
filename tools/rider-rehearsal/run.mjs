@@ -8,12 +8,13 @@ import { rehearseReadingList } from './reading-list.mjs';
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { installMapFixture } from './map-fixture.mjs';
 import { apiFixture } from './feeds.mjs';
 import { socketFixture } from './socket-fixture.mjs';
+import { rehearseMissedUpdates } from './missed-updates.mjs';
 import { rehearseMyPlaces } from './my-places.mjs';
 import { openFromMenu, zoomMap } from './map-menus.mjs';
 import { rehearseDepartureWatch } from './departure-watch.mjs';
@@ -49,6 +50,12 @@ const context = await browser.newContext({
   permissions: ['geolocation']
 });
 const page = await context.newPage();
+async function capture(name) {
+  if (!process.env.SCOTTYGO_SCREEN_DIR) return;
+  const dir = path.resolve(process.env.SCOTTYGO_SCREEN_DIR, desktop ? 'desktop' : 'phone');
+  await mkdir(dir, { recursive: true });
+  await page.screenshot({ path: path.join(dir, name + '.png'), animations: 'disabled', scale: 'css' });
+}
 const fixture = apiFixture();
 const failures = [];
 let abortedPolls = 0;
@@ -262,6 +269,7 @@ try {
     );
   });
   await step('UC03 Tour and map key', async () => {
+    await capture('home');
     await inMenu('.map-key__toggle');
     await page.getByRole('button', { name: 'Take the map tour' }).click();
     const guide = page.locator('dialog.rider-guide[open]');
@@ -392,12 +400,14 @@ try {
     await page.locator('#transit-search-input').fill('7117');
     await click('.search-result-stop[data-stop-id="7117"]');
     await page.locator('.stop-arrival-board').waitFor();
+    await capture('stop');
   });
   await step(
     'UC10 Compare, select, refresh and restore stop departures',
     async () => {
       const pop = page.locator('#map-popup');
       await pop.locator('.stop-arrival-board summary').click();
+      await capture('board');
       const view = pop.getByLabel('Show departures');
       const boardRows = pop.locator('.stop-arrival-board [data-key]');
       await boardRows.first().click();
@@ -646,6 +656,7 @@ try {
         .locator('.map-appearance[open]')
         .getByRole('button', { name: 'Focus on map' })
         .click();
+      await capture('bus');
       await click('.map-popup__action-btn--report');
       assert.equal(
         await page.locator('#transit-search-input').isVisible(),
@@ -677,6 +688,7 @@ try {
       assert.match(firstAttempt.submissionId, /^[0-9a-f]{32}$/);
       const error = page.locator('#bus-report-error');
       assert.match(await error.innerText(), /confirm delivery/);
+      await capture('report-retry');
       const retry = page.getByRole('button', { name: 'Retry report' });
       await page.route(origin + '/notifications/reports', async (route) => {
         assert.deepEqual(route.request().postDataJSON(), firstAttempt);
@@ -701,6 +713,9 @@ try {
     await page.locator('.live-notif-card').waitFor();
     await click('.live-notif-dismiss');
     await page.locator('.live-notif-card').waitFor({ state: 'hidden' });
+  });
+  await step('UC17-A4 Reconnect and review missed updates once', async () => {
+    await rehearseMissedUpdates({ page, socket, origin, capture });
   });
   await step('UC15 Saved routes, muting and agency picker', async () => {
     await go('/subscriptions');

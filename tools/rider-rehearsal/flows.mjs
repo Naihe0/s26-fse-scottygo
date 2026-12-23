@@ -73,6 +73,8 @@ export const suiteGroups = {
   UC17: [
     'live-notification-stack',
     'live-notification-lifecycle',
+    'rider-catch-up',
+    'live-notification-retry',
     'live-popup-preferences',
     'muted-routes'
   ],
@@ -283,6 +285,14 @@ export const alternateFlows = {
     [
       'Reconnection or session transition',
       'reconnect|session|subscription|account'
+    ],
+    [
+      'Catch up on unread reports after a suspended page or lost transport',
+      'resume burst|late heartbeat|route added during recovery|two failed attempts|flickering visibility'
+    ],
+    [
+      'Respect mutes, read state, session changes and retention on recovery',
+      'quiet summary|in-flight history|delayed reply on account change|last 30 minutes|quick reconnects'
     ]
   ],
   UC18: [

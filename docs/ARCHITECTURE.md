@@ -210,6 +210,8 @@ Reports validate enums, numeric coordinates, nonempty answers, and comment lengt
 
 The public notice uses the report ID as its insert-only key. After comparison and any required insert, the worker clears the pending marker. The app checks up to 50 pending records on startup and every 30 seconds. Notices retain their original timestamp and expire after 30 minutes. This works on standalone MongoDB. Socket.IO broadcasts newly inserted notices to active members of the route room. Live delivery can still be interrupted after persistence, so the recent feed remains the source for missed events. Horizontal scaling would also require coordinating writers across processes.
 
+[RiderCatchUp](../client/scripts/components/rider-catch-up.ts) remembers room membership, the interruption time and up to 500 seen keys in page memory. A lost transport allows a 60-second heartbeat overlap bounded by each route’s join time. After a visible reconnect the client reconciles subscriptions, then reads the public 30-minute history once, at most once per 10 seconds, with one retry. Current membership, mute settings and account-scoped read receipts decide which updates qualify. A failed second attempt waits for the next resume. The Alerts page refreshes its own inbox instead. Session changes cancel requests and clear the stack.
+
 Alert rendering preserves agency text as text nodes and creates only validated HTTP(S) links. Known cause/effect/severity metadata is retained without guessing urgency. Alert snapshots, local search, disclosures, focus, and partial failures are independently managed. Popup queues are bounded/deduplicated and pause while read, focused, or hidden. Page/BFCache lifecycle handlers clean up requests, timers, and sockets.
 
 ## Run locally

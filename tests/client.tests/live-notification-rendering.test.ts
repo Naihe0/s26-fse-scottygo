@@ -14,9 +14,13 @@ test('a live notification treats a stored report as text', async () => {
   localStorage.setItem('token', 'test-token');
   global.fetch = jest
     .fn()
-    .mockResolvedValue({ ok: true, json: async () => ({ payload: [] }) });
+    .mockResolvedValue({
+      ok: true,
+      json: async () => ({ payload: [{ routeId: '61D' }] })
+    });
   await import('../../client/scripts/components/live-notifications');
   document.dispatchEvent(new Event('DOMContentLoaded'));
+  await jest.advanceTimersByTimeAsync(1);
   const message = '<img src=x onerror=alert(1)>';
   mockHandlers.get('liveNotification')!({
     routeId: '61D',

@@ -40,6 +40,10 @@ export async function socketFixture() {
         check();
       });
     },
+    interrupt() {
+      // Break Engine.IO without explicitly signing the rider out.
+      for (const client of socket.sockets.sockets.values()) client.conn.close();
+    },
     notify() {
       socket.to('61C').emit('liveNotification', {
         _id: 'fixture-alert',
