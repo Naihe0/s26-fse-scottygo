@@ -15,6 +15,7 @@ import tripshotLiveStatusService from './services/tripshot-livestatus.service';
 import tripshotService from './services/tripshot.service';
 import alertsService from './services/alerts.service';
 import memoryMonitorService from './services/memory-monitor.service';
+import { ApiPerformance } from './services/api-performance.service';
 import { TransitModel } from './models/transit.model';
 import { deliveryFor } from './models/report-delivery';
 import { STAGE, BIND_ADDRESS, ENV } from './env';
@@ -120,6 +121,7 @@ class App {
 
   private dailyRefreshIntervalId: ReturnType<typeof setInterval> | null = null;
 
+  private readonly performanceMonitor = new ApiPerformance();
   private reportRecovery?: ReturnType<typeof setInterval>;
   private isShuttingDown = false;
 
@@ -271,6 +273,7 @@ class App {
   private stopBackgroundWork(): void {
     if (this.reportRecovery) clearInterval(this.reportRecovery);
     this.isShuttingDown = true;
+    this.performanceMonitor.stop();
     memoryMonitorService.stop();
     vehiclePositionsService.stop();
     tripUpdatesService.stop();
@@ -294,6 +297,7 @@ class App {
       res.status(204).end();
     });
     this.app.use(enforceHttps);
+    this.app.use(this.performanceMonitor.measure);
     this.app.use(express.json());
     this.app.use(express.urlencoded({ extended: true }));
     this.io.use(authenticateSocket);
@@ -359,6 +363,7 @@ class App {
       this.server.once('error', reject);
       this.server.listen(this.port, BIND_ADDRESS, () => {
         this.server.off('error', reject);
+        this.performanceMonitor.start();
         log.info(`Running at ${this.url} ...`);
         resolve(this.server);
       });

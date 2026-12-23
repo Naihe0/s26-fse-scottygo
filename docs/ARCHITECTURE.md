@@ -360,6 +360,12 @@ Treat the result as local workload capacity. The driver excludes initial login, 
 
 ## Diagnostics and constraints
 
+The [API monitor](../server/services/api-performance.service.ts) records elapsed time from Express middleware entry to response finish, including body parsing. It excludes page loads, static files, health probes, memory diagnostics and Socket.IO. Each process writes one private `ApiWindow` log line per active five-minute window. An idle window writes nothing. Shutdown discards an incomplete window. There is no public metrics endpoint or database write.
+
+Only 11 fixed API groups are possible. Each records completed responses (including 4xx and 5xx), the completed 5xx subset and early disconnects separately. A disconnect does not contribute a latency sample. Durations fall into non-overlapping buckets with inclusive upper bounds in `edgesMs` and one overflow bucket. `p95UpperMs` is an upper bound capped by the rounded maximum, or null without a completed response. Combine bucket counts across processes before computing a percentile. Never average the reported bounds. No path, parameters, account, IP, coordinates, payload or rider identifiers enter these summaries.
+
+For a capacity review, start with a week and at least 1,000 completed requests. Investigate an API group when more than 5% of completed requests exceed one second in each of three consecutive active windows with at least 200 completions per window. Check failures and interruptions separately. These are investigation guidelines, not alerts or a live rider count.
+
 The memory monitor samples every five seconds, tracks RSS/heap/external memory and startup phases, warns at 420 MB RSS, and flags critical at 460 MB. `/transit/memory/dashboard` provides a graph, peak/critical drilldowns, reload, and CSV export. Samples persist for seven days. Examine startup phases and sustained slope rather than treating a single RSS peak as a leak. These diagnostic endpoints are currently public.
 
 | Symptom | Check |

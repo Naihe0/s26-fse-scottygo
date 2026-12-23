@@ -485,6 +485,12 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 
 **UC20-A3 — Operator checks release and feed readiness.** Fetch /transit/health, confirm the deployed revision, and read each provider's status/freshness plus overall readiness. A successful HTTP status alone does not establish fresh transit data. During warming/outage, observe the map/arrival feedback and recovery after a valid sample; verify PRT and CMU independently. **Test method:** Hosted release check and transit-feed-lifecycle/provider metadata tests. Record actual revision and sample times with each release.
 
+**UC20-A4 — Operator checks API delays without accessing rider data.** An operator with access to the service logs looks for a slow API group during a known busy period.
+
+1. Filter the service logs by `ApiWindow` and confirm the process, release and five-minute window. Expect no entry for idle windows. Check completed responses, server errors and interrupted requests separately.
+2. Inspect the latency buckets for that group. Use the count over one second to decide whether to investigate. The displayed p95 is a bound. See [the measurement rules](ARCHITECTURE.md#diagnostics-and-constraints).
+3. Finish by recording aggregate counts only. Leave the service unchanged if there is too little traffic to judge. Verify grouping, idle windows, a failed response and a client disconnect on a loopback server. Confirm that paths, query strings and identities never appear in summaries and that health and memory responses stay unchanged.
+
 
 ## New explicit-flow iteration series
 

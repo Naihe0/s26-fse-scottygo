@@ -33,7 +33,7 @@ Exceptions to the success/error envelope:
 
 - HTML pages and the memory dashboard return HTML; `/favicon.ico` returns 204.
 - `POST /auth/validate` returns `{ "name": "ValidationPassed", "message": "Valid" }`, without `payload`.
-- `GET /transit/health` returns a raw health object.
+- `GET /transit/health` returns a raw health object. Request counts and latency histograms stay in private process logs and are excluded from health and memory responses.
 - Production non-HTTPS rejection returns 403 `{ "error": "HTTPS Required", "message": "..." }`. Hosted clients must use HTTPS.
 
 HTML shells are public at `/`, `/auth`, `/account`, `/subscriptions`, and `/notifications`. The map and alert center work signed out; Saved routes, reports and Account need a session ([who needs an account](FEATURES.md#who-needs-an-account)). Map filters and stop IDs after `#` are browser state, not API query parameters. There is no REST logout endpoint: the client clears its session and disconnects sockets. Password change/deactivation revoke prior server sessions.

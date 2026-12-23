@@ -82,7 +82,7 @@ export const suiteGroups = {
   ],
   UC18: ['frontend-accessibility', 'live-notification.unit'],
   UC19: ['manageacct.unit'],
-  UC20: ['transit-feed-lifecycle.unit']
+  UC20: ['transit-feed-lifecycle.unit', 'api-performance.unit']
 };
 
 // Only assertions from this UC's listed suites can match these expressions.
@@ -325,7 +325,11 @@ export const alternateFlows = {
   UC20: [
     ['Native navigation and recovery', null],
     ['Operator dashboard interactions', null],
-    ['Feed lifecycle and readiness', 'feed|start|stop|poll|health|ready']
+    ['Feed lifecycle and readiness', 'feed|start|stop|poll|health|ready'],
+    [
+      'Private API summaries, timing and disconnects',
+      'bounded groups|interrupted and 5xx|histogram reports|private writer|ignore idle windows|configured controller routes'
+    ]
   ]
 };
 
