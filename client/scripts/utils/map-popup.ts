@@ -10,6 +10,7 @@ import { mapIcon, type MapIconName } from './map-icon';
  */
 
 import { escapeHtml } from './html';
+import { routeBadgeStyle } from './route-badge';
 
 export type PopupType = 'route' | 'stop' | 'bus';
 
@@ -49,9 +50,26 @@ function trackCardSpace(): void {
     container.style.removeProperty('--map-card-space');
     return;
   }
+  const title = card.querySelector<HTMLElement>('#map-stop-name');
+  const toggle = card.querySelector<HTMLButtonElement>('.map-popup__name-toggle');
+  // Minimized cards restore from markup. Rebind once on every restore and
+  // reuse the existing resize observer for wrapping and font changes.
+  if (toggle) {
+    toggle.onclick = () => {
+      const expand = toggle.getAttribute('aria-expanded') !== 'true';
+      toggle.setAttribute('aria-expanded', String(expand));
+      toggle.setAttribute('aria-label', expand ? 'Collapse stop name' : 'Show full stop name');
+      if (expand) card.scrollTop = 0;
+      measure();
+    };
+  }
   const measure = (): void => {
     // A closed card reports zero; its removal already cleared the space.
     if (!card.isConnected) return;
+    if (title && toggle && toggle.getAttribute('aria-expanded') !== 'true') {
+      const fits = title.scrollHeight <= title.clientHeight + 1;
+      if (toggle.hidden !== fits) toggle.hidden = fits;
+    }
     container.style.setProperty(
       '--map-card-space',
       `${card.offsetHeight + 8}px`
@@ -61,6 +79,7 @@ function trackCardSpace(): void {
   if (typeof ResizeObserver !== 'function') return;
   cardObserver = new ResizeObserver(measure);
   cardObserver.observe(card);
+  if (title) cardObserver.observe(title);
 }
 
 // ── Popup Shell ─────────────────────────────────────────────────────
@@ -87,9 +106,17 @@ export function createMapPopup(
   const header = document.createElement('div');
   header.className = 'map-popup__header';
   const titleAttr = minimizeTitle ? ` title="${minimizeTitle}"` : '';
+  const title = iconModifier === 'stop'
+    ? `<div class="map-popup__stop-name">
+         <strong class="map-popup__title" id="map-stop-name">${escapeHtml(titleText)}</strong>
+         <button type="button" class="map-popup__name-toggle" hidden
+           aria-label="Show full stop name" aria-controls="map-stop-name"
+           aria-expanded="false">${mapIcon('expand_more')}</button>
+       </div>`
+    : `<strong class="map-popup__title">${escapeHtml(titleText)}</strong>`;
   header.innerHTML = `
     ${mapIcon(iconName, `map-popup__icon map-popup__icon--${iconModifier}`)}
-    <strong class="map-popup__title">${escapeHtml(titleText)}</strong>
+    ${title}
     <button type="button" class="map-popup__minimize" aria-label="Minimize"${titleAttr}>&ndash;</button>
     <button type="button" class="map-popup__close" aria-label="Close">&times;</button>
   `;
@@ -276,10 +303,7 @@ function _createTab(
   });
 
   // A route shows its own number; a stop or bus shows what kind it is.
-  const style =
-    badgeColor && /^#[\da-f]{6}$/i.test(badgeColor)
-      ? ` style="background:${badgeColor}"`
-      : '';
+  const style = badgeColor ? ` style="${routeBadgeStyle(badgeColor)}"` : '';
   const marker = badgeText
     ? `<span class="map-popup-tab__badge"${style}>${escapeHtml(badgeText)}</span>`
     : `${mapIcon(TAB_ICONS[type], 'map-popup-tab__icon')}`;

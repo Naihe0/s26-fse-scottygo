@@ -2,6 +2,15 @@
 
 ScottyGo combines Pittsburgh Regional Transit (PRT) buses and CMU shuttles in one map. The current personal deployment is [scottygo-ningrui.onrender.com](https://scottygo-ningrui.onrender.com/). This guide describes the implemented app; [ARCHITECTURE.md](ARCHITECTURE.md) covers development and operations, and [API.md](API.md) describes its interfaces.
 
+## On the phone
+
+| Read a departure | Catch up after reconnecting | Retry a report |
+| --- | --- | --- |
+| ![Stop 7117 shows its full name, route labels and fresh walking margins.](wireframes/current/stop-walk-phone.png) | ![One summary links to unread reports without covering the search box.](wireframes/current/missed-updates-phone.png) | ![A missing confirmation leaves the report available to edit or retry.](wireframes/current/report-retry-phone.png) |
+| UC07-A1 and UC10-A6 | UC17-A4 | UC18 |
+
+These screenshots come from the phone WebKit rehearsal. It uses controlled transit data and leaves out map tiles to make the same situations repeatable.
+
 ## Use cases and acceptance flows
 
 These flows start from baseline **e06755c** and are updated with each accepted iteration below. Each main flow has an ID ending in **-M**; alternate and error flows use **-A1**, **-A2**, and so on. Keep these IDs when extending a flow. Bold text matches a visible control or its accessible name. A route, bus or platform number is sample data: substitute an available record and record its ID in the evidence.
@@ -184,6 +193,7 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 **Alternate flows.**
 
 - **UC07-A1 — Resolve similar results.** Search an exact public ID and confirm it precedes partial matches. For identical names, compare platform IDs and distance when an origin exists before selecting.
+  - Read the full platform name on the stop card. Names wrap to two lines. When a name still needs more room, tap the title or use **Show full stop name**. Minimize and reopen the card, then choose **Collapse stop name**. Compare route IDs on light and dark backgrounds in search, arrivals, route cards, minimized route chips and walking directions.
 - **UC07-A2 — Use the keyboard or clear.** Use arrow keys and Enter to open the active result. Escape dismisses results. **Clear search** removes the query and resets the result view; focusing an empty query opens Starting point (UC04).
 - **UC07-A3 — Handle delayed/empty searches.** Type rapidly with replies arriving out of order; only the newest query's results should be offered. A no-match message permits editing. On a failed lookup choose **Try again**; success replaces the error without reopening a dismissed search.
 

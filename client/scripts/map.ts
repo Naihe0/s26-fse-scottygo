@@ -1,4 +1,5 @@
 import { mapIcon } from './utils/map-icon';
+import { routeBadgeColors } from './utils/route-badge';
 // Map page entry point: wires the map provider, filters, live tracking,
 // directions, location handling, and page-level panels and popups.
 
@@ -1285,7 +1286,7 @@ function createArrivalItem(prediction: IPrediction, walkArrival: number, availab
 
   const badge = document.createElement('span');
   badge.className = 'directions-panel__bus-badge';
-  badge.style.background = getRouteBadgeColor(prediction.routeId);
+  Object.assign(badge.style, routeBadgeColors(getRouteBadgeColor(prediction.routeId)));
   badge.textContent = prediction.routeId;
 
   const time = document.createElement('span');

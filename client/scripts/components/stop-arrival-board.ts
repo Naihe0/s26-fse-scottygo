@@ -2,6 +2,7 @@ import type { IPrediction, IStop } from '../../../common/transit.interface';
 import { keyArrivalRows } from '../utils/arrival-identity';
 import { DepartureWatch } from './departure-watch';
 import { walkMargins, type StopWalk } from '../utils/walk-margin';
+import { routeBadgeColors } from '../utils/route-badge';
 
 const PAGE_SIZE = 8;
 const localClock = new Intl.DateTimeFormat('en-US', {
@@ -392,7 +393,7 @@ export class StopArrivalBoard {
     row.dataset.key = key;
     const route = document.createElement('span');
     route.className = 'map-popup__route-badge';
-    route.style.backgroundColor = this.routeColor(p.routeId);
+    Object.assign(route.style, routeBadgeColors(this.routeColor(p.routeId)));
     route.textContent = p.routeId;
     const time = document.createElement('time');
     time.className = 'map-popup__minutes';

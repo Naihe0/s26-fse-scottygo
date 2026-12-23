@@ -34,7 +34,7 @@ export const suiteGroups = {
     'map-selection',
     'route-renderer'
   ],
-  UC07: ['transit-search'],
+  UC07: ['transit-search', 'route-badge'],
   UC08: ['nearby-stops-panel', 'nearby-stop-actions', 'transit-api-errors'],
   UC09: ['route-explorer', 'route-stop-actions'],
   UC10: [
@@ -148,7 +148,7 @@ export const alternateFlows = {
     ['Dismiss and restore focus', 'Escape|focus|dismiss']
   ],
   UC07: [
-    ['Scope, exact ID and disambiguation', 'scope|exact|groups|mixed'],
+    ['Scope, exact ID and disambiguation', 'scope|exact|groups|mixed|route badge|badge colours|route colour'],
     ['Clear and keyboard selection', 'clear|Arrow|Enter|Escape|keyboard'],
     [
       'Races, empty results and retry',

@@ -3,13 +3,14 @@ const route = {
   name: 'McKeesport',
   system: 'PRT',
   directions: ['INBOUND', 'OUTBOUND'],
-  color: '#217650',
+  color: '#00ffff',
   activeStatus: true,
   operatingDays: [0, 1, 2, 3, 4, 5, 6]
 };
 const shuttle = {
   ...route,
   id: 'CMU-1',
+  color: '#86142b',
   name: 'Campus Shuttle',
   system: 'CMU'
 };
@@ -145,7 +146,10 @@ export function apiFixture() {
     if (p === '/search')
       return response('SearchTransitCompleted', {
         routes: [route],
-        stops: [stop, farther]
+        stops: [
+          events.stopLabel ? { ...stop, stopName: events.stopLabel } : stop,
+          farther
+        ]
       });
     if (p.startsWith('/transit/vehicles/'))
       return response(

@@ -360,6 +360,10 @@ Treat the result as local workload capacity. The driver excludes initial login, 
 
 ## Diagnostics and constraints
 
+Map badges use [one contrast calculation](../client/scripts/utils/route-badge.ts) for search, stop and route cards, minimized chips, operating days and walking directions. It preserves valid opaque route colours and chooses black or white text using [relative luminance](https://www.w3.org/TR/WCAG22/#dfn-relative-luminance). The card's resize observer also checks whether a two-line stop name needs an expansion control.
+
+In the Windows WebKit rehearsal only, [the simulated location clock](../tools/rider-rehearsal/webkit-gps.mjs) converts microsecond fixture timestamps to milliseconds while preserving their age. The shipped app rejects invalid, stale and future GPS fixes for walking estimates. Check GPS permission and freshness on a physical iPhone separately.
+
 The [API monitor](../server/services/api-performance.service.ts) records elapsed time from Express middleware entry to response finish, including body parsing. It excludes page loads, static files, health probes, memory diagnostics and Socket.IO. Each process writes one private `ApiWindow` log line per active five-minute window. An idle window writes nothing. Shutdown discards an incomplete window. There is no public metrics endpoint or database write.
 
 Only 11 fixed API groups are possible. Each records completed responses (including 4xx and 5xx), the completed 5xx subset and early disconnects separately. A disconnect does not contribute a latency sample. Durations fall into non-overlapping buckets with inclusive upper bounds in `edgesMs` and one overflow bucket. `p95UpperMs` is an upper bound capped by the rounded maximum, or null without a completed response. Combine bucket counts across processes before computing a percentile. Never average the reported bounds. No path, parameters, account, IP, coordinates, payload or rider identifiers enter these summaries.

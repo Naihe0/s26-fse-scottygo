@@ -1,4 +1,5 @@
 import { mapIcon, type MapIconName } from '../utils/map-icon';
+import { routeBadgeColors, routeBadgeStyle } from '../utils/route-badge';
 /**
  * Filter Controller
  * Applies route, system, direction, and schedule filters to the map; loads
@@ -1092,7 +1093,7 @@ export class FilterController {
 
     const routeBadge = document.createElement('span');
     routeBadge.className = 'map-popup__route-badge';
-    routeBadge.style.background = routeColor;
+    Object.assign(routeBadge.style, routeBadgeColors(routeColor));
     routeBadge.textContent = badge;
 
     const title = document.createElement('strong');
@@ -1246,11 +1247,12 @@ export class FilterController {
     operatingDays: number[],
     routeColor: string
   ): string {
+    const activeColors = routeBadgeStyle(routeColor);
     const dayMarkup = FilterController.DAY_NAMES.map((dayName, dayIndex) => {
       const isActive = operatingDays.includes(dayIndex);
       const activeClass = isActive ? ' route-info__day--active' : '';
       const activeStyle = isActive
-        ? ` style="background:${routeColor};color:#fff"`
+        ? ` style="${activeColors}"`
         : '';
       return `<span class="route-info__day${activeClass}"${activeStyle}>${dayName}</span>`;
     }).join('');

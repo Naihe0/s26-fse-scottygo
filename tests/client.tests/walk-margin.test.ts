@@ -82,6 +82,19 @@ test('walk margin changes precisely at boarding time and two spare minutes', () 
   ).toEqual(['short', 'tight', 'tight', 'spare']);
 });
 
+test('walk origin rejects future, microsecond, invalid and stale timestamps', () => {
+  const source = new StopWalkSource(
+    () => ({ source: 'gps', position: { lat: 40.443, lng: -79.941 } }),
+    jest.fn()
+  );
+  for (const invalid of [now * 1000, now + 5001, now - 120001, NaN, Infinity]) {
+    source.recordFix(invalid);
+    expect(source.estimate(40.445, -79.941)).toBeNull();
+  }
+  source.recordFix(now);
+  expect(source.estimate(40.445, -79.941)?.source).toBe('gps');
+});
+
 test('walk origin uses recent GPS and bounds refreshes while stationary or returning from lock', () => {
   let start: {
     source: StopWalk['source'];

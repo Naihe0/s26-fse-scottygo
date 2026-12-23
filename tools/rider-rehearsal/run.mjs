@@ -14,6 +14,8 @@ import { createRequire } from 'node:module';
 import { rehearseWalkMargins } from './walk-margin.mjs';
 import { verifyMapTargets } from './map-targets.mjs';
 import { installMapFixture } from './map-fixture.mjs';
+import { installSimulatedLocationClock } from './webkit-gps.mjs';
+import { rehearseStopReadability } from './stop-readability.mjs';
 import { apiFixture } from './feeds.mjs';
 import { socketFixture } from './socket-fixture.mjs';
 import { rehearseLiveReading, rehearseMissedUpdates } from './missed-updates.mjs';
@@ -72,6 +74,8 @@ page.on('pageerror', (err) => {
 });
 page.setDefaultTimeout(6500);
 await context.addInitScript(installMapFixture);
+if (!desktop && process.platform === 'win32')
+  await context.addInitScript(installSimulatedLocationClock);
 const assets = new Map();
 await context.route('**/*', async (intercepted) => {
   const req = intercepted.request();
@@ -215,6 +219,9 @@ try {
       );
     }
   );
+  await step('UC07-A1 Read a full platform name and route colours from GPS', async () => {
+    await rehearseStopReadability(page, fixture, capture);
+  });
   await go('/auth');
   await step(
     'UC01 Create an account, review identity and accept terms',

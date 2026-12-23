@@ -1,5 +1,6 @@
 import { mapIcon } from '../utils/map-icon';
 import { syncFeedbackVisibility } from '../utils/feedback-visibility';
+import { routeBadgeStyle } from '../utils/route-badge';
 /** Search routes and stops through GET /search without interrupting map navigation. */
 import { MapStateManager } from '../state/map-state';
 import type { IRoute, IStop } from '../../../common/transit.interface';
@@ -8,7 +9,6 @@ import { authHeaders } from '../services/session';
 import { haversineMeters } from '../../../common/geo';
 import type { ILatLng } from '../../../common/map.interface';
 
-const DEFAULT_BADGE_COLOR = '#888888';
 const SEARCH_DELAY_MS = 220;
 const SEARCH_TIMEOUT_MS = 10000;
 
@@ -314,10 +314,7 @@ export class TransitSearch extends HTMLElement {
     const badges = (stop.routes ?? [])
       .map((routeId) => {
         const route = this.routeMap.get(routeId);
-        const color = /^#[\da-f]{6}$/i.test(route?.color ?? '')
-          ? route!.color
-          : DEFAULT_BADGE_COLOR;
-        return `<span class="route-badge" style="background:${color};color:${this.getTextColor(color)}">${escapeHtml(routeId)}</span>`;
+        return `<span class="route-badge" style="${routeBadgeStyle(route?.color)}">${escapeHtml(routeId)}</span>`;
       })
       .join('');
     return `<div id="search-option-${index}" class="search-result-item search-result-stop" data-stop-id="${escapeHtml(stop.stopId)}" role="option" aria-selected="false">
@@ -389,16 +386,6 @@ export class TransitSearch extends HTMLElement {
     const active = options[this.activeIndex];
     this.searchInput?.setAttribute('aria-activedescendant', active.id);
     active.scrollIntoView?.({ block: 'nearest' });
-  }
-
-  private getTextColor(hex: string): string {
-    const clean = hex.replace('#', '');
-    const r = parseInt(clean.substring(0, 2), 16);
-    const g = parseInt(clean.substring(2, 4), 16);
-    const b = parseInt(clean.substring(4, 6), 16);
-    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.55
-      ? '#1f2937'
-      : '#ffffff';
   }
 
   private offerStartingPoints(): void {
