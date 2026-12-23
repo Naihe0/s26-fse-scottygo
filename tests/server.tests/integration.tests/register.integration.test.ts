@@ -7,6 +7,7 @@
  */
 
 import { Server as HttpServer } from 'http';
+import mongoose from 'mongoose';
 import App from '../../../server/app';
 import { MongoDB } from '../../../server/db/mongo.db';
 import AuthController from '../../../server/controllers/auth.controller';
@@ -136,6 +137,38 @@ afterAll(async () => {
 // ============================================================================
 
 describe('Register Integration Tests', () => {
+  test('simultaneous claims on a username give one registration and a client conflict', async () => {
+    const users = mongoose.model('User');
+    // Fixture reset drops collections and indexes. Exercise the real index.
+    await users.createIndexes();
+    const username = 'concurrentreg';
+    const claim = (name: string) =>
+      request('POST', '/auth/users', {
+        credentials: { username: name, password: 'Pass1!' },
+        email: username + '@cmu.edu',
+        agreed: true
+      });
+    // Simulate both readers finding the name available before either insert.
+    const check = jest
+      .spyOn(DAC.db, 'findUserAccountByUsername')
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null);
+    const results = await Promise.all([
+      claim(username),
+      claim(username.toUpperCase())
+    ]).finally(() => check.mockRestore());
+    expect(results.map((r) => r.status).sort()).toEqual([201, 400]);
+    expect(results.find((r) => r.status === 400)?.data.name).toBe('UserExists');
+    // A stale rename decision hits the same index with a distinct API error.
+    await expect(DAC.db.updateUsername(username, 'admin')).rejects.toMatchObject({
+      type: 'ClientError',
+      name: 'UsernameExists'
+    });
+    expect(
+      await users.countDocuments({ 'credentials.username': username })
+    ).toBe(1);
+  });
+
   // --------------------------------------------------------------------------
   // 1. STATE-UPDATING, POSITIVE: Successful registration persists new user
   // --------------------------------------------------------------------------

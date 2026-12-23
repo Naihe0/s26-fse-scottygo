@@ -12,6 +12,9 @@
  */
 
 import { Server as HttpServer } from 'http';
+import mongoose from 'mongoose';
+import jwt from 'jsonwebtoken';
+import { JWT_KEY } from '../../../server/env';
 import App from '../../../server/app';
 import { MongoDB } from '../../../server/db/mongo.db';
 import AuthController from '../../../server/controllers/auth.controller';
@@ -479,6 +482,122 @@ describe('TUC3: Subscriptions', () => {
 });
 
 describe('TUC3: Bus Reports', () => {
+  test('100 concurrent identical submissions store 100 reports and one linked notification', async () => {
+    const vid = 'concurrent-bus';
+    mockVehicles.getVehicles.mockReturnValue([{ ...nearBus, vid }]);
+    const body = {
+      vid,
+      submissionId: 'c'.repeat(32), // The same ID is independent across accounts.
+      routeId: '61C',
+      crowdedness: 'Packed',
+      lat: nearBus.lat,
+      lon: nearBus.lon
+    };
+    // Distinct test sessions exercise real session lookups without benchmarking bcrypt.
+    const riders = Array.from({ length: 100 }, (_, i) => ({
+      _id: `reporter${i}`,
+      credentials: { username: `reporter${i}`, password: 'unused' },
+      agreed: true
+    }));
+    await mongoose.model('User').insertMany(riders);
+    const tokens = riders.map(({ _id, credentials }) =>
+      jwt.sign({ userId: _id, username: credentials.username }, JWT_KEY)
+    );
+
+    // Widen the race window even on a very fast loopback database.
+    const save = DAC.db.saveNotification.bind(DAC.db);
+    const delayed = jest
+      .spyOn(DAC.db, 'saveNotification')
+      .mockImplementationOnce(async (event) => {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        return save(event);
+      });
+    const replies = await Promise.all(
+      tokens.map((token) =>
+        request('POST', '/notifications/reports', body, token)
+      )
+    ).finally(() => delayed.mockRestore());
+    expect(replies.filter((reply) => reply.status !== 201)).toHaveLength(0);
+    const reports = mongoose.model('BusReport');
+    expect(await reports.countDocuments({ vid })).toBe(100);
+    expect(await reports.distinct('userId', { vid })).toHaveLength(100);
+    const notifications = await DAC.db.getRecentNotifications({ vid });
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0].changedFields).toEqual(['crowdedness']);
+    expect(
+      await reports.exists({ vid, _id: notifications[0].reportId })
+    ).toBeTruthy();
+  }, 15000);
+
+  test('simultaneous and delayed retries reuse the receipt without reposting a stale change', async () => {
+    const vid = 'retry-bus';
+    mockVehicles.getVehicles.mockReturnValue([{ ...nearBus, vid }]);
+    mockModeration.moderate.mockResolvedValue({
+      flagged: true,
+      category: 'irrelevant'
+    });
+    const body = {
+      vid,
+      routeId: '61C',
+      lat: nearBus.lat,
+      lon: nearBus.lon,
+      condition: 'Dirty',
+      comment: 'Off topic',
+      submissionId: 'a'.repeat(32)
+    };
+    const send = (data: object = body) =>
+      request('POST', '/notifications/reports', data, memberToken);
+    const attempts = await Promise.all(
+      Array.from({ length: 12 }, () => send())
+    );
+    const first = attempts[0];
+    expect(first.status).toBe(201);
+    expect(first.data).toMatchObject({
+      message: expect.stringContaining('unrelated')
+    });
+    expect((first.data as responses.ISuccess).payload).not.toHaveProperty(
+      'moderationFlag'
+    );
+    attempts.forEach((r) => expect(r).toEqual(first));
+    expect(mockModeration.moderate).toHaveBeenCalledTimes(1);
+    expect(await mongoose.model('BusReport').countDocuments({ vid })).toBe(1);
+    expect(await DAC.db.getRecentNotifications({ vid })).toHaveLength(1);
+
+    expect((await send({ ...body, condition: 'Clean' })).status).toBe(400);
+    expect((await send({ ...body, submissionId: 123 })).status).toBe(400);
+    // Drop the response to an edited draft after the real notification insert.
+    const edited = { ...body, condition: 'Clean', submissionId: 'b'.repeat(32) };
+    const abort = new AbortController();
+    const save = DAC.db.saveNotification.bind(DAC.db);
+    const lostResponse = jest
+      .spyOn(DAC.db, 'saveNotification')
+      .mockImplementationOnce(async (event) => {
+        const stored = await save(event);
+        abort.abort();
+        return stored;
+      });
+    try {
+      await expect(
+        fetch(TEST_URL + '/notifications/reports', {
+          method: 'POST',
+          signal: abort.signal,
+          headers: {
+            Authorization: 'Bearer ' + memberToken,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(edited)
+        })
+      ).rejects.toMatchObject({ name: 'AbortError' });
+    } finally {
+      lostResponse.mockRestore();
+    }
+    expect((await send(edited)).status).toBe(201);
+    mockVehicles.getVehicles.mockReturnValue([]);
+    expect(await send()).toEqual(first);
+    expect(await mongoose.model('BusReport').countDocuments({ vid })).toBe(2);
+    expect(await DAC.db.getRecentNotifications({ vid })).toHaveLength(2);
+  });
+
   // --------------------------------------------------------------------------
   // 7. POSITIVE: valid report for a nearby bus creates report + notification
   // --------------------------------------------------------------------------

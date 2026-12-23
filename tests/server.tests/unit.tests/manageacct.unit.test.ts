@@ -121,6 +121,7 @@ function createMockDb(overrides: Partial<IDatabase> = {}): IDatabase {
     getSubscriptionsByUserId: jest.fn(),
     saveSubscription: jest.fn(),
     deleteSubscription: jest.fn(),
+    findBusReport: jest.fn(),
     saveBusReport: jest.fn(),
     saveNotification: jest.fn(),
     getRecentNotifications: jest.fn(),
@@ -296,8 +297,10 @@ describe('Administrator Action of User Profile Rule (R3)', () => {
     // Mock getUserAccountById (for authenticateToken → getRequestingUserAccount)
     // and the model methods
     jest.spyOn(User, 'getUserAccountById').mockResolvedValue(adminAccount);
-    jest.spyOn(User, 'getUserAccount').mockResolvedValue(inactiveMember);
-    jest.spyOn(User, 'updateStatus').mockResolvedValue(reactivatedMember);
+    jest.spyOn(User, 'updateStatus').mockResolvedValue({
+      previousStatus: inactiveMember.status,
+      updated: reactivatedMember
+    });
 
     // Mock EmailService to avoid real email sends
     const EmailService = (
@@ -654,8 +657,10 @@ describe('Active-Inactive Rule (R5)', () => {
     };
 
     jest.spyOn(User, 'getUserAccountById').mockResolvedValue(adminAccount);
-    jest.spyOn(User, 'getUserAccount').mockResolvedValue(memberAccount);
-    jest.spyOn(User, 'updateStatus').mockResolvedValue(inactivatedMember);
+    jest.spyOn(User, 'updateStatus').mockResolvedValue({
+      previousStatus: memberAccount.status,
+      updated: inactivatedMember
+    });
 
     // Mock EmailService
     const EmailService = (
@@ -701,8 +706,10 @@ describe('Active-Inactive Rule (R5)', () => {
     };
 
     jest.spyOn(User, 'getUserAccountById').mockResolvedValue(adminAccount);
-    jest.spyOn(User, 'getUserAccount').mockResolvedValue(inactiveMember);
-    jest.spyOn(User, 'updateStatus').mockResolvedValue(reactivatedMember);
+    jest.spyOn(User, 'updateStatus').mockResolvedValue({
+      previousStatus: inactiveMember.status,
+      updated: reactivatedMember
+    });
 
     // Mock EmailService
     const EmailService = (
@@ -744,8 +751,10 @@ describe('Active-Inactive Rule (R5)', () => {
     };
 
     jest.spyOn(User, 'getUserAccountById').mockResolvedValue(memberAccount);
-    jest.spyOn(User, 'getUserAccount').mockResolvedValue(memberAccount);
-    jest.spyOn(User, 'updateStatus').mockResolvedValue(inactivatedSelf);
+    jest.spyOn(User, 'updateStatus').mockResolvedValue({
+      previousStatus: memberAccount.status,
+      updated: inactivatedSelf
+    });
 
     // Mock EmailService
     const EmailService = (

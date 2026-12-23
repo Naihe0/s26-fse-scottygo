@@ -1,6 +1,6 @@
 // MongoDB/Mongoose implementation of IDatabase.
 
-import { IDatabase, IMemorySampleRecord } from './dac';
+import { IDatabase, IMemorySampleRecord, IStoredBusReport } from './dac';
 import mongoose from 'mongoose';
 import { Schema, model } from 'mongoose';
 import {
@@ -13,7 +13,6 @@ import {
   ITransitCache,
   ITransitCacheType,
   ISubscription,
-  IBusReport,
   INotification,
   CROWDEDNESS_LEVELS,
   PRIORITY_SEATING_STATES,
@@ -21,6 +20,7 @@ import {
 } from '../../common/transit.interface';
 import bcrypt from 'bcrypt';
 import { randomUUID as uuidV4 } from 'node:crypto';
+import { arch, platform, release, type } from 'node:os';
 import { INITIAL_ADMIN_PASSWORD, STAGE } from '../env';
 import { clientError } from '../errors';
 import { createLogger } from '../logger';
@@ -53,6 +53,22 @@ const UserSchema = new Schema<IUserAccount>({
 });
 
 const MUser = model<IUserAccount>('User', UserSchema);
+
+// The username may have been claimed after the model's availability check.
+// Other failures (including collisions on an unrelated index) must propagate.
+function usernameConflict(
+  error: unknown,
+  name: 'UserExists' | 'UsernameExists'
+): never {
+  if (
+    error instanceof mongoose.mongo.MongoServerError &&
+    error.code === 11000 &&
+    error.keyPattern?.['credentials.username'] === 1
+  ) {
+    throw clientError(name, 'Username already exists');
+  }
+  throw error;
+}
 
 // ── Transit Cache Schema ───────────────────────────────────────────────
 const TransitCacheSchema = new Schema<ITransitCache>({
@@ -136,7 +152,8 @@ const MSubscriptionSet = model<ISubscriptionSet>(
 );
 
 // ── Bus Report Schema (TUC3) ──────────────────────────────────────────
-const BusReportSchema = new Schema<IBusReport>({
+const BusReportSchema = new Schema<IStoredBusReport>({
+  moderationFlag: { type: String, enum: ['irrelevant', 'inappropriate'] },
   _id: { type: String, required: true },
   userId: { type: String, required: true },
   vid: { type: String, required: true },
@@ -152,7 +169,7 @@ const BusReportSchema = new Schema<IBusReport>({
 
 BusReportSchema.index({ vid: 1, createdAt: -1 });
 
-const MBusReport = model<IBusReport>('BusReport', BusReportSchema);
+const MBusReport = model<IStoredBusReport>('BusReport', BusReportSchema);
 
 // ── Notification Schema (TUC3) ────────────────────────────────────────
 const NotificationSchema = new Schema({
@@ -194,7 +211,11 @@ export class MongoDB implements IDatabase {
 
   async connect(): Promise<void> {
     try {
-      await mongoose.connect(this.dbURL);
+      // The driver otherwise uses a dynamic import for handshake metadata,
+      // which fails inside Jest's CommonJS VM. Use the same Node APIs in both.
+      await mongoose.connect(this.dbURL, {
+        runtimeAdapters: { os: { arch, platform, release, type } }
+      });
       this.db = mongoose.connection;
       this.db.on('error', (err) => log.error('Connection error:', err));
       log.info('Connected successfully');
@@ -229,14 +250,17 @@ export class MongoDB implements IDatabase {
   }
 
   async saveUser(user: IUser): Promise<IUser> {
-    return (await new MUser(user).save()).toObject();
+    const saved = await new MUser(user)
+      .save()
+      .catch((error) => usernameConflict(error, 'UserExists'));
+    return saved.toObject();
   }
 
   async setUserAgreedToTrue(user: IUser): Promise<IUser | null> {
     return MUser.findByIdAndUpdate(
       user._id,
       { agreed: user.agreed },
-      { new: true }
+      { returnDocument: 'after' }
     ).lean();
   }
 
@@ -274,7 +298,7 @@ export class MongoDB implements IDatabase {
   ): Promise<IUserAccount | null> {
     return this.updateAccount(oldUsername, {
       'credentials.username': newUsername
-    });
+    }).catch((error) => usernameConflict(error, 'UsernameExists'));
   }
 
   async updateUserEmail(
@@ -302,7 +326,7 @@ export class MongoDB implements IDatabase {
     return MUser.findOneAndUpdate(
       { 'credentials.username': username },
       update,
-      { new: true }
+      { returnDocument: 'after' }
     ).lean();
   }
 
@@ -376,7 +400,7 @@ export class MongoDB implements IDatabase {
         lastUpdated: entry.lastUpdated,
         expiresAt: entry.expiresAt
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
   }
 
@@ -470,7 +494,11 @@ export class MongoDB implements IDatabase {
     }
   }
 
-  async saveBusReport(report: IBusReport): Promise<IBusReport> {
+  async findBusReport(id: string): Promise<IStoredBusReport | null> {
+    return MBusReport.findById(id).lean();
+  }
+
+  async saveBusReport(report: IStoredBusReport): Promise<IStoredBusReport> {
     return (await new MBusReport(report).save()).toObject();
   }
 

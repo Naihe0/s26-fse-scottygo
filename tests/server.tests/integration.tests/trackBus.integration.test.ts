@@ -9,6 +9,9 @@
  */
 
 import { Server as HttpServer } from 'http';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import App from '../../../server/app';
 import { MongoDB } from '../../../server/db/mongo.db';
 import AuthController from '../../../server/controllers/auth.controller';
@@ -177,6 +180,7 @@ jest.mock('../../../server/services/gtfs.service', () => ({
     getPatterns: jest.fn(),
     getStops: jest.fn(),
     getStopsByDirection: jest.fn(),
+    getAllStops: jest.fn(),
     getTripDirection: jest.fn(),
     getTripShapeId: jest.fn((tripId: string) => `shape-${tripId}`),
     filterRoutesByDate: jest.fn(),
@@ -311,6 +315,7 @@ if (!TEST_DB_URL) {
 
 let app: App;
 let server: HttpServer;
+let clientDir: string;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -340,6 +345,10 @@ async function request(
 beforeAll(async () => {
   // Configure GTFS mock to return deterministic data
   mockGtfs.getRoutes.mockReturnValue(sampleRoutes);
+  mockGtfs.getAllStops.mockReturnValue([
+    ...sampleStopsP1Inbound,
+    ...sampleStopsP1Outbound
+  ]);
   mockGtfs.getPatterns.mockImplementation((routeId: string) => {
     if (routeId === 'P1') return samplePatternsP1;
     return [];
@@ -359,6 +368,11 @@ beforeAll(async () => {
   });
 
   const db = new MongoDB(TEST_DB_URL);
+  clientDir = await mkdtemp(join(tmpdir(), 'scottygo-track-'));
+  await mkdir(join(clientDir, 'transit', 'vehicles'), { recursive: true });
+  await writeFile(join(clientDir, 'transit', 'vehicles', 'P1'), 'shadow');
+  await writeFile(join(clientDir, 'fixture.css'), 'body { color: teal }');
+  await writeFile(join(clientDir, 'map.html'), '<title>Fixture map</title>');
   app = new App(
     [
       AuthController.getInstance('/auth'),
@@ -367,7 +381,7 @@ beforeAll(async () => {
       HealthController.getInstance('/transit')
     ],
     {
-      clientDir: './.dist/client',
+      clientDir,
       db,
       port: TEST_PORT,
       host: 'localhost',
@@ -391,6 +405,7 @@ afterAll(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
   if (DAC.db) await DAC.db.close();
+  if (clientDir) await rm(clientDir, { recursive: true, force: true });
 }, 10000);
 
 // ============================================================================
@@ -398,6 +413,23 @@ afterAll(async () => {
 // ============================================================================
 
 describe('TUC 2: Track Bus in Real-Time — Integration Tests', () => {
+  test('live API routes take priority over files while the map and assets remain available', async () => {
+    mockVehicles.getVehicles.mockReturnValue([]);
+    const [api, asset, page, missing] = await Promise.all([
+      fetch(TEST_URL + '/transit/vehicles/P1'),
+      fetch(TEST_URL + '/fixture.css'),
+      fetch(TEST_URL + '/'),
+      fetch(TEST_URL + '/missing.css')
+    ]);
+    expect(api.headers.get('cache-control')).toBe('no-store');
+    expect(await api.json()).toMatchObject({ name: 'VehiclesLocated', payload: [] });
+    expect(asset.headers.get('content-type')).toContain('text/css');
+    expect(await asset.text()).toBe('body { color: teal }');
+    expect(await page.text()).toContain('Fixture map');
+    expect(missing.status).toBe(404);
+    await missing.text();
+  });
+
   // --------------------------------------------------------------------------
   // 1. POSITIVE: GET /transit/vehicles/:routeId — live vehicle positions
   // --------------------------------------------------------------------------

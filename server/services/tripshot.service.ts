@@ -34,6 +34,10 @@ function formatDayRangeLabel(days: number[]): string {
 }
 
 class TripshotService {
+  // A poll replaces the source arrays. Keep at most one public projection per
+  // array, even when several public route IDs share a TripShot route.
+  private readonly vehicleLists = new WeakMap<IVehicle[], IVehicle[]>();
+
   async getRoutes(): Promise<IRoute[]> {
     return Object.entries(CMU_ROUTE_METADATA).map(([index, metadata]) => {
       const cmuRouteId = `CMU-${index}`;
@@ -93,9 +97,15 @@ class TripshotService {
   /** Live vehicles for a CMU route, reported under the "CMU-n" route ID. */
   async getVehicles(routeId: string): Promise<IVehicle[]> {
     const { metadata } = extractRouteIndex(routeId);
-    return tripshotLiveStatusService
-      .getVehiclesByTsRouteId(metadata.routeId)
-      .map((vehicle) => ({ ...vehicle, routeId }));
+    const source = tripshotLiveStatusService.getVehiclesByTsRouteId(
+      metadata.routeId
+    );
+    if (!source.length) return [];
+    const prior = this.vehicleLists.get(source);
+    if (prior?.[0].routeId === routeId) return prior;
+    const vehicles = source.map((vehicle) => ({ ...vehicle, routeId }));
+    this.vehicleLists.set(source, vehicles);
+    return vehicles;
   }
 
   /**

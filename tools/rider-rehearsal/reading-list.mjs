@@ -21,7 +21,10 @@ export async function rehearseReadingList({ page, fixture }) {
   await mapLink.scrollIntoViewIfNeeded();
   const offset = await card.evaluate(el => el.getBoundingClientRect().top);
   await mapLink.click();
-  await page.locator('#map[data-ready]').waitFor();
+  // The map container exists before its route loads. Going back that early
+  // cancels the vehicle request in WebKit and never verifies the saved link.
+  await page.waitForURL(/r=61C/);
+  await page.locator('#map[data-last-bus-marker="Bus 4100"]').waitFor();
   await page.goBack({ waitUntil: 'domcontentloaded' });
   await card.waitFor();
   assert.equal(await page.locator('#notif-reading-list').getAttribute('aria-pressed'), 'true');

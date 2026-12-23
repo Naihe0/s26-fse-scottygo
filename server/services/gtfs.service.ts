@@ -81,6 +81,7 @@ export function toGtfsDate(date: Date): string {
 
 export class GTFSService {
   private loaded = false;
+  private revision = 0;
   private loadPromise: Promise<void> | null = null;
 
   private routeMap = new Map<string, IRoute>();
@@ -131,6 +132,7 @@ export class GTFSService {
         await this.parseStaticFiles(zipPath);
         this.computeOperatingDays();
         await this.streamStopTimes(zipPath);
+        this.revision++;
         this.loaded = true;
         log.info(
           `Ready: ${this.routeMap.size} routes, ${this.tripRoute.size} trips, ${this.stopMap.size} stops`
@@ -469,6 +471,11 @@ export class GTFSService {
     return this.loaded;
   }
 
+  /** Direction and shape lookups are stable only within a completed load. */
+  get tripRevision(): number | null {
+    return this.loaded ? this.revision : null;
+  }
+
   getRoutes(): IRoute[] {
     return [...this.routeMap.values()];
   }
@@ -520,6 +527,8 @@ export class GTFSService {
    * Used by TransitSearchStrategy for keyword-based stop search.
    */
   getAllStops(): IStop[] {
+    // Stops are parsed before route membership. Do not expose a partial feed.
+    if (!this.loaded) return [];
     return [...this.stopMap.values()].map(stop => this.withRoutes(stop));
   }
 

@@ -42,6 +42,7 @@ jest.mock('../../../server/services/gtfs.service', () => ({
     getPatterns: jest.fn(),
     getStops: jest.fn(),
     getStopsByDirection: jest.fn(),
+    getAllStops: jest.fn(),
     filterRoutesByDate: jest.fn(),
     filterRoutesByDateTime: jest.fn()
   }
@@ -333,6 +334,11 @@ async function setupUser(userData: typeof testUser): Promise<string> {
 beforeAll(async () => {
   // Configure GTFS mock to return deterministic fixture data
   mockGtfs.getRoutes.mockReturnValue(sampleRoutes);
+  mockGtfs.getAllStops.mockReturnValue([
+    ...stops71AInbound,
+    ...stops71AOutbound,
+    ...stopsP1Inbound
+  ]);
   mockGtfs.getPatterns.mockImplementation((routeId: string) => {
     if (routeId === '71A') return samplePatterns71A;
     if (routeId === 'P1') return samplePatternsP1;

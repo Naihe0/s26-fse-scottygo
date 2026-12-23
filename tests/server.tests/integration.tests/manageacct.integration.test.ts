@@ -13,6 +13,8 @@ import AccountController from '../../../server/controllers/account.controller';
 import AuthController from '../../../server/controllers/auth.controller';
 import MapController from '../../../server/controllers/map.controller';
 import DAC from '../../../server/db/dac';
+import { User } from '../../../server/models/user.model';
+import EmailService from '../../../server/services/email.service';
 import { IUserAccount, IPrivilegeLevel } from '../../../common/user.interface';
 import * as responses from '../../../common/server.responses';
 
@@ -243,6 +245,55 @@ afterAll(async () => {
 // ============================================================================
 
 describe('ManageAcct Integration Tests', () => {
+  test('concurrent demotion and deactivation preserve one active administrator', async () => {
+    const username = adminUser.credentials.username;
+    expect(await DAC.db.countAdministrators()).toBe(2);
+    try {
+      const results = await Promise.allSettled([
+        User.updateStatus('admin', 'Inactive'),
+        User.updatePrivilege(username, 'Member')
+      ]);
+      expect(results).toMatchObject([
+        { status: 'fulfilled' },
+        { status: 'rejected', reason: { name: 'LastAdministrator' } }
+      ]);
+      expect(await DAC.db.countAdministrators()).toBe(1);
+      // The rejected change must not poison the queue.
+      await User.updateStatus('admin', 'Active');
+      expect(await DAC.db.countAdministrators()).toBe(2);
+    } finally {
+      await DAC.db.updateUserStatus('admin', 'Active');
+      await setUserPrivilege(username, 'Administrator');
+    }
+  });
+
+  test('concurrent deactivations revoke sessions and send a status notice only once', async () => {
+    const username = member2User.credentials.username;
+    const before = await User.getUserAccount(username);
+    expect(before.status).toBe('Active');
+    const notify = jest.mocked(EmailService.sendAccountInactivatedEmail);
+    notify.mockClear();
+    try {
+      const responses = await Promise.all(
+        Array.from({ length: 8 }, () =>
+          request(
+            'PATCH',
+            `/account/users/${username}/status`,
+            { status: 'Inactive' },
+            adminToken
+          )
+        )
+      );
+      expect(responses.every((r) => r.status === 200)).toBe(true);
+      const after = await User.getUserAccount(username);
+      expect(after.status).toBe('Inactive');
+      expect(after.tokenVersion).toBe((before.tokenVersion ?? 0) + 1);
+      expect(notify).toHaveBeenCalledTimes(1);
+    } finally {
+      await DAC.db.updateUserStatus(username, 'Active');
+    }
+  });
+
   // --------------------------------------------------------------------------
   // 1. POSITIVE: Admin changes a member's privilege and the change persists
   // --------------------------------------------------------------------------

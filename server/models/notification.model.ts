@@ -1,8 +1,8 @@
 // Live notification rules: route subscriptions, bus condition reports, and
 // the rider notifications published when a bus's reported condition changes.
 
-import DAC from '../db/dac';
-import { randomUUID as uuidV4 } from 'node:crypto';
+import DAC, { type IStoredBusReport } from '../db/dac';
+import { createHash, randomUUID as uuidV4 } from 'node:crypto';
 import {
   ISubscription,
   IBusReport,
@@ -46,6 +46,7 @@ type ConditionField = keyof typeof CONDITION_FIELDS;
 const CONDITION_FIELD_NAMES = Object.keys(CONDITION_FIELDS) as ConditionField[];
 
 type ISubmitReportData = {
+  submissionId?: string;
   vid: string;
   routeId: string;
   crowdedness?: string;
@@ -56,6 +57,13 @@ type ISubmitReportData = {
   lon: number;
   /** Set by the server for administrators, never by clients. */
   bypassProximityCheck?: boolean;
+};
+
+type ReportResult = {
+  report: IBusReport;
+  notification: INotification | null;
+  commentFlagged: boolean;
+  commentFlagCategory?: 'inappropriate' | 'irrelevant';
 };
 
 type ModerationOutcome = {
@@ -78,6 +86,9 @@ function validateReportData(data: ISubmitReportData): void {
     );
   }
   if (
+    (data.submissionId !== undefined &&
+      (typeof data.submissionId !== 'string' ||
+        !/^[0-9a-f]{32}$/.test(data.submissionId))) ||
     !isIdentifier(data.vid) ||
     !isIdentifier(data.routeId) ||
     !isValidCoordinate(data.lat, data.lon) ||
@@ -87,7 +98,7 @@ function validateReportData(data: ISubmitReportData): void {
   ) {
     throw clientError(
       'InvalidReportField',
-      'Use valid route/bus IDs, numeric coordinates, and a comment of at most 200 characters.'
+      'Use valid identifiers, numeric coordinates, and a comment of at most 200 characters.'
     );
   }
   if (
@@ -111,7 +122,7 @@ function validateReportData(data: ISubmitReportData): void {
   }
 }
 
-async function enforceProximityRule(data: ISubmitReportData): Promise<void> {
+async function enforceProximityRule(data: ISubmitReportData): Promise<string> {
   const wanted = data.vid.trim().toLowerCase();
   const vehicles = await notificationSourcesService.getVehiclesForRoute(
     data.routeId
@@ -134,6 +145,7 @@ async function enforceProximityRule(data: ISubmitReportData): Promise<void> {
       'You need to be near this bus to submit a report.'
     );
   }
+  return bus.vid;
 }
 
 async function moderateComment(
@@ -146,12 +158,45 @@ async function moderateComment(
     : { commentFlagged: false, publishedComment: comment };
 }
 
+function replay(data: ISubmitReportData, original: ReportResult): ReportResult {
+  const { report } = original;
+  if (
+    data.vid.trim().toLowerCase() !== report.vid.trim().toLowerCase() ||
+    data.routeId !== report.routeId ||
+    data.lat !== report.lat ||
+    data.lon !== report.lon ||
+    data.comment !== report.comment ||
+    CONDITION_FIELD_NAMES.some((field) => data[field] !== report[field])
+  ) {
+    throw clientError(
+      'InvalidReportField',
+      'This submission ID already identifies a different report.'
+    );
+  }
+  return { ...original, notification: null };
+}
+
+function receipt(stored: IStoredBusReport): ReportResult {
+  const { moderationFlag, ...report } = stored;
+  return {
+    report,
+    notification: null,
+    commentFlagged: !!moderationFlag,
+    commentFlagCategory: moderationFlag
+  };
+}
+
 export class NotificationModel {
   /**
    * Last reported conditions per vehicle, used to publish only changes.
    * Kept in memory: after a restart the next report for a bus publishes.
    */
   private static lastKnownStatus = new Map<string, ILastKnownBusStatus>();
+
+  /** One tail per vehicle with an in-flight or waiting notification write. */
+  private static pendingChanges = new Map<string, Promise<void>>();
+  /** Overlapping retries share one operation; completed receipts live in MongoDB. */
+  private static submissions = new Map<string, Promise<ReportResult>>();
 
   // ── Subscriptions ──────────────────────────────────────────────────
 
@@ -194,19 +239,47 @@ export class NotificationModel {
   static async submitReport(
     userId: string,
     data: ISubmitReportData
-  ): Promise<{
-    report: IBusReport;
-    notification: INotification | null;
-    commentFlagged: boolean;
-    commentFlagCategory?: 'inappropriate' | 'irrelevant';
-  }> {
+  ): Promise<ReportResult> {
     validateReportData(data);
-    await enforceProximityRule(data);
+    if (!data.submissionId) return this.storeReport(userId, data);
+
+    // Make the MongoDB primary key stable for this account and draft. Public
+    // notifications expose the report ID, so do not put a user ID in it.
+    const id = createHash('sha256')
+      .update(JSON.stringify([userId, data.submissionId]))
+      .digest('hex');
+    const pending = this.submissions.get(id);
+    if (pending) return replay(data, await pending);
+    const write = this.storeReport(userId, data, id);
+    this.submissions.set(id, write);
+    try {
+      return await write;
+    } finally {
+      this.submissions.delete(id);
+    }
+  }
+
+  private static async storeReport(
+    userId: string,
+    data: ISubmitReportData,
+    id?: string
+  ): Promise<ReportResult> {
+    if (id) {
+      const existing = await DAC.db.findBusReport(id);
+      if (existing) return replay(data, receipt(existing));
+    }
+    // Use the provider's spelling for storage and deduplication, just as the
+    // proximity check accepts case and whitespace variants of the same ID.
+    const vid = await enforceProximityRule(data);
+    data = { ...data, vid };
     const { commentFlagged, commentFlagCategory, publishedComment } =
       await moderateComment(data.comment);
 
-    const report = await DAC.db.saveBusReport({
-      _id: uuidV4(),
+    const stored = await DAC.db.saveBusReport({
+      _id: id ?? uuidV4(),
+      moderationFlag: commentFlagged
+        ? commentFlagCategory ?? 'inappropriate'
+        : undefined,
       userId,
       vid: data.vid,
       routeId: data.routeId,
@@ -219,37 +292,70 @@ export class NotificationModel {
       createdAt: new Date().toISOString()
     });
 
-    const lastStatus = NotificationModel.lastKnownStatus.get(data.vid) ?? {};
-    const changedFields = CONDITION_FIELD_NAMES.filter(
-      (field) => data[field] && data[field] !== lastStatus[field]
+    const notification = await NotificationModel.publishChanges(
+      data,
+      stored._id!,
+      publishedComment
     );
-    if (changedFields.length === 0) {
-      return { report, notification: null, commentFlagged, commentFlagCategory };
-    }
-
-    const notification = await DAC.db.saveNotification({
-      _id: uuidV4(),
-      routeId: data.routeId,
-      vid: data.vid,
-      message: NotificationModel.buildMessage(
-        data,
-        changedFields,
-        publishedComment
-      ),
-      changedFields,
-      reportId: report._id!,
-      createdAt: new Date().toISOString()
-    });
-
-    // Update only after the notification is saved, so a failed save can be
-    // retried by the next identical report.
-    const updatedStatus: ILastKnownBusStatus = { ...lastStatus };
-    for (const field of changedFields) {
-      Object.assign(updatedStatus, { [field]: data[field] });
-    }
-    NotificationModel.lastKnownStatus.set(data.vid, updatedStatus);
-
+    const { report } = receipt(stored);
     return { report, notification, commentFlagged, commentFlagCategory };
+  }
+
+  /**
+   * Serialize only compare → persist → merge for this vehicle in this process.
+   * Validation, moderation, report inserts and unrelated buses stay parallel.
+   * A tail signals completion, never success: failures reach the original
+   * caller and the next writer retries against the last committed status.
+   */
+  private static async publishChanges(
+    data: ISubmitReportData,
+    reportId: string,
+    publishedComment?: string
+  ): Promise<INotification | null> {
+    const provider = data.routeId.startsWith('CMU-') ? 'CMU' : 'PRT';
+    const key = provider + ':' + data.vid.trim().toLowerCase();
+    const previous = NotificationModel.pendingChanges.get(key);
+    let release!: () => void;
+    const tail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    NotificationModel.pendingChanges.set(key, tail);
+    try {
+      if (previous) await previous;
+      const lastStatus = NotificationModel.lastKnownStatus.get(key) ?? {};
+      const changedFields = CONDITION_FIELD_NAMES.filter(
+        (field) => data[field] && data[field] !== lastStatus[field]
+      );
+      if (changedFields.length === 0) return null;
+
+      const notification = await DAC.db.saveNotification({
+        _id: uuidV4(),
+        routeId: data.routeId,
+        vid: data.vid,
+        message: NotificationModel.buildMessage(
+          data,
+          changedFields,
+          publishedComment
+        ),
+        changedFields,
+        reportId,
+        createdAt: new Date().toISOString()
+      });
+
+      // Update only after the notification is saved, so a failed save can be
+      // retried by the next identical report.
+      const updatedStatus: ILastKnownBusStatus = { ...lastStatus };
+      for (const field of changedFields) {
+        Object.assign(updatedStatus, { [field]: data[field] });
+      }
+      NotificationModel.lastKnownStatus.set(key, updatedStatus);
+      return notification;
+    } finally {
+      if (NotificationModel.pendingChanges.get(key) === tail) {
+        NotificationModel.pendingChanges.delete(key);
+      }
+      release();
+    }
   }
 
   private static buildMessage(

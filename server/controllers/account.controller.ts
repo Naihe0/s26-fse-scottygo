@@ -259,9 +259,11 @@ export default class AccountController extends Controller {
       );
       if (!requester) return;
 
-      const previousStatus = (await User.getUserAccount(username)).status;
-      const updated = await User.updateStatus(username, nextStatus);
-      this.emitAccountUpdated(updated);
+      const { previousStatus, updated } = await User.updateStatus(
+        username,
+        nextStatus
+      );
+      if (previousStatus !== nextStatus) this.emitAccountUpdated(updated);
 
       if (previousStatus === 'Active' && nextStatus === 'Inactive') {
         this.forceLogoutUser(

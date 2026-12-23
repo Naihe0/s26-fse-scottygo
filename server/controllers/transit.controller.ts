@@ -2,6 +2,8 @@
 
 import { Request, Response } from 'express';
 import Controller from './controller';
+import { bulkResponse } from './bulk-response';
+import { vehicleResponse } from './vehicle-response';
 import tripshotService from '../services/tripshot.service';
 import vehiclePositionsService from '../services/vehicle-positions.service';
 import tripshotLiveStatusService from '../services/tripshot-livestatus.service';
@@ -18,7 +20,6 @@ import {
 import { clientError } from '../errors';
 import {
   IRoute,
-  IVehicle,
   IPattern,
   IStop,
   INearbyStopsFilters,
@@ -135,19 +136,38 @@ export default class TransitController extends Controller {
   }
 
   // GET /transit/bulk — all routes, patterns, and stops in one response
-  private async getBulkData(_req: Request, res: Response): Promise<void> {
+  private async getBulkData(req: Request, res: Response): Promise<void> {
     try {
+      res.vary('Accept-Encoding');
+      const encoding = req.acceptsEncodings('gzip', 'identity');
+      if (!encoding) {
+        res.status(406).end();
+        return;
+      }
       const bulk = await TransitModel.getAllTransitData();
-      res
-        .status(200)
-        .json(
-          this.success(
-            'BulkDataRetrieved',
-            bulk,
-            `All transit data: ${bulk.routes.length} routes`
-          )
-        );
+      const response = bulkResponse(bulk);
+      res.set('ETag', response.etag);
+      res.set('Cache-Control', bulk.routes.length ? 'public, no-cache' : 'no-store');
+      if (req.fresh) {
+        res.status(304).end();
+        return;
+      }
+
+      let bytes = response.identity;
+      if (encoding === 'gzip') {
+        try {
+          bytes = await response.gzip();
+          res.set('Content-Encoding', 'gzip');
+        } catch (error) {
+          if (!req.acceptsEncodings('identity')) throw error;
+          this.log.warn('Serving uncompressed transit data after gzip failed');
+        }
+      }
+      res.type('json').send(bytes);
     } catch (error) {
+      res.removeHeader('ETag');
+      res.removeHeader('Content-Encoding');
+      res.set('Cache-Control', 'no-store');
       this.handleError(res, error);
     }
   }
@@ -412,37 +432,25 @@ export default class TransitController extends Controller {
   private async getVehicles(req: Request, res: Response): Promise<void> {
     const { routeId } = req.params;
     try {
-      // PRT vehicles carry their GTFS trip direction and shape so the client
-      // can filter by direction and match motion without another request.
-      const vehicles: IVehicle[] = isCmuRoute(routeId)
+      const cmu = isCmuRoute(routeId);
+      const feed = cmu ? tripshotLiveStatusService : vehiclePositionsService;
+      // Read health on every request, in the same turn as the route lookup.
+      // A poll failure or aging GPS feed can leave the vehicle list unchanged.
+      const state = {
+        healthy: feed.isHealthy(),
+        fetchedAt: feed.getLastFetched()?.getTime() ?? null,
+        consecutiveFailures: feed.getConsecutiveFailures()
+      };
+      const vehicles = cmu
         ? await tripshotService.getVehicles(routeId)
-        : vehiclePositionsService.getVehicles(routeId).map((vehicle) => ({
-            ...vehicle,
-            direction: vehicle.tripId
-              ? gtfsService.getTripDirection(vehicle.tripId, vehicle.routeId)
-              : undefined,
-            shapeId: vehicle.tripId
-              ? gtfsService.getTripShapeId(vehicle.tripId, vehicle.routeId)
-              : undefined
-          }));
-      const feed = isCmuRoute(routeId)
-        ? tripshotLiveStatusService
-        : vehiclePositionsService;
-      // This status describes the same in-memory source as the vehicles. The
-      // browser can render immediately without waiting for a second health call.
+        : vehiclePositionsService.getVehicles(routeId);
+      const response = vehicleResponse(
+        routeId, vehicles, state, res.app.get('etag fn')
+      );
       res.setHeader('Cache-Control', 'no-store');
-      res.status(200).json({
-        ...this.success(
-          'VehiclesLocated',
-          vehicles,
-          `Found ${vehicles.length} vehicles on route ${routeId}`
-        ),
-        feed: {
-          healthy: feed.isHealthy(),
-          lastFetched: feed.getLastFetched()?.toISOString() ?? null,
-          consecutiveFailures: feed.getConsecutiveFailures()
-        }
-      });
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      if (response.etag) res.setHeader('ETag', response.etag);
+      res.status(200).send(response.bytes);
     } catch (error) {
       this.handleError(res, error);
     }

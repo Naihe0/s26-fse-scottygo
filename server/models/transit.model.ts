@@ -117,6 +117,7 @@ export class TransitModel {
 
   /** Routes, patterns, and stops; populated by refreshAllCaches(). */
   private static bulkDataCache: IBulkTransitData | null = null;
+  private static bulkLoad: Promise<IBulkTransitData> | null = null;
 
   private static detourLoad: Promise<IDetour[]> | null = null;
   private static detourCacheClear: Promise<void> | null = null;
@@ -137,11 +138,14 @@ export class TransitModel {
 
   // ── Routes, patterns, and stops ─────────────────────────────────────
 
-  /** PRT routes from memory; before the first refresh, built from GTFS. */
+  /** Published snapshots are replaced, never edited, including color retries. */
+  static get currentSnapshot(): Readonly<IBulkTransitData> | null {
+    return TransitModel.bulkDataCache;
+  }
+
+  /** Route and bulk readers share a cold build once GTFS is ready. */
   static async getRoutes(): Promise<IRoute[]> {
-    return (
-      TransitModel.bulkDataCache?.routes ?? TransitModel.buildColoredRoutes()
-    );
+    return (await TransitModel.getAllTransitData()).routes;
   }
 
   static async getPatterns(routeId: string): Promise<IPattern[]> {
@@ -171,11 +175,40 @@ export class TransitModel {
   static async getAllTransitData(): Promise<IBulkTransitData> {
     if (TransitModel.bulkDataCache) return TransitModel.bulkDataCache;
     if (!gtfsService.isLoaded()) return { routes: [], patterns: {}, stops: {} };
+    return TransitModel.rebuildSnapshot();
+  }
 
-    const snapshot = buildBulkSnapshot(await TransitModel.buildColoredRoutes());
-    TransitModel.bulkDataCache = snapshot;
-    log.info(`Bulk data built from GTFS: ${describeSnapshot(snapshot)}`);
-    return snapshot;
+  private static async rebuildSnapshot(): Promise<IBulkTransitData> {
+    if (TransitModel.bulkLoad) return TransitModel.bulkLoad;
+    const routes = gtfsService.getRoutes();
+    let hasColors = false;
+    const load = fetchRouteColors()
+      .then(
+        (colors) => {
+          hasColors = true;
+          return applyRouteColors(routes, colors);
+        },
+        () => routes
+      )
+      .then(buildBulkSnapshot);
+    TransitModel.bulkLoad = load;
+    try {
+      const snapshot = await load;
+      // A clear during the upstream request supersedes this generation.
+      if (TransitModel.bulkLoad === load) {
+        TransitModel.bulkDataCache = snapshot;
+        TransitModel.hasColors = hasColors;
+        if (hasColors) TransitModel.stopColorRetry();
+        else {
+          log.warn('TrueTime unavailable — using GTFS default colors');
+          TransitModel.startColorRetry();
+        }
+        log.info(`In-memory data ready (${describeSnapshot(snapshot)})`);
+      }
+      return snapshot;
+    } finally {
+      if (TransitModel.bulkLoad === load) TransitModel.bulkLoad = null;
+    }
   }
 
   /**
@@ -189,11 +222,7 @@ export class TransitModel {
     }
 
     try {
-      const snapshot = buildBulkSnapshot(
-        await TransitModel.buildColoredRoutes()
-      );
-      TransitModel.bulkDataCache = snapshot;
-      log.info(`In-memory data ready (${describeSnapshot(snapshot)})`);
+      await TransitModel.rebuildSnapshot();
 
       try {
         const detours = await trueTimeService.getDetours();
@@ -466,31 +495,16 @@ export class TransitModel {
     } else {
       await DAC.db.clearTransitCache(dataType);
     }
-    TransitModel.bulkDataCache = null;
+    if (dataType !== 'detours') {
+      TransitModel.bulkDataCache = null;
+      TransitModel.bulkLoad = null;
+      TransitModel.hasColors = false;
+      TransitModel.stopColorRetry();
+    }
     log.info(`Cache cleared${dataType ? ` (type: ${dataType})` : ''}`);
   }
 
   // ── Route colors ────────────────────────────────────────────────────
-
-  /**
-   * GTFS routes with TrueTime colors. When TrueTime is unavailable, GTFS
-   * colors are kept and a background retry is started.
-   */
-  private static async buildColoredRoutes(): Promise<IRoute[]> {
-    if (!gtfsService.isLoaded()) return [];
-    const gtfsRoutes = gtfsService.getRoutes();
-    try {
-      const colors = await fetchRouteColors();
-      log.info(`Fetched colors for ${colors.size} routes from TrueTime`);
-      TransitModel.hasColors = true;
-      TransitModel.stopColorRetry();
-      return applyRouteColors(gtfsRoutes, colors);
-    } catch {
-      log.warn('TrueTime unavailable — using GTFS default colors');
-      TransitModel.startColorRetry();
-      return gtfsRoutes;
-    }
-  }
 
   /** Retry TrueTime colors periodically until success or the retry limit. */
   private static startColorRetry(): void {
@@ -504,19 +518,22 @@ export class TransitModel {
   }
 
   private static async retryRouteColors(): Promise<void> {
+    const snapshot = TransitModel.bulkDataCache;
     TransitModel.colorRetryCount++;
     try {
       const colors = await fetchRouteColors();
+      if (TransitModel.bulkDataCache !== snapshot) return;
       TransitModel.hasColors = true;
-      if (gtfsService.isLoaded() && TransitModel.bulkDataCache) {
+      if (gtfsService.isLoaded() && snapshot) {
         TransitModel.bulkDataCache = {
-          ...TransitModel.bulkDataCache,
-          routes: applyRouteColors(gtfsService.getRoutes(), colors)
+          ...snapshot,
+          routes: applyRouteColors(snapshot.routes, colors)
         };
       }
       log.info(`Color retry succeeded — ${colors.size} route colors`);
       TransitModel.stopColorRetry();
     } catch (err) {
+      if (TransitModel.bulkDataCache !== snapshot) return;
       log.warn(
         `Color retry ${TransitModel.colorRetryCount}/${COLOR_MAX_RETRIES} failed:`,
         errorMessage(err)

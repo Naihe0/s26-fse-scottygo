@@ -56,6 +56,9 @@ export function installMapFixture() {
     constructor(options = {}) {
       super();
       this.position = options.position;
+      if (options.title?.startsWith('Bus ') && options.map?.element) {
+        options.map.element.dataset.lastBusMarker = options.title;
+      }
     }
     getPosition() {
       return this.position && point(this.position);

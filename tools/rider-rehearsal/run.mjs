@@ -661,11 +661,26 @@ try {
         .getByRole('button', { name: 'Standing room', exact: true })
         .click();
       await click('#bus-report-next');
-      await page.getByRole('button', { name: 'Submit report' }).click();
+      // Lose the first response. Retrying an unchanged draft must keep its ID.
+      let firstAttempt;
+      await page.route(
+        origin + '/notifications/reports',
+        (route) => {
+          firstAttempt = route.request().postDataJSON();
+          return route.abort();
+        },
+        { times: 1 }
+      );
+      const submit = page.getByRole('button', { name: 'Submit report' });
+      await submit.click();
+      await page.locator('#bus-report-error').waitFor({ state: 'visible' });
+      assert.match(firstAttempt.submissionId, /^[0-9a-f]{32}$/);
+      await submit.click();
       await page
         .locator('dialog.bus-report[open]')
         .waitFor({ state: 'hidden' });
       assert.equal(fixture.events.reports.length, 1);
+      assert.deepEqual(fixture.events.reports[0], firstAttempt);
       assert.equal(fixture.events.reports[0].crowdedness, 'Standing Room');
       await click('.bus-popup__next-stop');
       await page.locator('.stop-arrival-board').waitFor();

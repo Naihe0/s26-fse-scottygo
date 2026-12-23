@@ -6,6 +6,8 @@ import { Server as HttpServer, createServer } from 'http';
 import { Server as SocketServer, Socket } from 'socket.io';
 import DAC, { IDatabase } from './db/dac';
 import Controller from './controllers/controller';
+import { bulkResponse } from './controllers/bulk-response';
+import { getTransitSearchIndex } from './search/transit-index';
 import gtfsService from './services/gtfs.service';
 import vehiclePositionsService from './services/vehicle-positions.service';
 import tripUpdatesService from './services/trip-updates.service';
@@ -143,6 +145,8 @@ class App {
     this.startBackgroundInitialization(params.initOnStart);
     this.configureMiddlewares();
     this.configureControllers(controllers);
+    // Match API routes before probing the client directory on every poll.
+    this.app.use(express.static(this.clientDir));
   }
 
   private startBackgroundInitialization(initOnStart: boolean): void {
@@ -180,7 +184,7 @@ class App {
       // reclaimed first; this keeps peak memory within the small instance.
       [
         'transit.refreshAllCaches.complete',
-        () => TransitModel.refreshAllCaches()
+        () => this.refreshTransitCaches()
       ]
     ];
     for (const [phase, step] of steps) {
@@ -218,10 +222,22 @@ class App {
     alertsService.start();
   }
 
+  /** Warm the static responses once. A failed warm-up can retry on demand. */
+  private async refreshTransitCaches(): Promise<void> {
+    await TransitModel.refreshAllCaches();
+    const snapshot = TransitModel.currentSnapshot;
+    if (this.isShuttingDown || !snapshot) return;
+    try {
+      await Promise.all([bulkResponse(snapshot).gzip(), getTransitSearchIndex()]);
+    } catch {
+      log.warn('Transit warm-up incomplete. Requests will retry on demand.');
+    }
+  }
+
   private scheduleDailyCacheRefresh(): void {
     this.dailyRefreshIntervalId = setInterval(async () => {
       memoryMonitorService.capture('transit.refreshAllCaches.scheduled.start');
-      await TransitModel.refreshAllCaches();
+      await this.refreshTransitCaches();
       memoryMonitorService.capture(
         'transit.refreshAllCaches.scheduled.complete'
       );
@@ -261,7 +277,6 @@ class App {
       res.status(204).end();
     });
     this.app.use(enforceHttps);
-    this.app.use(express.static(this.clientDir));
     this.app.use(express.json());
     this.app.use(express.urlencoded({ extended: true }));
     this.io.use(authenticateSocket);

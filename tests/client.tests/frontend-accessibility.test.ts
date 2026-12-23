@@ -116,7 +116,17 @@ test('a failed report preserves its draft, prevents duplicate sends, and can be 
   submit.click();
   expect(submissions).toHaveLength(2);
   expect(submissions[1].report.comment).toBe('My report draft');
-  submissions[1].onSuccess();
+  expect(submissions[0].report.submissionId).toMatch(/^[0-9a-f]{32}$/);
+  expect(submissions[1].report.submissionId).toBe(submissions[0].report.submissionId);
+  submissions[1].onError('Try again');
+  form.querySelector<HTMLButtonElement>('[data-edit="3"]')!.click();
+  const edited = form.querySelector('textarea')!;
+  edited.value = 'Updated message';
+  edited.dispatchEvent(new Event('input', { bubbles: true }));
+  form.querySelector<HTMLButtonElement>('#bus-report-next')!.click();
+  form.querySelector<HTMLButtonElement>('#bus-report-next')!.click();
+  expect(submissions[2].report.submissionId).not.toBe(submissions[0].report.submissionId);
+  submissions[2].onSuccess();
   expect(form.classList.contains('is-open')).toBe(false);
 });
 

@@ -53,6 +53,8 @@ Registration checks a 4–64 character username containing letters, digits, `.`,
 
 An inactive account returns 403 `InactiveAccount` at login. A user who has not accepted terms returns 401 `UnauthorizedRequest`; successful password-backed acceptance precedes login. Login and terms acceptance share a process-local budget of 30 failed requests per IP per 15 minutes. Registration permits 30 requests per IP per hour. A 429 includes `Retry-After` in seconds.
 
+If a concurrent registration or rename claims a username after the availability check, the losing write returns 400 `UserExists` on registration or 400 `UsernameExists` on rename.
+
 Passwords in successful user responses are obfuscated; clients must not interpret that placeholder as a new password.
 
 ## Accounts
@@ -72,7 +74,7 @@ All account APIs below require a valid active session. Own-account checks use im
 | `PATCH /account/onboarding` | Current account; no fields required | `OnboardingCompleted`: `null`. |
 | `GET /users/:username` | Own account or Administrator | `UserFound`: sanitized basic user. |
 
-Successful account mutations return 200 and can include `authorizedUser`. `IUserAccount` includes `_id`, `credentials.username`, obfuscated `credentials.password`, `email`, `agreed`, `status`, `privilegeLevel`, `onboardingComplete`, and optional `tokenVersion`. The last active administrator is protected from deactivation/demotion (`LastAdministrator`). Connected views receive account events; deactivation/password change sends `forceLogout` and disconnects relevant sockets.
+Successful account mutations return 200 and can include `authorizedUser`. `IUserAccount` includes `_id`, `credentials.username`, obfuscated `credentials.password`, `email`, `agreed`, `status`, `privilegeLevel`, `onboardingComplete`, and optional `tokenVersion`. On a single process, concurrent demotions and deactivations preserve the last active administrator (400 `LastAdministrator`). Repeating an already applied status succeeds without sending an additional email or revoking sessions again. Connected views receive account events; deactivation/password change sends `forceLogout` and disconnects relevant sockets.
 
 ## Map configuration and search
 
@@ -114,7 +116,13 @@ Transit and diagnostic endpoints are currently public. They read cached provider
 
 Missing route geometry/schedule returns 404 `RouteNotFound`; no stops for a requested route/direction returns 404 `StopNotFound`. An unconfigured CMU geometry adapter retains the legacy status **451** with `ServiceUnavailable`. CMU schedules currently return empty `alerts` and `detours` arrays. Not all systems provide both directions or every optional field.
 
+### Static map delivery
+
+`GET /transit/bulk` supports gzip and uncompressed JSON. Both carry the same weak `ETag` and `Vary: Accept-Encoding`. A populated response uses `Cache-Control: public, no-cache`, so caches can store it and must revalidate before reuse. A matching `If-None-Match` can return 304 with no body. Browsers normally handle this exchange and return the saved 200 representation to application code. A changed route color, pattern or stop changes the validator. An empty warming response uses `no-store`. Excluding both supported encodings returns 406.
+
 ### Vehicle freshness and delivery
+
+For a given route and published sample, the server can reuse the encoded response. Every lookup still checks the provider's health, fetch time and failure count. A new snapshot takes effect even if the vehicle count and GPS timestamps have not changed. HTTP clients must continue to fetch positions with the existing polling cadence.
 
 `GET /transit/vehicles/:routeId` returns `Cache-Control: no-store`. Its existing `name`, `message`, and array `payload` are unchanged; the additional top-level `feed` object describes that route's PRT or CMU source:
 
@@ -239,10 +247,15 @@ Required: nonempty `vid`/`routeId` strings of at most 128 characters and numeric
 - `prioritySeating`: `Available`, `Occupied`.
 - `condition`: `Clean`, `Dirty`, `Average`.
 - `comment`: optional string, at most 200 characters.
+- The optional `submissionId` contains 32 lowercase hexadecimal characters. The form generates 16 random bytes per submitted draft. Reuse the ID for a retry of the same payload and account. Editing the submitted answers or opening a new form generates a new ID on submission.
 
 The server must find the bus on the supplied route. It checks measured bus/user proximity (half a mile), with an administrator distance exemption derived from the authenticated account; clients cannot supply a bypass flag. Report responses add `_id`, `userId`, `createdAt`. Invalid fields/empty report return 400, absent bus 404, and excessive distance 403 `ProximityViolation`.
 
-Only changed conditions publish a new `INotification`; an accepted identical report may have no broadcast. Notifications contain `_id`, `routeId`, `vid`, `message`, `changedFields[]`, `reportId`, `createdAt`. Queries return the last 30 minutes; `route` and `bus` narrow the stored records, while `q` filters message text. There is no pagination or public notification-delete endpoint.
+The proximity check matches vehicle IDs after trimming and ignoring case. Reports and notifications use the spelling from the matched vehicle. A repeat of a stored submission returns the original 201 receipt without checking the bus again, re-running moderation or broadcasting another event. Reusing the ID with different report data returns 400 `InvalidReportField`. IDs are scoped to the authenticated account. Legacy clients omitting the ID create one report per accepted request.
+
+Concurrent identical answers from different riders on a single server process store individual reports and produce one notification for the change. Unchanged answers produce none.
+
+Notifications contain `_id`, `routeId`, `vid`, `message`, `changedFields[]`, `reportId`, `createdAt`. Queries return the last 30 minutes; `route` and `bus` narrow the stored records, while `q` filters message text. There is no pagination or public notification-delete endpoint.
 
 ### Agency alert payload
 

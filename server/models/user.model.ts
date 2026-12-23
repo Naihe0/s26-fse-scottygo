@@ -17,7 +17,7 @@ import {
   validateEmailFormat,
   validatePasswordStrength
 } from './user.validation';
-import { ensureNotLastAdmin } from './user.admin-rules';
+import { ensureNotLastAdmin, runAccountChange } from './user.admin-rules';
 
 /** Throw PatchRequestFailure when an update matched no account. */
 function requireUpdated(
@@ -140,12 +140,18 @@ export class User implements IUser {
   static async updateStatus(
     username: string,
     status: IAccountStatus
-  ): Promise<IUserAccount> {
-    if (status === 'Inactive') await ensureNotLastAdmin(username, 'inactivate');
-    return requireUpdated(
-      await DAC.db.updateUserStatus(username.toLowerCase(), status),
-      'Failed to update user status'
-    );
+  ): Promise<{ previousStatus: IAccountStatus; updated: IUserAccount }> {
+    return runAccountChange(async () => {
+      const account = await User.getUserAccount(username);
+      const previousStatus = account.status;
+      if (previousStatus === status) return { previousStatus, updated: account };
+      if (status === 'Inactive') await ensureNotLastAdmin(account, 'inactivate');
+      const updated = requireUpdated(
+        await DAC.db.updateUserStatus(username.toLowerCase(), status),
+        'Failed to update user status'
+      );
+      return { previousStatus, updated };
+    });
   }
 
   /** Change privilege level; the last active administrator cannot be demoted. */
@@ -153,13 +159,15 @@ export class User implements IUser {
     username: string,
     privilegeLevel: IPrivilegeLevel
   ): Promise<IUserAccount> {
-    if (privilegeLevel !== 'Administrator') {
-      await ensureNotLastAdmin(username, 'demote');
-    }
-    return requireUpdated(
-      await DAC.db.updateUserPrivilege(username.toLowerCase(), privilegeLevel),
-      'Failed to update user privilege level'
-    );
+    return runAccountChange(async () => {
+      if (privilegeLevel !== 'Administrator') {
+        await ensureNotLastAdmin(await User.getUserAccount(username), 'demote');
+      }
+      return requireUpdated(
+        await DAC.db.updateUserPrivilege(username.toLowerCase(), privilegeLevel),
+        'Failed to update user privilege level'
+      );
+    });
   }
 
   static async updateUsername(
@@ -167,16 +175,18 @@ export class User implements IUser {
     newUsername: string
   ): Promise<IUserAccount> {
     validateUsernameFormat(newUsername);
-    if (await findAccount(newUsername)) {
-      throw clientError('UsernameExists', 'Username already exists');
-    }
-    return requireUpdated(
-      await DAC.db.updateUsername(
-        oldUsername.toLowerCase(),
-        newUsername.toLowerCase()
-      ),
-      'Failed to update username'
-    );
+    return runAccountChange(async () => {
+      if (await findAccount(newUsername)) {
+        throw clientError('UsernameExists', 'Username already exists');
+      }
+      return requireUpdated(
+        await DAC.db.updateUsername(
+          oldUsername.toLowerCase(),
+          newUsername.toLowerCase()
+        ),
+        'Failed to update username'
+      );
+    });
   }
 
   static async updateEmail(

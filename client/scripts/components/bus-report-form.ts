@@ -95,6 +95,7 @@ class BusReportForm extends HTMLElement implements BusReportFormElement {
   private lon = 0;
   private submitting = false;
   private submissionVersion = 0;
+  private lastAttempt?: { body: string; id: string };
   private returnTo: HTMLElement | null = null;
   private editingReview = false;
   private confirmingDiscard = false;
@@ -127,6 +128,7 @@ class BusReportForm extends HTMLElement implements BusReportFormElement {
           ? document.activeElement
           : null;
     this.submissionVersion++;
+    this.lastAttempt = undefined;
     this.submitting = false;
     this.setAttribute('aria-busy', 'false');
     this.vid = vid;
@@ -145,6 +147,7 @@ class BusReportForm extends HTMLElement implements BusReportFormElement {
 
   close(): void {
     this.submissionVersion++;
+    this.lastAttempt = undefined;
     this.submitting = false;
     this.answers = {};
     this.setAttribute('aria-busy', 'false');
@@ -374,6 +377,16 @@ class BusReportForm extends HTMLElement implements BusReportFormElement {
     if (condition) payload.condition = condition;
     if (normalizedComment) payload.comment = normalizedComment;
 
+    // A timeout can follow a committed write. Retry this draft with its
+    // original ID, but give an edited answer or a new form its own ID.
+    const body = JSON.stringify(payload);
+    if (this.lastAttempt?.body !== body) {
+      const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+        b.toString(16).padStart(2, '0')
+      ).join('');
+      this.lastAttempt = { body, id };
+    }
+    payload.submissionId = this.lastAttempt.id;
     this.submitting = true;
     const version = ++this.submissionVersion;
     this.setSubmissionBusy(true);

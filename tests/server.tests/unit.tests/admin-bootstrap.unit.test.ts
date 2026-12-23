@@ -45,9 +45,11 @@ describe('Initial administrator bootstrap', () => {
   });
 
   test('does not reset an existing administrator on restart', async () => {
-    jest.spyOn(UserModel, 'findOne').mockResolvedValue({
-      credentials: { username: 'admin', password: 'existing-password-hash' }
-    });
+    jest.spyOn(UserModel, 'findOne').mockResolvedValue(
+      new UserModel({
+        credentials: { username: 'admin', password: 'existing-password-hash' }
+      })
+    );
     const save = jest.spyOn(UserModel.prototype, 'save');
     const hash = jest.spyOn(bcrypt, 'hash');
     jest.spyOn(console, 'log').mockImplementation(() => undefined);

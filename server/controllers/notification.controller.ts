@@ -108,6 +108,7 @@ export default class NotificationController extends Controller {
     try {
       const { userId } = (req as AuthenticatedRequest).user;
       const {
+        submissionId,
         vid,
         routeId,
         crowdedness,
@@ -121,6 +122,7 @@ export default class NotificationController extends Controller {
       // request the exemption themselves.
       const requester = await User.getUserAccountById(userId);
       const result = await NotificationModel.submitReport(userId, {
+        submissionId,
         vid,
         routeId,
         crowdedness,

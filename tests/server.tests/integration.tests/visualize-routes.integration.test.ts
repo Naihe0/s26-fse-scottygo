@@ -15,7 +15,6 @@ import AuthController from '../../../server/controllers/auth.controller';
 import MapController from '../../../server/controllers/map.controller';
 import TransitController from '../../../server/controllers/transit.controller';
 import DAC from '../../../server/db/dac';
-import { TransitModel } from '../../../server/models/transit.model';
 import * as responses from '../../../common/server.responses';
 import {
   IRoute,
@@ -110,6 +109,7 @@ jest.mock('../../../server/services/gtfs.service', () => ({
     getPatterns: jest.fn(),
     getStops: jest.fn(),
     getStopsByDirection: jest.fn(),
+    getAllStops: jest.fn(),
     filterRoutesByDate: jest.fn(),
     filterRoutesByDateTime: jest.fn()
   }
@@ -276,6 +276,10 @@ async function setupUser(userData: typeof testUser): Promise<string> {
 beforeAll(async () => {
   // Configure GTFS mock to return deterministic data
   mockGtfs.getRoutes.mockReturnValue(sampleRoutes);
+  mockGtfs.getAllStops.mockReturnValue([
+    ...sampleStopsP1Inbound,
+    ...sampleStopsP1Outbound
+  ]);
   mockGtfs.getPatterns.mockImplementation((routeId: string) => {
     if (routeId === 'P1') return samplePatternsP1;
     return [];
@@ -311,10 +315,6 @@ beforeAll(async () => {
   await app.initComplete;
 
   memberToken = await setupUser(testUser);
-
-  // Populate the transit cache through the real TransitModel → MongoDB flow.
-  // This seeds routes, patterns, and stops into the DB from the mocked GTFS data.
-  await TransitModel.refreshAllCaches();
 }, 30000);
 
 afterAll(async () => {
@@ -404,6 +404,17 @@ describe('TUC 1: Visualize Routes — Integration Tests', () => {
     expect(stop!.lon).toBeCloseTo(-79.9321, 4);
     expect(stop!.dtradd).toEqual([]);
     expect(stop!.dtrrem).toEqual([]);
+  });
+
+  test('the first map search uses the index built at startup', async () => {
+    const reply = await request('GET', '/search?q=7079');
+    expect(reply.status).toBe(200);
+    expect(reply.data).toMatchObject({
+      payload: { stops: [expect.objectContaining({ stopId: '7079' })] }
+    });
+    // Jest clears the startup calls before this test. A cold search would
+    // need to enumerate the feed again.
+    expect(mockGtfs.getAllStops).not.toHaveBeenCalled();
   });
 
   // --------------------------------------------------------------------------

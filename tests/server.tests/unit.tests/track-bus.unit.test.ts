@@ -29,6 +29,7 @@ import DAC, { type IDatabase } from '../../../server/db/dac';
 type MockResponse = Partial<Response> & {
   status: jest.Mock;
   json: jest.Mock;
+  send: jest.Mock;
   setHeader: jest.Mock;
 };
 
@@ -36,6 +37,8 @@ const createMockResponse = (): MockResponse => {
   const res: MockResponse = {
     status: jest.fn(),
     json: jest.fn(),
+    send: jest.fn(),
+    app: { get: jest.fn() } as unknown as Response['app'],
     setHeader: jest.fn()
   };
   res.status.mockReturnValue(res);
@@ -363,14 +366,13 @@ describe('TUC2 – Track Bus in Real-Time unit tests', () => {
       expect(tripshotService.getVehicles).toHaveBeenCalledWith('CMU-AB');
       expect(vpSpy).not.toHaveBeenCalled();
       expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          name: 'VehiclesLocated',
-          payload: cmuVehicles
-        })
-      );
+      const result = JSON.parse(res.send.mock.calls[0][0].toString());
+      expect(result).toMatchObject({
+        name: 'VehiclesLocated',
+        payload: cmuVehicles
+      });
       expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
-      expect(res.json.mock.calls[0][0].feed).toEqual({
+      expect(result.feed).toEqual({
         healthy: tripshotLiveStatusService.isHealthy(),
         lastFetched: null,
         consecutiveFailures: 0
@@ -409,13 +411,12 @@ describe('TUC2 – Track Bus in Real-Time unit tests', () => {
       expect(vehiclePositionsService.getVehicles).toHaveBeenCalledWith('61C');
       expect(tsSpy).not.toHaveBeenCalled();
       expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          name: 'VehiclesLocated',
-          payload: prtVehicles
-        })
-      );
-      expect(res.json.mock.calls[0][0].feed).toEqual({
+      const result = JSON.parse(res.send.mock.calls[0][0].toString());
+      expect(result).toMatchObject({
+        name: 'VehiclesLocated',
+        payload: prtVehicles
+      });
+      expect(result.feed).toEqual({
         healthy: false,
         lastFetched: '2026-10-24T12:00:00.000Z',
         consecutiveFailures: 2

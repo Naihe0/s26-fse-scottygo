@@ -8,6 +8,7 @@ import { NotificationModel } from '../../../server/models/notification.model';
 import { TransitModel } from '../../../server/models/transit.model';
 import DAC, { IDatabase } from '../../../server/db/dac';
 import vehiclePositionsService from '../../../server/services/vehicle-positions.service';
+import tripshotService from '../../../server/services/tripshot.service';
 import moderationService from '../../../server/services/moderation.service';
 import {
   ISubscription,
@@ -47,6 +48,7 @@ function createMockDb(overrides: Partial<IDatabase> = {}): IDatabase {
     getSubscriptionsByUserId: jest.fn(),
     saveSubscription: jest.fn(),
     deleteSubscription: jest.fn(),
+    findBusReport: jest.fn(),
     saveBusReport: jest.fn(),
     saveNotification: jest.fn(),
     getRecentNotifications: jest.fn(),
@@ -544,6 +546,98 @@ describe('Status change detection and notification (R6, R12)', () => {
       'Condition changed to Dirty'
     );
     expect(result.notification!.message).not.toContain('Crowdedness');
+  });
+});
+
+describe('Concurrent bus reports', () => {
+  const base = { vid: 'V100', routeId: '61C', ...nearbyCoords };
+  const packed = { ...base, crowdedness: 'Packed' };
+
+  beforeEach(() => {
+    resetLastKnownStatus();
+    jest
+      .spyOn(vehiclePositionsService, 'getVehicles')
+      .mockReturnValue([sampleVehicle, { ...sampleVehicle, vid: 'V200' }]);
+    DAC.db = createMockDb({
+      saveBusReport: jest.fn(async (report: IBusReport) => report),
+      saveNotification: jest.fn(async (event: INotification) => event)
+    });
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  test('one event for the same change, even with alternate spellings of the vehicle ID', async () => {
+    const results = await Promise.all(
+      ['V100', 'V100', ' v100 ', 'V100'].map((vid, i) =>
+        NotificationModel.submitReport(String(i), { ...packed, vid })
+      )
+    );
+    expect(new Set(results.map((r) => r.report._id)).size).toBe(4);
+    expect(results.every((r) => r.report.vid === 'V100')).toBe(true);
+    expect(results.filter((r) => r.notification)).toHaveLength(1);
+    expect(DAC.db.saveNotification).toHaveBeenCalledTimes(1);
+  });
+
+  test('the same vehicle ID on different transit systems has independent state', async () => {
+    jest
+      .spyOn(tripshotService, 'getVehicles')
+      .mockResolvedValue([{ ...sampleVehicle, routeId: 'CMU-1' }]);
+    const prt = await NotificationModel.submitReport('a', packed);
+    const shuttle = await NotificationModel.submitReport('b', {
+      ...packed,
+      routeId: 'CMU-1'
+    });
+    expect(prt.notification?.routeId).toBe('61C');
+    expect(shuttle.notification?.routeId).toBe('CMU-1');
+  });
+
+  test('concurrent partial answers merge, and later genuine changes still publish', async () => {
+    const dirty = { ...base, condition: 'Dirty' };
+    await Promise.all([
+      NotificationModel.submitReport('a', packed),
+      NotificationModel.submitReport('b', dirty)
+    ]);
+    const repeat = await NotificationModel.submitReport('c', {
+      ...packed,
+      ...dirty
+    });
+    expect(repeat.notification).toBeNull();
+    const changed = await NotificationModel.submitReport('d', {
+      ...packed,
+      condition: 'Clean'
+    });
+    expect(changed.notification?.changedFields).toEqual(['condition']);
+  });
+
+  test('a pending write does not block other vehicles, and a failure releases its waiter', async () => {
+    let reject!: (error: Error) => void;
+    let started!: () => void;
+    const writing = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    jest.mocked(DAC.db.saveNotification).mockImplementationOnce(
+      () =>
+        new Promise<INotification>((_, fail) => {
+          reject = fail;
+          started();
+        })
+    );
+    const first = NotificationModel.submitReport('a', packed);
+    await writing;
+    const retry = NotificationModel.submitReport('b', packed);
+    const other = await NotificationModel.submitReport('c', {
+      ...packed,
+      vid: 'V200'
+    });
+    expect(other.notification?.vid).toBe('V200');
+    const callsWhilePending = jest.mocked(DAC.db.saveNotification).mock.calls
+      .length;
+    reject(new Error('write failed'));
+    await expect(first).rejects.toThrow('write failed');
+    expect((await retry).notification?.vid).toBe('V100');
+    expect(callsWhilePending).toBe(2);
+    expect(
+      (await NotificationModel.submitReport('d', packed)).notification
+    ).toBeNull();
   });
 });
 

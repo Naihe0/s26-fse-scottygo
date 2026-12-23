@@ -39,7 +39,9 @@ export function filterStopWords(query: string): string | null {
 function normalizeToken(rawToken: string): string {
   const cleaned = rawToken.replace(/[^a-z0-9]/g, '');
   if (!cleaned) return '';
-  return TOKEN_ALIAS_MAP[cleaned] ?? cleaned;
+  return Object.prototype.hasOwnProperty.call(TOKEN_ALIAS_MAP, cleaned)
+    ? TOKEN_ALIAS_MAP[cleaned]
+    : cleaned;
 }
 
 export function toSearchTokens(value: string): string[] {

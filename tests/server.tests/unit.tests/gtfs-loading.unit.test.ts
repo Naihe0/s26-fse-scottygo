@@ -163,9 +163,13 @@ describe('bounded streaming GTFS startup', () => {
       new Response('unavailable', { status: 503 })
     );
     const service = new GTFSService();
+    expect(service.tripRevision).toBeNull();
     await service.load();
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(service.isLoaded()).toBe(true);
+    expect(service.tripRevision).toBe(1);
+    await service.load();
+    expect(service.tripRevision).toBe(1);
   });
 
   test('rejects a nonzero unzip exit even after valid CSV output and clears partial data before retry', async () => {

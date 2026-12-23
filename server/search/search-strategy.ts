@@ -14,19 +14,16 @@
 import { TransitModel } from '../models/transit.model';
 import { User } from '../models/user.model';
 import { NotificationModel } from '../models/notification.model';
-import gtfsService from '../services/gtfs.service';
-import tripshotService from '../services/tripshot.service';
+import { getTransitSearchIndex } from './transit-index';
 import alertsService from '../services/alerts.service';
 import notificationSourcesService from '../services/notification-sources.service';
 import {
   filterStopWords,
   toSearchTokens,
-  matchesAllQueryTokens,
   matchesNotificationText
 } from './search.utils';
 import type {
   IRoute,
-  IStop,
   ITransitSearchResult
 } from '../../common/transit.interface';
 import type { ISearchSuggestion } from '../../common/socket.interface';
@@ -83,53 +80,16 @@ export class RouteSearchStrategy implements ISearchStrategy<IRoute[]> {
 export class TransitSearchStrategy implements ISearchStrategy<ITransitSearchResult> {
   async search(query: string): Promise<ITransitSearchResult> {
     const exactStopId = query.trim().toLowerCase();
-    const queryTokens = toSearchTokens(query);
+    const queryTokens = [...new Set(toSearchTokens(query))];
     if (
       queryTokens.length === 0 &&
       !/^[a-z0-9][a-z0-9_.:-]{0,119}$/.test(exactStopId)
     )
       return { routes: [], stops: [] };
 
-    const [prtRoutes, cmuRoutes] = await Promise.all([
-      TransitModel.getRoutes(),
-      tripshotService.getRoutes()
-    ]);
-    const cmuStops = await Promise.all(
-      cmuRoutes.map((route) => tripshotService.getStops(route.id))
-    );
-
-    const routes = [...prtRoutes, ...cmuRoutes]
-      .filter((r) => matchesAllQueryTokens(queryTokens, `${r.id} ${r.name}`))
-      .slice(0, MAX_TRANSIT_RESULTS);
-    const stops = uniqueStops([
-      ...gtfsService.getAllStops(),
-      ...cmuStops.flat()
-    ])
-      .filter(
-        (s) =>
-          s.stopId.toLowerCase() === exactStopId ||
-          matchesAllQueryTokens(queryTokens, `${s.stopName} ${s.stopId}`)
-      )
-      // A shared stop link must resolve even when many names or IDs contain it.
-      .sort(
-        (a, b) =>
-          Number(b.stopId.toLowerCase() === exactStopId) -
-          Number(a.stopId.toLowerCase() === exactStopId)
-      )
-      .slice(0, MAX_TRANSIT_RESULTS);
-
-    return { routes, stops };
+    const index = await getTransitSearchIndex();
+    return index.search(exactStopId, queryTokens, MAX_TRANSIT_RESULTS);
   }
-}
-
-/** First occurrence of each stop ID; CMU routes share many stops. */
-function uniqueStops(stops: IStop[]): IStop[] {
-  const seen = new Set<string>();
-  return stops.filter((stop) => {
-    if (seen.has(stop.stopId)) return false;
-    seen.add(stop.stopId);
-    return true;
-  });
 }
 
 /** First occurrence of each label, ignoring case and blank labels. */

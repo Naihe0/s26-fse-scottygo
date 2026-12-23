@@ -30,6 +30,11 @@ export interface IMemorySampleRecord {
   critical: boolean;
 }
 
+// Only the moderation outcome is needed to reproduce the private receipt.
+export interface IStoredBusReport extends IBusReport {
+  moderationFlag?: 'irrelevant' | 'inappropriate';
+}
+
 export interface IDatabase {
   connect(): Promise<void>;
 
@@ -103,7 +108,9 @@ export interface IDatabase {
   /** True when a subscription was removed. */
   deleteSubscription(userId: string, routeId: string): Promise<boolean>;
 
-  saveBusReport(report: IBusReport): Promise<IBusReport>;
+  findBusReport(id: string): Promise<IStoredBusReport | null>;
+
+  saveBusReport(report: IStoredBusReport): Promise<IStoredBusReport>;
 
   saveNotification(notification: INotification): Promise<INotification>;
 
