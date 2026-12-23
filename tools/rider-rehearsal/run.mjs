@@ -16,7 +16,7 @@ import { verifyMapTargets } from './map-targets.mjs';
 import { installMapFixture } from './map-fixture.mjs';
 import { apiFixture } from './feeds.mjs';
 import { socketFixture } from './socket-fixture.mjs';
-import { rehearseMissedUpdates } from './missed-updates.mjs';
+import { rehearseLiveReading, rehearseMissedUpdates } from './missed-updates.mjs';
 import { rehearseMyPlaces } from './my-places.mjs';
 import { openFromMenu, zoomMap } from './map-menus.mjs';
 import { rehearseDepartureWatch } from './departure-watch.mjs';
@@ -728,10 +728,7 @@ try {
     }
   );
   await step('UC17 Read and dismiss a foreground notification', async () => {
-    socket.notify();
-    await page.locator('.live-notif-card').waitFor();
-    await click('.live-notif-dismiss');
-    await page.locator('.live-notif-card').waitFor({ state: 'hidden' });
+      await rehearseLiveReading({ page, socket, capture });
   });
   await step('UC17-A4 Reconnect and review missed updates once', async () => {
     await rehearseMissedUpdates({ page, socket, origin, capture });

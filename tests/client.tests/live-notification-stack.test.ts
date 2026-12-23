@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { LiveNotificationStack } from '../../client/scripts/components/live-notification-stack';
+import { showToast } from '../../client/scripts/utils/toast';
 import type { INotification } from '../../common/transit.interface';
 
 const fixture = (id = 'n1'): INotification => ({
@@ -26,10 +27,158 @@ beforeEach(() => {
 });
 afterEach(() => {
   stack.destroy();
+  document
+    .querySelector<HTMLButtonElement>('.toast-notification button')
+    ?.click();
   jest.restoreAllMocks();
   jest.useRealTimers();
 });
 const cards = () => document.querySelectorAll<HTMLElement>('.live-notif-card');
+const message = () =>
+  document.querySelector<HTMLElement>('.toast-notification');
+const waiting = () =>
+  document.querySelector('.live-notif-container')!.hasAttribute('data-waiting');
+
+test('missed updates wait for a focused confirmation and get their full reading interval', () => {
+  showToast('Report submitted.');
+  const close = message()!.querySelector('button')!;
+  close.focus();
+  stack.showSummary([fixture(), fixture('n2')]);
+  expect(waiting()).toBe(true);
+  expect(document.activeElement).toBe(close);
+  hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  jest.advanceTimersByTime(40_000);
+  hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  jest.advanceTimersByTime(15_000);
+  expect(cards()).toHaveLength(1);
+  expect(waiting()).toBe(true);
+  expect(
+    document.querySelector('.live-notif-announcer')!.textContent
+  ).toContain('2 missed updates');
+  const region = document.querySelector('.live-notif-announcer')!;
+  const observer = new MutationObserver(() => {});
+  observer.observe(region, {
+    childList: true,
+    characterData: true,
+    subtree: true
+  });
+  close.click();
+  expect(observer.takeRecords()).toHaveLength(0);
+  observer.disconnect();
+  expect(waiting()).toBe(false);
+  jest.advanceTimersByTime(9999);
+  expect(cards()[0].textContent).toContain('2 missed updates');
+  jest.advanceTimersByTime(1);
+  expect(cards()).toHaveLength(0);
+});
+
+test('an interrupting toast preserves the remaining reading time of an update', () => {
+  stack.show(fixture());
+  jest.advanceTimersByTime(18_000);
+  showToast('Saved');
+  expect(waiting()).toBe(true);
+  jest.advanceTimersByTime(5000);
+  expect(message()).toBeNull();
+  expect(waiting()).toBe(false);
+  jest.advanceTimersByTime(11_999);
+  expect(cards()).toHaveLength(1);
+  jest.advanceTimersByTime(1);
+  expect(cards()).toHaveLength(0);
+});
+
+test('a focused alert center link protects the live card and only the latest confirmation is shown', () => {
+  stack.show(fixture());
+  const link = document.querySelector<HTMLAnchorElement>('.live-notif-all')!;
+  link.focus();
+  showToast('First');
+  showToast('Latest');
+  expect(waiting()).toBe(false);
+  expect(document.activeElement).toBe(link);
+  expect(message()!.hidden).toBe(true);
+  jest.advanceTimersByTime(8000);
+  expect(message()!.textContent).toContain('Latest');
+  link.blur();
+  expect(message()!.hidden).toBe(false);
+  expect(waiting()).toBe(true);
+  jest.advanceTimersByTime(4999);
+  expect(message()).not.toBeNull();
+  jest.advanceTimersByTime(1);
+  expect(message()).toBeNull();
+  expect(waiting()).toBe(false);
+});
+
+test('waiting live cards stay bounded, respect mutes and never return after teardown', () => {
+  showToast('Saved');
+  for (const id of ['1', '2', '3', '4']) stack.show(fixture(id));
+  expect(cards()).toHaveLength(3);
+  expect(waiting()).toBe(true);
+  stack.forgetRoute('61C');
+  expect(cards()).toHaveLength(0);
+  stack.showSummary([fixture('5')]);
+  stack.destroy();
+  jest.advanceTimersByTime(6000);
+  expect(message()).toBeNull();
+  expect(cards()).toHaveLength(0);
+  expect(jest.getTimerCount()).toBe(0);
+});
+
+test('releasing a live stack while hovered frees the waiting feedback', () => {
+  stack.show(fixture());
+  document
+    .querySelector('.live-notif-container')!
+    .dispatchEvent(new Event('pointerenter'));
+  showToast('Ready');
+  expect(message()!.hidden).toBe(true);
+  stack.destroy();
+  expect(message()!.hidden).toBe(false);
+  jest.advanceTimersByTime(5000);
+  expect(message()).toBeNull();
+});
+
+test('a touchscreen tap without a pointer leave does not keep the confirmation open', () => {
+  showToast('Report sent');
+  stack.showSummary([fixture()]);
+  const toast = message()!;
+  toast.dispatchEvent(
+    Object.assign(new Event('pointerenter'), { pointerType: 'touch' })
+  );
+  // Mobile Safari may also synthesize compatibility mouse events.
+  toast.dispatchEvent(new MouseEvent('mouseenter'));
+  jest.advanceTimersByTime(5000);
+  expect(message()).toBeNull();
+  expect(waiting()).toBe(false);
+  expect(cards()).toHaveLength(1);
+});
+
+test('unmounting while the history link has focus releases the waiting toast once', () => {
+  stack.show(fixture());
+  document.querySelector<HTMLAnchorElement>('.live-notif-all')!.focus();
+  showToast('Ready');
+  expect(message()!.hidden).toBe(true);
+  stack.destroy();
+  expect(message()!.hidden).toBe(false);
+  expect(jest.getTimerCount()).toBe(1);
+  jest.advanceTimersByTime(5000);
+  expect(message()).toBeNull();
+});
+
+test('closing one card and moving the pointer away releases the latest confirmation', () => {
+  stack.show(fixture());
+  stack.show(fixture('2'));
+  const live = document.querySelector('.live-notif-container')!;
+  live.dispatchEvent(new Event('pointerenter'));
+  showToast('Saved');
+  cards()[0].querySelector('button')!.click();
+  expect(message()!.hidden).toBe(true);
+  live.dispatchEvent(new Event('pointerleave'));
+  expect(message()!.hidden).toBe(false);
+  expect(waiting()).toBe(true);
+  jest.advanceTimersByTime(5000);
+  expect(cards()).toHaveLength(1);
+  expect(waiting()).toBe(false);
+});
 
 test('renders safe actionable rider information and a polite announcement', () => {
   stack.show(fixture());

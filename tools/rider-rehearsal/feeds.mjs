@@ -179,7 +179,8 @@ export function apiFixture() {
           stopId: stop.stopId,
           routeId: '61C',
           vid: '4100',
-          predictedArrivalTime: Date.now() + minutes * 60000,
+          // A 2:50 arrival rounds to 3 min, the same as the estimated walk.
+          predictedArrivalTime: Date.now() + minutes * 60000 - (minutes === 3 ? 10_000 : 0),
           isDelayed: false
         }))
       );

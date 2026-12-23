@@ -572,6 +572,14 @@ body {
 .live-notif-items {
   display: grid;
 }
+/* Keep the polite announcement available while the visual message waits. */
+.live-notif-container[data-waiting] {
+  display: contents;
+}
+.live-notif-container[data-waiting] :is(.live-notif-items, .live-notif-all),
+.toast-notification[hidden] {
+  display: none;
+}
 .live-notif-card {
   position: relative;
   padding: 18px;
@@ -813,10 +821,10 @@ body {
   /* A status message must never intercept Apply/Cancel on a bottom sheet. */
   body:has(.map-popup) > .toast-notification,
   body:has(.map-popup) > .live-notif-container {
-    top: calc(134px + env(safe-area-inset-top, 0px));
+    top: calc(124px + env(safe-area-inset-top, 0px));
     bottom: auto;
   }
-  body:has(.toggle-filter-panel.visible, .route-selector-panel.visible, > .live-notif-container) > .toast-notification {
+  body:has(.toggle-filter-panel.visible, .route-selector-panel.visible) > .toast-notification {
     top: calc(58px + env(safe-area-inset-top, 0px));
     bottom: auto;
     max-height: 62px;

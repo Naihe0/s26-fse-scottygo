@@ -1,4 +1,5 @@
 import { mapIcon } from '../utils/map-icon';
+import { syncFeedbackVisibility } from '../utils/feedback-visibility';
 /** Search routes and stops through GET /search without interrupting map navigation. */
 import { MapStateManager } from '../state/map-state';
 import type { IRoute, IStop } from '../../../common/transit.interface';
@@ -70,6 +71,7 @@ export class TransitSearch extends HTMLElement {
   disconnectedCallback(): void {
     this.unsubscribe?.();
     this.cancelSearch();
+    syncFeedbackVisibility();
     document.removeEventListener('click', this.handleOutsideClick);
     this.removeEventListener('focusout', this.handleFocusOut);
   }
@@ -84,6 +86,7 @@ export class TransitSearch extends HTMLElement {
     if (!query) {
       this.preferredType = 'All';
       this.hideDropdown();
+      if (this.searchInput === document.activeElement) this.offerStartingPoints();
       return;
     }
     this.scheduleSearch(query);
@@ -398,12 +401,17 @@ export class TransitSearch extends HTMLElement {
       : '#ffffff';
   }
 
+  private offerStartingPoints(): void {
+    this.dispatchEvent(new CustomEvent('searchFocusEmpty', { bubbles: true }));
+  }
+
   private clearSearch(): void {
     this.setSelection(null);
     this.dispatchEvent(
       new CustomEvent('search', { detail: { query: '' }, bubbles: true })
     );
-    this.searchInput?.focus();
+    if (this.searchInput === document.activeElement) this.offerStartingPoints();
+    else this.searchInput?.focus();
   }
 
   /** Synchronize navigation without emitting another search or moving focus. */
@@ -477,10 +485,7 @@ export class TransitSearch extends HTMLElement {
       const query = this.searchInput?.value.trim() ?? '';
       if (!this.dropdown?.hidden && this.getOptions().length) return;
       if (query) this.scheduleSearch(query, 0);
-      else
-        this.dispatchEvent(
-          new CustomEvent('searchFocusEmpty', { bubbles: true })
-        );
+      else this.offerStartingPoints();
     });
     this.querySelectorAll<HTMLButtonElement>('[data-search-type]').forEach(
       (button) => {
@@ -517,16 +522,20 @@ export class TransitSearch extends HTMLElement {
   }
 
   private showDropdown(): void {
-    if (this.dropdown) this.dropdown.hidden = false;
+    if (this.dropdown?.hidden) {
+      this.dropdown.hidden = false;
+      syncFeedbackVisibility();
+    }
     this.searchInput?.setAttribute('aria-expanded', 'true');
   }
 
   private hideDropdown(): void {
     this.cancelSearch();
     this.resetActiveOption();
-    if (this.dropdown) {
+    if (this.dropdown && !this.dropdown.hidden) {
       this.dropdown.hidden = true;
       this.dropdown.setAttribute('aria-busy', 'false');
+      syncFeedbackVisibility();
     }
     this.searchInput?.setAttribute('aria-expanded', 'false');
   }

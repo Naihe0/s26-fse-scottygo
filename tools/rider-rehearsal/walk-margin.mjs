@@ -11,6 +11,11 @@ export async function rehearseWalkMargins(page, fixture, capture) {
     /3 min walk from chosen start/
   );
   assert.deepEqual(await readTones(), ['short', 'spare', 'spare']);
+  assert.equal(await hints.first().innerText(), 'May miss it');
+  assert.equal(
+    await popup.getByRole('button', { name: /May miss it/ }).count(),
+    1
+  );
   assert.equal(
     await popup.locator('[aria-pressed="true"][data-key]').count(),
     0

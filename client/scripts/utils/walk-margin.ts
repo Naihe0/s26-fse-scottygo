@@ -44,8 +44,15 @@ export function walkMargins(
       remaining <= 0
     )
       return null;
-    const spare = Math.floor(remaining / MINUTE - walk.minutes);
-    if (spare < 0) return { tone: 'short', label: 'Walk takes longer' };
+    const marginMs = remaining - walk.minutes * MINUTE;
+    // A deficit under a minute can display the same rounded time on both
+    // sides. Preserve the warning without declaring a close call impossible.
+    if (marginMs < 0)
+      return {
+        tone: 'short',
+        label: marginMs > -MINUTE ? 'May miss it' : 'Walk takes longer'
+      };
+    const spare = Math.floor(marginMs / MINUTE);
     if (spare < 2) return { tone: 'tight', label: 'Tight walk' };
     return { tone: 'spare', label: '~' + spare + ' min spare' };
   });

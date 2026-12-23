@@ -1,5 +1,42 @@
 import assert from 'node:assert/strict';
 
+// Test the control in its initial position. An automated click alone could
+// wait for the toast to expire and silently miss a five-second obstruction.
+async function verifySearchAccess(page) {
+  const input = page.locator('#transit-search-input');
+  const available = await input.evaluate((el) => {
+    const { left, width, top, height } = el.getBoundingClientRect();
+    return [0.1, 0.5, 0.9].every(
+      (x) =>
+        document.elementFromPoint(left + x * width, top + height / 2) === el
+    );
+  });
+  assert.ok(available, 'Map search is blocked by a message');
+}
+
+export async function rehearseLiveReading({ page, socket, capture }) {
+  const close = page.getByRole('button', { name: 'Dismiss message' });
+  const phone = page.viewportSize().width <= 600;
+  if (phone) await page.locator('.toast-notification [role="status"]').tap();
+  else await close.focus();
+  socket.notify();
+  const card = page.locator('.live-notif-card');
+  await card.waitFor({ state: 'attached' });
+  assert.equal(
+    await card.isVisible(),
+    false,
+    'The report confirmation goes first'
+  );
+  await verifySearchAccess(page);
+  await capture('confirmation');
+  if (!phone) await close.press('Enter');
+  await card.waitFor({ timeout: phone ? 6500 : 1000 });
+  await verifySearchAccess(page);
+  await capture('notice-live');
+  await page.locator('.live-notif-dismiss').click();
+  await card.waitFor({ state: 'hidden' });
+}
+
 export async function rehearseMissedUpdates({ page, socket, origin, capture }) {
   const feed = origin + '/notifications/notifications';
   let missed;
@@ -27,27 +64,48 @@ export async function rehearseMissedUpdates({ page, socket, origin, capture }) {
   };
   await page.route(feed, handle);
   try {
+    // Arrive back during another confirmation, keeping it focused until
+    // the catch-up read finishes. The summary must retain its reading time.
+    const input = page.locator('#transit-search-input');
+    await input.click();
+    if (await input.inputValue()) await input.fill('');
+    await capture('starting-point');
+    await page.locator('[data-campus]').click();
+    const toast = page.locator('.toast-notification');
+    await toast.waitFor();
+    await input.click();
+    if (await input.inputValue()) await input.fill('');
+    await page.locator('[data-close-start]').waitFor();
+    assert.equal(await toast.isVisible(), false);
+    await page.locator('[data-close-start]').click();
+    await toast.waitFor({ timeout: 1000 });
+    // A deliberate origin change clears the previous selection. Reopen the
+    // platform to test the confirmation, summary and directions on one map.
+    await input.fill('7117');
+    await page.locator('.search-result-stop[data-stop-id="7117"]').click();
+    await page.locator('#map-popup .stop-arrival-board').waitFor();
+    const close = page.getByRole('button', { name: 'Dismiss message' });
+    await close.focus();
     await socket.waitForSubscribers('61C', 1);
     socket.interrupt();
     const summary = page.locator('.live-notif-summary');
-    await summary.waitFor({ timeout: 11_000 });
+    await summary.waitFor({ state: 'attached', timeout: 11_000 });
     assert.equal(requests, 1);
     assert.equal(await page.locator('.live-notif-card').count(), 1);
+    assert.equal(await summary.isVisible(), false);
+    const announcer = page.locator('.live-notif-container').getByRole('status');
+    assert.match(await announcer.innerText(), /2 missed updates/);
+    assert.ok(await close.evaluate((node) => node === document.activeElement));
+    await verifySearchAccess(page);
+    await capture('away-waiting');
+    await close.press('Enter');
+    await summary.waitFor({ timeout: 1000 });
+    await verifySearchAccess(page);
     assert.match(await summary.innerText(), /2 missed updates/);
     await capture('away');
-    const toast = await page.locator('.toast-notification').boundingBox();
-    if (toast) {
-      const card = await summary.boundingBox();
-      assert.ok(
-        toast.y + toast.height <= card.y ||
-          card.y + card.height <= toast.y ||
-          toast.x + toast.width <= card.x ||
-          card.x + card.width <= toast.x,
-        `Confirmation must not cover the summary (${toast.y} + ${toast.height} vs ${card.y})`
-      );
-    }
+    assert.equal(await page.locator('.toast-notification').count(), 0);
     const actions = await page
-      .locator('#map-popup .map-popup__actions')
+      .locator('#map-popup .map-popup__stop-actions')
       .first()
       .boundingBox();
     const card = await summary.boundingBox();

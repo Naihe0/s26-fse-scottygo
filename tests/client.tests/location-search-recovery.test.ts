@@ -4,6 +4,7 @@ import '../../client/scripts/components/location-search';
 import type { ILocationSearchElement } from '../../client/scripts/components/location-search';
 import { MapStateManager } from '../../client/scripts/state/map-state';
 import { toggleSavedStop } from '../../client/scripts/utils/rider-shortcuts';
+import { showToast } from '../../client/scripts/utils/toast';
 
 const key = 'scottygo:planned-location:v2:user%3Alocation-search-rider';
 
@@ -37,6 +38,27 @@ function mount() {
   search.open();
   return { search, reset, selected };
 }
+
+test('the origin picker suspends a confirmation until the list is closed', () => {
+  jest.useFakeTimers();
+  try {
+    showToast('Saved');
+    const toast = document.querySelector<HTMLElement>('.toast-notification')!;
+    const { search } = mount();
+    expect(toast.hidden).toBe(true);
+    jest.advanceTimersByTime(10_000);
+    expect(toast.isConnected).toBe(true);
+    search.querySelector<HTMLButtonElement>('[data-close-start]')!.click();
+    expect(toast.hidden).toBe(false);
+    jest.advanceTimersByTime(4999);
+    expect(toast.isConnected).toBe(true);
+    jest.advanceTimersByTime(1);
+    expect(toast.isConnected).toBe(false);
+  } finally {
+    document.querySelector<HTMLButtonElement>('.toast-notification button')?.click();
+    jest.useRealTimers();
+  }
+});
 
 test('saved-place picker returns coordinates without changing the current trip or GPS eligibility', () => {
   const state = MapStateManager.getInstance();

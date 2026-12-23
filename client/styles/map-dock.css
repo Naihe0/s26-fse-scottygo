@@ -190,7 +190,8 @@
 }
 
 /* Results are what the rider is looking at: nothing at the bottom covers them. */
-.search-bar:has(.search-dropdown:not([hidden])) {
+.search-bar:has(.search-dropdown:not([hidden])),
+location-search:has(.location-search-dropdown:not([hidden])) {
   z-index: 510;
 }
 

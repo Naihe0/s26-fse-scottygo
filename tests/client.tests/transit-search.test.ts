@@ -52,6 +52,19 @@ describe('transit search feedback and keyboard navigation', () => {
     document.body.innerHTML = '';
     jest.useRealTimers();
   });
+  test('clearing a focused search offers starting points once and navigation stays quiet', () => {
+    const offer = jest.fn();
+    component.addEventListener('searchFocusEmpty', offer);
+    type('7117');
+    type('');
+    expect(offer).toHaveBeenCalledTimes(1);
+    type('61C');
+    component.querySelector<HTMLButtonElement>('#search-clear-btn')!.click();
+    expect(offer).toHaveBeenCalledTimes(2);
+    component.setSelection(null);
+    expect(offer).toHaveBeenCalledTimes(2);
+  });
+
   function type(value: string): void {
     input.value = value;
     input.dispatchEvent(new Event('input'));

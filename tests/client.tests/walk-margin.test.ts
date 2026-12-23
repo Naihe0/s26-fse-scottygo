@@ -46,6 +46,23 @@ test('walk margin uses the actual seconds left, not the rounded-up countdown', (
   expect(walkMargins([trip(300)], gps, now, now + 1000)[0]?.tone).toBe('tight');
 });
 
+test.each([
+  [120, 'Walk takes longer', 'short'],
+  [121, 'May miss it', 'short'],
+  [179, 'May miss it', 'short'],
+  [180, 'Tight walk', 'tight'],
+  [299, 'Tight walk', 'tight'],
+  [300, '~2 min spare', 'spare']
+] as const)(
+  'walk margin at %i seconds distinguishes a rounded tie',
+  (seconds, label, tone) => {
+    expect(walkMargins([trip(seconds)], gps, now, now)[0]).toEqual({
+      label,
+      tone
+    });
+  }
+);
+
 test('walk margin is independent of route order and never assumes a matching destination', () => {
   const unordered = [trip(750), trip(180), trip(510, '71D')];
   expect(walkMargins(unordered, gps, now, now).map((h) => h?.tone)).toEqual([

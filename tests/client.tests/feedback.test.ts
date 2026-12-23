@@ -167,11 +167,11 @@ test('toast waits while hovered or focused and allows manual dismissal without l
   const trigger = document.activeElement;
   showToast('Saved');
   const toast = document.querySelector<HTMLElement>('.toast-notification')!;
-  toast.dispatchEvent(new Event('mouseenter'));
+  toast.dispatchEvent(new Event('pointerenter'));
   jest.advanceTimersByTime(6000);
   expect(toast.isConnected).toBe(true);
   toast.querySelector<HTMLButtonElement>('button')!.focus();
-  toast.dispatchEvent(new Event('mouseleave'));
+  toast.dispatchEvent(new Event('pointerleave'));
   jest.advanceTimersByTime(6000);
   expect(toast.isConnected).toBe(true);
   toast.querySelector<HTMLButtonElement>('button')!.click();

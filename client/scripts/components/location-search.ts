@@ -1,4 +1,5 @@
 import { mapIcon } from '../utils/map-icon';
+import { syncFeedbackVisibility } from '../utils/feedback-visibility';
 /**
  * Location Search Component
  * Choose between GPS, a searched place, the map center, campus or a saved
@@ -165,6 +166,7 @@ export class LocationSearch
   open(): void {
     if (this.dropdown) {
       this.dropdown.hidden = false;
+      syncFeedbackVisibility();
       this.hidePlacesSearch();
       this.updateCurrentLocationDisplay();
       const state = this.stateManager.getState();
@@ -257,8 +259,9 @@ export class LocationSearch
   }
 
   close(): void {
-    if (this.dropdown) {
+    if (this.dropdown && !this.dropdown.hidden) {
       this.dropdown.hidden = true;
+      syncFeedbackVisibility();
       this.hidePlacesSearch();
     }
     const chosen = this.onChosen;

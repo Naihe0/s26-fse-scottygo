@@ -1,5 +1,9 @@
 import type { INotification } from '../../../common/transit.interface';
 import {
+  FEEDBACK_CHANGED,
+  syncFeedbackVisibility
+} from '../utils/feedback-visibility';
+import {
   appendLinkedText,
   formatNotificationTime,
   notificationTopics,
@@ -147,7 +151,8 @@ export class LiveNotificationStack {
     card
       .querySelector('button')!
       .addEventListener('click', () => this.remove(entry, true));
-    card.addEventListener('pointerenter', () => {
+    card.addEventListener('pointerenter', (event) => {
+      if (event.pointerType === 'touch') return;
       entry.hovered = true;
       this.pause(entry);
     });
@@ -178,9 +183,16 @@ export class LiveNotificationStack {
     this.entries.forEach((entry) => clearTimeout(entry.timer));
     this.entries = [];
     this.seen.clear();
-    this.container?.remove();
+    this.unmount();
+  }
+
+  private unmount(): void {
+    // Losing focus during removal can synchronously trigger releaseIfEmpty.
+    const container = this.container;
     this.container = null;
     this.announcer = null;
+    container?.remove();
+    syncFeedbackVisibility();
   }
 
   private getContainer(): HTMLElement {
@@ -195,6 +207,26 @@ export class LiveNotificationStack {
     document.body.append(container);
     this.container = container;
     this.announcer = container.querySelector('.live-notif-announcer');
+    container.addEventListener(FEEDBACK_CHANGED, this.onVisibilityChange);
+    container.addEventListener('pointerenter', (event) => {
+      if (event.pointerType === 'touch') return;
+      container.setAttribute('data-reading', '');
+      syncFeedbackVisibility();
+    });
+    container.addEventListener('pointerleave', () => {
+      container.removeAttribute('data-reading');
+      syncFeedbackVisibility();
+    });
+    container.addEventListener('focusin', syncFeedbackVisibility);
+    container.addEventListener('focusout', (event) => {
+      if (
+        event.relatedTarget instanceof Node &&
+        container.contains(event.relatedTarget)
+      )
+        return;
+      this.releaseIfEmpty();
+    });
+    syncFeedbackVisibility();
     return container;
   }
 
@@ -257,6 +289,7 @@ export class LiveNotificationStack {
       entry.timer !== undefined ||
       entry.focused ||
       entry.hovered ||
+      this.container?.hasAttribute('data-waiting') ||
       document.hidden
     )
       return;
@@ -274,15 +307,18 @@ export class LiveNotificationStack {
         ?.focus();
     }
     entry.card.remove();
+    this.releaseIfEmpty();
+  }
+
+  private releaseIfEmpty(): void {
     // Keep the history action while focused; otherwise an empty stack needs no space.
+    if (!this.container) return;
     if (
       !this.entries.length &&
-      !this.container?.contains(document.activeElement)
-    ) {
-      this.container?.remove();
-      this.container = null;
-      this.announcer = null;
-    }
+      !this.container.contains(document.activeElement)
+    )
+      this.unmount();
+    else syncFeedbackVisibility();
   }
 
   private announce(message: string): void {
@@ -290,8 +326,10 @@ export class LiveNotificationStack {
   }
 
   private readonly onVisibilityChange = (): void => {
+    const paused =
+      document.hidden || this.container?.hasAttribute('data-waiting');
     this.entries.forEach((entry) =>
-      document.hidden ? this.pause(entry) : this.resume(entry)
+      paused ? this.pause(entry) : this.resume(entry)
     );
   };
 }
