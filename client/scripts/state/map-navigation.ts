@@ -113,8 +113,8 @@ export class MapNavigationCoordinator {
     this.dependencies.invalidateRendering();
   }
 
-  resume(): void {
+  resume({ keepSelection = false } = {}): void {
     this.disposed = false;
-    void this.restore();
+    if (!keepSelection) void this.restore();
   }
 }

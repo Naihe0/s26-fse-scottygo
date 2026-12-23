@@ -137,7 +137,7 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 
 **Alternate flows.**
 
-- **UC04-A1 — GPS fails or recovers.** Deny permission, simulate timeout/unavailable service, or remove an earlier permission. Read the location feedback, retry with its available action/location control, allow permission in browser and device settings, then retry. A new valid fix replaces the fallback and enables GPS-dependent actions. An unsupported browser has no retryable GPS implementation.
+- **UC04-A1 — GPS fails or recovers.** Open a shared stop with location denied. Check the **GPS blocked** button in the header and use the stop, search and arrival controls without dismissing anything. Open the button for settings help, then close it with × or Escape. Return from another tab with permission still denied and check that the details stay closed. Allow location in both browser and device settings, then choose **Try again** in location help. A valid fix removes the warning and restores GPS-dependent actions while the selected stop remains open. Use the recenter control to move to your location. Also check the distinct timeout, unavailable and unsupported states. Unsupported browsers offer a starting point without a retry button.
 - **UC04-A2 — Plan elsewhere.** In Starting point choose **Set a different location**, search **Search for a location**, and choose a Places result. Alternatively choose **Use CMU campus** or **Use map center**. The planned marker, current-start label, Nearby and Directions use the chosen point. Map center uses the position at selection time.
 - **UC04-A3 — Start at a saved platform or return to GPS.** With a saved stop, choose it under **Start at a saved stop**, then **Use stop**. Reopen Starting point to confirm it. Choose **Current Location** to return to GPS, retrying permission if needed. A chosen place never grants GPS report eligibility.
 
@@ -814,7 +814,7 @@ Directions shows the walking path, distance, duration and estimated arrival at t
 
 Your location uses a distinct high-contrast marker and accuracy treatment. Recenter explicitly requests a closer view; ordinary GPS updates do not repeatedly take over your chosen zoom or interrupt a selected stop or active directions.
 
-Location feedback distinguishes blocked permission, timeout, unavailable position, and unsupported browser. The map remains usable. **Try again** restarts location acquisition; the blocked-permission message offers expandable settings help. Browser-level permission and the device's location permission both need to allow access. A successful retry clears the feedback and restores location-dependent actions. The app cannot override a device setting itself.
+The header shows **GPS blocked**, **GPS timeout**, **No GPS fix** or **No GPS** when location fails in the background. Tap the status to open recovery options, including a manual starting point. A failed recenter request opens help directly. **Try again** keeps the current stop selected. A successful fix removes the status. Blocked permission has extra settings guidance because both browser and device permissions need to allow access.
 
 On phones, controls and sheets use the available viewport and safe-area spacing. Keyboard focus, touch targets, wrapping text, and reduced motion are supported. Desktop browser tests at phone dimensions do not replace acceptance on a physical iPhone.
 

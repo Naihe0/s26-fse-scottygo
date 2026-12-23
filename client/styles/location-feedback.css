@@ -1,3 +1,63 @@
+.location-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid rgb(255 255 255 / 45%);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 10%);
+  color: white;
+  font: inherit;
+  font-size: clamp(13px, .8125rem, 20px);
+  font-weight: 600;
+  line-height: 1.05;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.location-status + .app-page-context,
+.location-feedback[hidden] {
+  display: none;
+}
+.location-status[role='status'] {
+  border-color: transparent;
+  background: transparent;
+  cursor: default;
+}
+button.location-status::after {
+  content: '';
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.location-status[aria-expanded='true']::after {
+  transform: translateY(2px) rotate(225deg);
+}
+button.location-status:is(:hover, [aria-expanded='true']) {
+  background: #fff;
+  color: var(--app-brand-strong);
+}
+.location-status:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+@media (max-width: 768px) {
+  .app-header .location-status { margin-left: auto; }
+  .location-status ~ .app-primary-nav + .menu-icon { margin-left: 0; }
+}
+@media (max-width: 340px) {
+  .app-header:has(.location-status) .app-brand { gap: 5px; font-size: 18px; }
+  .location-status { padding: 0 7px; }
+}
+@media (min-width: 769px) and (max-width: 900px) {
+  .location-status ~ .app-primary-nav .app-primary-nav__item { padding-inline: 7px; }
+}
+
 .location-feedback {
   position: absolute;
   top: 76px;
@@ -127,5 +187,12 @@
 @media (max-width: 480px) {
   .location-feedback {
     padding: 18px;
+  }
+}
+
+@media (max-height: 500px) {
+  .location-feedback {
+    top: 8px;
+    max-height: calc(100% - 16px);
   }
 }

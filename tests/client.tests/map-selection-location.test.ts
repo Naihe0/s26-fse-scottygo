@@ -229,6 +229,49 @@ test.each([1, 2, 3])('GPS failure %i leaves the shared stop visible instead of c
   expect(mockDirections.updateUserLocation).toHaveBeenLastCalledWith(null);
 });
 
+test('retry from shared stop help keeps the stop, URL and viewport when GPS recovers', async () => {
+  document.body.insertAdjacentHTML('afterbegin', '<app-header><span class="app-page-context">Map</span></app-header>');
+  await start();
+  const deny = () => attempts.at(-1)!.error({ code: 1 } as GeolocationPositionError);
+  const help = () => document.querySelector<HTMLElement>('#location-feedback')!;
+  const retry = () => help().querySelector<HTMLButtonElement>('.location-feedback__retry')!.click();
+  mockMap.setCenter.mockClear();
+  mockURL.setSelectedStop.mockClear();
+  mockTracker.cancelFollow.mockClear();
+  deny();
+  expect(help().hidden).toBe(true);
+  document.querySelector<HTMLButtonElement>('.location-status')!.click();
+  retry();
+  deny();
+  expect(help().hidden).toBe(false);
+  help().querySelector<HTMLButtonElement>('.location-feedback__dismiss')!.click();
+  window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  deny();
+  expect(help().hidden).toBe(true);
+  document.querySelector<HTMLButtonElement>('.location-status')!.click();
+  retry();
+  attempts.at(-1)!.success(fix());
+  expect(document.querySelector('.location-status')).toBeNull();
+  expect(help()).toBeNull();
+  expect(mockURL.setSelectedStop).not.toHaveBeenCalled();
+  expect(mockTracker.cancelFollow).not.toHaveBeenCalled();
+  expect(mockMap.setCenter).not.toHaveBeenCalled();
+  expect(state.getState().currentLocation).toEqual(gpsCenter);
+});
+
+test('a new selection keeps a delayed recenter error in the header', async () => {
+  document.body.insertAdjacentHTML('afterbegin', '<app-header><span class="app-page-context">Map</span></app-header>');
+  await start();
+  document.dispatchEvent(new Event('recenter'));
+  attempts.at(-1)!.error({ code: 1 } as GeolocationPositionError);
+  const help = () => document.querySelector<HTMLElement>('#location-feedback')!;
+  expect(help().hidden).toBe(false);
+  document.dispatchEvent(new Event('recenter'));
+  document.dispatchEvent(new CustomEvent('searchSelectStop', { detail: { stop } }));
+  attempts.at(-1)!.error({ code: 1 } as GeolocationPositionError);
+  expect(help().hidden).toBe(true);
+});
+
 test('a shared stop takes viewport priority over an older persisted planned location', async () => {
   const oldPlace = { lat: 40.46, lng: -79.96 };
   state.setPlannedLocation(oldPlace, 'Saved home');
@@ -239,6 +282,17 @@ test('a shared stop takes viewport priority over an older persisted planned loca
   expect(state.getState().plannedLocation).toEqual(oldPlace);
   attempts[0].success(fix());
   expect(mockMap.setCenter).toHaveBeenLastCalledWith(stopCenter);
+});
+
+test.each(['recenter', 'locationReset'])('%s explicitly leaves a stop and ends following to refocus', async (event) => {
+  await start();
+  mockTracker.cancelFollow.mockClear();
+  mockURL.setSelectedStop.mockClear();
+  document.dispatchEvent(new Event(event));
+  expect(mockURL.setSelectedStop).toHaveBeenCalledWith(null);
+  expect(mockTracker.cancelFollow).toHaveBeenCalledTimes(1);
+  attempts.at(-1)!.success(fix());
+  expect(mockMap.setCenter).toHaveBeenLastCalledWith(gpsCenter);
 });
 
 test('explicit recenter obtains a fresh fix and focuses the rider after selecting a stop', async () => {

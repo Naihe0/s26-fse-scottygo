@@ -16,6 +16,7 @@ import { verifyMapTargets } from './map-targets.mjs';
 import { installMapFixture } from './map-fixture.mjs';
 import { installSimulatedLocationClock } from './webkit-gps.mjs';
 import { rehearseStopReadability } from './stop-readability.mjs';
+import { rehearseLocationRecovery } from './location-recovery.mjs';
 import { apiFixture } from './feeds.mjs';
 import { socketFixture } from './socket-fixture.mjs';
 import { rehearseLiveReading, rehearseMissedUpdates } from './missed-updates.mjs';
@@ -221,6 +222,9 @@ try {
   );
   await step('UC07-A1 Read a full platform name and route colours from GPS', async () => {
     await rehearseStopReadability(page, fixture, capture);
+  });
+  await step('UC04-A1 Read a shared stop without GPS and retry in place', async () => {
+    await rehearseLocationRecovery(context, origin, fixture);
   });
   await go('/auth');
   await step(

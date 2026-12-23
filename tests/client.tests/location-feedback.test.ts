@@ -1,7 +1,8 @@
 /** @jest-environment jsdom */
 import {
   clearLocationFeedback,
-  showLocationFeedback
+  showLocationFeedback,
+  showLocationProgress
 } from '../../client/scripts/components/location-feedback';
 import type { LocationFailure } from '../../client/scripts/services/geolocation-controller';
 
@@ -12,6 +13,15 @@ const dismiss = () =>
   document.querySelector<HTMLButtonElement>('.location-feedback__dismiss')!;
 const help = () =>
   document.querySelector<HTMLDetailsElement>('.location-feedback__help')!;
+
+function withHeader(): HTMLButtonElement {
+  document.body.insertAdjacentHTML(
+    'afterbegin',
+    '<app-header><span class="app-page-context">Map</span></app-header>'
+  );
+  showLocationFeedback('denied', jest.fn());
+  return document.querySelector<HTMLButtonElement>('.location-status')!;
+}
 
 beforeEach(() => {
   document.body.innerHTML =
@@ -60,6 +70,114 @@ test('shows recovery guidance only for denied access and keeps it collapsed', ()
   showLocationFeedback('timeout', jest.fn());
   expect(help().hidden).toBe(true);
   expect(help().open).toBe(false);
+});
+
+test('passive failures leave the map interactive and update a single header button', () => {
+  const other = document.getElementById('elsewhere')!;
+  other.focus();
+  const button = withHeader();
+  expect(button.textContent).toBe('GPS blocked');
+  expect(button.getAttribute('aria-controls')).toBe(card()?.id);
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  expect(card()?.hidden).toBe(true);
+  expect(document.activeElement).toBe(other);
+  for (const [failure, label] of [
+    ['timeout', 'GPS timeout'], ['unavailable', 'No GPS fix'], ['unsupported', 'No GPS']
+  ] as const) {
+    showLocationFeedback(failure, jest.fn());
+    expect(button.textContent).toBe(label);
+    expect(card()?.hidden).toBe(true);
+  }
+  expect(document.querySelectorAll('.location-status')).toHaveLength(1);
+  button.click();
+  expect(retry().hidden).toBe(true);
+  expect(help().hidden).toBe(true);
+});
+
+test('help expands explicitly, closes on Escape and stays closed on another denial', () => {
+  const button = withHeader();
+  button.click();
+  expect(document.activeElement).toBe(dismiss());
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  help().open = true;
+  retry().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect(card()?.hidden).toBe(true);
+  expect(help().open).toBe(false);
+  expect(document.activeElement).toBe(button);
+  showLocationFeedback('denied', jest.fn());
+  expect(card()?.hidden).toBe(true);
+  showLocationProgress();
+  expect(document.querySelector('.location-status')?.textContent).toBe('Finding GPS…');
+  showLocationFeedback('denied', jest.fn());
+  expect(card()?.hidden).toBe(false);
+  dismiss().click();
+  expect(card()?.hidden).toBe(true);
+  expect(document.activeElement).toBe(document.querySelector('.location-status'));
+  clearLocationFeedback();
+  expect(button.isConnected).toBe(false);
+  expect(document.activeElement?.id).toBe('recenter-btn');
+});
+
+test.each(['pointerdown', 'keydown', 'focusin', 'input'])(
+  'a newer %s leaves a delayed error collapsed',
+  (event) => {
+    withHeader();
+    showLocationProgress();
+    document.getElementById('elsewhere')!.dispatchEvent(new Event(event, { bubbles: true }));
+    showLocationFeedback('denied', jest.fn());
+    expect(card()?.hidden).toBe(true);
+    expect(document.querySelector('.location-status')?.textContent).toBe('GPS blocked');
+    expect(document.activeElement).not.toBe(dismiss());
+  }
+);
+
+test('expanded recovery help pauses toasts until the panel is closed', () => {
+  const button = withHeader();
+  const toast = document.createElement('div');
+  toast.className = 'toast-notification';
+  document.body.append(toast);
+  button.click();
+  expect(toast.hidden).toBe(true);
+  dismiss().click();
+  expect(toast.hidden).toBe(false);
+  button.click();
+  clearLocationFeedback();
+  expect(toast.hidden).toBe(false);
+});
+
+test('tapping or tabbing away dismisses the explanation without taking focus', () => {
+  const button = withHeader();
+  const other = document.getElementById('elsewhere')!;
+  button.click();
+  other.focus();
+  expect(card()?.hidden).toBe(true);
+  expect(document.activeElement).toBe(other);
+  button.click();
+  retry().dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  expect(card()?.hidden).toBe(false);
+  other.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  expect(card()?.hidden).toBe(true);
+  button.click();
+  button.click();
+  expect(card()?.hidden).toBe(true);
+});
+
+test('replacing the header or map removes stale controls and listeners', () => {
+  const old = withHeader();
+  old.click();
+  card()!.remove();
+  showLocationFeedback('denied', jest.fn());
+  const current = document.querySelector<HTMLButtonElement>('.location-status')!;
+  expect(current).not.toBe(old);
+  expect(old.isConnected).toBe(false);
+  old.click();
+  expect(card()?.hidden).toBe(true);
+  current.click();
+  expect(card()?.hidden).toBe(false);
+  current.remove();
+  showLocationFeedback('denied', jest.fn());
+  expect(document.querySelectorAll('#location-feedback')).toHaveLength(1);
+  expect(card()?.hidden).toBe(true);
 });
 
 test('retry removes the card before invoking the callback synchronously', () => {

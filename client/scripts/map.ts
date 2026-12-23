@@ -93,7 +93,9 @@ import {
   type LocationFailure
 } from './services/geolocation-controller';
 import {
+  cancelPendingLocationHelp,
   showLocationFeedback,
+  showLocationProgress,
   clearLocationFeedback
 } from './components/location-feedback';
 
@@ -142,6 +144,7 @@ function cancelSharedStop(): void {
   sharedStopRevision++;
   sharedStopNavigation?.cancel();
   recenterOnNextFix = false;
+  cancelPendingLocationHelp();
 }
 
 // Store user/initial location for recenter functionality
@@ -422,12 +425,23 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
           void sharedStopNavigation?.open(stopId);
       });
     });
-    window.addEventListener('pagehide', () => {
+    let cachedStopView: string | null = null;
+    window.addEventListener('pagehide', (event) => {
+      cachedStopView = event.persisted && parseStopLink() && predictions.hasActiveSelection
+        ? window.location.hash
+        : null;
       cancelSharedStop();
       mapNavigation.stop();
     });
     window.addEventListener('pageshow', (event) => {
-      if (event.persisted) mapNavigation.resume();
+      if (!event.persisted) return;
+      // A cached stop already owns a board that refreshes on visibilitychange.
+      // Rendering the default view here would discard it and its selected buses.
+      const keepSelection = cachedStopView === window.location.hash &&
+        getSessionUserId(getToken()) === pageAccountId &&
+        !!document.querySelector('#map-popup .stop-arrival-board');
+      cachedStopView = null;
+      mapNavigation.resume({ keepSelection });
     });
     synchronizeFilterControls();
 
@@ -978,13 +992,11 @@ export function requestUserLocation(retry = false): void {
   else locationController.start();
 }
 
-function retryUserLocation(): void {
-  cancelSharedStop();
-  urlSyncManager.setSelectedStop(null);
-  vehicleTracker.cancelFollow();
-  clearLocationFeedback();
-  recenterOnNextFix = true;
-  showToast('Finding your location…');
+function retryUserLocation(recenter = true): void {
+  // Only the recenter and reset controls explicitly leave the current stop.
+  // Retrying from location help should restore GPS without moving the map.
+  showLocationProgress();
+  recenterOnNextFix = recenter;
   requestUserLocation(true);
 }
 
@@ -1057,7 +1069,11 @@ function handleLocationFailure(kind: LocationFailure): void {
       centerOnCmuCampus();
     }
   }
-  showLocationFeedback(kind, retryUserLocation, hadLocation && !permissionLost);
+  showLocationFeedback(
+    kind,
+    () => retryUserLocation(false),
+    hadLocation && !permissionLost
+  );
 }
 
 async function useCurrentLocation(): Promise<void> {

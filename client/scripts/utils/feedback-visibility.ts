@@ -10,9 +10,9 @@ export function syncFeedbackVisibility(): void {
     'body > .live-notif-container'
   );
   if (!live && !toast) return;
-  // A user choosing a platform or a starting point needs the entire list.
+  // Keep all choices and recovery actions reachable on short screens.
   const choosing = !!document.querySelector(
-    'transit-search #search-dropdown:not([hidden]), location-search .location-search-dropdown:not([hidden])'
+    'transit-search #search-dropdown:not([hidden]), location-search .location-search-dropdown:not([hidden]), #location-feedback:not([hidden])'
   );
   const reading =
     !!live &&

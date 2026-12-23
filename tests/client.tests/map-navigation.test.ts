@@ -92,6 +92,18 @@ describe('map navigation ownership and history', () => {
     expect(history.length).toBe(initialLength + 2);
   });
 
+  test('resuming a cached selection preserves the board and unlocks the next navigation', async () => {
+    coordinator.stop();
+    coordinator.resume({ keepSelection: true });
+    expect(render).not.toHaveBeenCalled();
+    await coordinator.commit({ selectedRouteId: '61A' });
+    expect(rendered).toHaveBeenCalledWith('61A');
+    coordinator.stop();
+    coordinator.resume();
+    await flush();
+    expect(rendered).toHaveBeenCalledTimes(2);
+  });
+
   test('an older render cannot complete a newer route selection or open its popup', async () => {
     const old = deferred<boolean>();
     let oldGuard!: () => boolean;
