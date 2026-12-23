@@ -13,6 +13,57 @@ async function assertCyanBadge(badge) {
   assert.deepEqual(colors, ['rgb(0, 255, 255)', 'rgb(0, 0, 0)']);
 }
 
+// Playwright's locator.click() scrolls a clipped target into view. Inspect the
+// untouched layout first, including a word that fits only at full card width.
+async function checkExpandedHeader(page, card) {
+  const style = await page.addStyleTag({
+    content: 'html { font-size: 200% !important; }'
+  });
+  try {
+    const result = await card.evaluate(async (node) => {
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      );
+      const box = node.getBoundingClientRect();
+      const controls = [...node.querySelectorAll('.map-popup__header button')];
+      const rects = controls.map((button) => button.getBoundingClientRect());
+      const fits = rects.every((rect, i) => {
+        const hit = document.elementFromPoint(
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2
+        );
+        return (
+          rect.width >= 44 &&
+          rect.height >= 44 &&
+          rect.left >= box.left &&
+          rect.right <= box.right &&
+          rect.top >= box.top &&
+          rect.bottom <= box.bottom &&
+          (!i || rects[i - 1].right <= rect.left) &&
+          controls[i].contains(hit)
+        );
+      });
+      const title = node.querySelector('#map-stop-name').firstChild;
+      const start = title.textContent.indexOf('MOREWOOD');
+      const word = document.createRange();
+      word.setStart(title, start);
+      word.setEnd(title, start + 'MOREWOOD'.length);
+      return {
+        ready: controls.length === 3 && fits,
+        wordLines: word.getClientRects().length,
+        horizontalOverflow: node.scrollWidth > node.clientWidth + 1
+      };
+    });
+    assert.deepEqual(result, {
+      ready: true,
+      wordLines: 1,
+      horizontalOverflow: false
+    });
+  } finally {
+    await style.evaluate((element) => element.remove());
+  }
+}
+
 export async function rehearseStopReadability(page, fixture, capture) {
   const viewport = page.viewportSize();
   const card = page.locator('#map-popup');
@@ -74,7 +125,12 @@ export async function rehearseStopReadability(page, fixture, capture) {
     await toggle.focus();
     await toggle.press('Enter');
     assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(await toggle.getAttribute('aria-label'), 'Collapse stop name');
     assert.ok(await fits(), 'Full name must be readable');
+    if (viewport.width <= 600) await checkExpandedHeader(page, card);
+    assert.ok(
+      await toggle.evaluate((button) => button === document.activeElement)
+    );
     const gap = await card.evaluate((node) => {
       const control = node.querySelector('.map-popup__name-toggle');
       const style = getComputedStyle(control);
@@ -129,6 +185,7 @@ export async function rehearseStopReadability(page, fixture, capture) {
     await page.locator('.map-popup-tab[data-type="stop"]').click();
     await toggle.waitFor();
     assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(await toggle.getAttribute('aria-label'), 'Collapse stop name');
     await toggle.click();
     assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
     await card.getByRole('button', { name: 'Close', exact: true }).click();

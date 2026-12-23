@@ -193,7 +193,8 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 **Alternate flows.**
 
 - **UC07-A1 — Resolve similar results.** Search an exact public ID and confirm it precedes partial matches. For identical names, compare platform IDs and distance when an origin exists before selecting.
-  - Read the full platform name on the stop card. Names wrap to two lines. When a name still needs more room, tap the title or use **Show full stop name**. Minimize and reopen the card, then choose **Collapse stop name**. Compare route IDs on light and dark backgrounds in search, arrivals, route cards, minimized route chips and walking directions.
+  - Read the full platform name on the stop card. Names wrap to two lines. If the name is clipped, tap it or use **Show full stop name** to read it across the width of the card. With large text, swipe to the last arrival and back to the top. **Collapse**, **Minimize** and **Close** stay together above the expanded name. Minimize and reopen the card to confirm the name stays expanded, then choose **Collapse**.
+  - Compare route IDs on light and dark backgrounds in search, arrivals, route cards, minimized route chips and walking directions.
 - **UC07-A2 — Use the keyboard or clear.** Use arrow keys and Enter to open the active result. Escape dismisses results. **Clear search** removes the query and resets the result view; focusing an empty query opens Starting point (UC04).
 - **UC07-A3 — Handle delayed/empty searches.** Type rapidly with replies arriving out of order; only the newest query's results should be offered. A no-match message permits editing. On a failed lookup choose **Try again**; success replaces the error without reopening a dismissed search.
 

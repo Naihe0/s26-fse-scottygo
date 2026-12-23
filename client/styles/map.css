@@ -979,7 +979,7 @@ input:checked + .slider:before {
   font-size: 0.9375rem;
   line-height: 1.25;
 }
-.map-popup__stop-name:has(button:not([hidden])) .map-popup__title {
+.map-popup__stop-name:has(button[aria-expanded='false']:not([hidden])) .map-popup__title {
   padding-inline-end: 23px;
 }
 .map-popup__name-toggle:not([hidden]) {
@@ -1000,6 +1000,9 @@ input:checked + .slider:before {
   font-size: 18px;
   cursor: pointer;
 }
+.map-popup__name-toggle[aria-expanded='false'] span {
+  display: none;
+}
 .map-popup__name-toggle[aria-expanded='true'] svg {
   transform: rotate(180deg);
 }
@@ -1007,17 +1010,37 @@ input:checked + .slider:before {
   outline-width: 2px;
   outline-offset: 1px;
 }
-.map-popup__stop-name:has([aria-expanded='true']) {
-  margin-bottom: 8px;
-}
-.map-popup__stop-name:has([aria-expanded='true']) .map-popup__title {
-  display: block;
-  overflow: visible;
-}
-/* A very long expanded name must scroll away to reach the arrivals. */
+/* Put expanded controls above the name. Centering them beside a tall label
+   can move Close below the card's edge even when scrolled all the way up.
+   Let both rows scroll away so the final departure remains reachable. */
 .map-popup__header:has(.map-popup__name-toggle[aria-expanded='true']) {
   position: relative;
   top: auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 44px 44px;
+  padding-top: 5px;
+  margin-bottom: 8px;
+}
+.map-popup__stop-name:has([aria-expanded='true']) {
+  display: contents;
+}
+.map-popup__stop-name:has([aria-expanded='true']) .map-popup__title {
+  display: block;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  overflow: visible;
+}
+.map-popup__name-toggle[aria-expanded='true'] {
+  position: static;
+  transform: none;
+  height: 44px;
+  justify-content: flex-start;
+  gap: 4px;
+  font: inherit;
+  font-weight: 600;
+}
+.map-popup__header:has(.map-popup__name-toggle[aria-expanded='true']) :is(.map-popup__minimize, .map-popup__close) {
+  margin: 0;
 }
 
 .map-popup__subheader {

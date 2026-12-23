@@ -111,7 +111,7 @@ export function createMapPopup(
          <strong class="map-popup__title" id="map-stop-name">${escapeHtml(titleText)}</strong>
          <button type="button" class="map-popup__name-toggle" hidden
            aria-label="Show full stop name" aria-controls="map-stop-name"
-           aria-expanded="false">${mapIcon('expand_more')}</button>
+           aria-expanded="false">${mapIcon('expand_more')}<span>Collapse</span></button>
        </div>`
     : `<strong class="map-popup__title">${escapeHtml(titleText)}</strong>`;
   header.innerHTML = `
