@@ -730,7 +730,7 @@ describe('live vehicle freshness and polling lifecycle', () => {
       'Estimated · GPS 0s ago'
     );
     expect(document.querySelector('.bus-popup__next-stop')?.textContent).toBe(
-      'Next stop #123'
+      'Next stop · Stop 123'
     );
     expect(details.querySelector('.bus-reported-speed')?.textContent).toBe(
       '11.2 mph'

@@ -85,6 +85,19 @@ transit-search .search-result-meta {
   font-size: 12px;
 }
 
+/* Which way the buses go: the only difference between stops on one corner. */
+transit-search .search-result-direction {
+  color: #344052;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+transit-search .search-start__change {
+  color: #9c1028;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 transit-search .search-result-arrow {
   flex-shrink: 0;
   font-size: 18px;
@@ -142,6 +155,16 @@ transit-search .search-announcement {
 @media (max-width: 768px) {
   transit-search #transit-search-input {
     font-size: 16px;
+  }
+  /* Results also take the room below the map menu button. */
+  transit-search .search-dropdown {
+    right: -58px;
+  }
+}
+
+@media (max-width: 360px) {
+  transit-search .search-result-arrow {
+    display: none;
   }
 }
 

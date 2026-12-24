@@ -1,6 +1,23 @@
 /** @jest-environment jsdom */
 import { TransitSearch } from '../../client/scripts/components/transit-search';
 import '../../client/scripts/components/transit-search';
+import { transitApiService } from '../../client/scripts/services/transit-api.service';
+import { MapStateManager } from '../../client/scripts/state/map-state';
+import {
+  recordRecentRoute,
+  recordRecentStop,
+  renameShortcut,
+  toggleSavedStop
+} from '../../client/scripts/utils/rider-shortcuts';
+import type { IStop } from '../../common/transit.interface';
+
+jest.mock('../../client/scripts/services/transit-api.service', () => ({
+  transitApiService: { getNearbyStops: jest.fn() }
+}));
+const nearby = jest.mocked(transitApiService.getNearbyStops);
+const state = MapStateManager.getInstance();
+/** Rounded so ranking by distance does not need the rider's exact position. */
+const campus = '&lat=40.443&lon=-79.944';
 
 const mockFetch = jest.fn();
 async function flush(): Promise<void> {
@@ -42,6 +59,10 @@ describe('transit search feedback and keyboard navigation', () => {
     jest.useFakeTimers();
     global.fetch = mockFetch;
     mockFetch.mockReset();
+    nearby.mockReset().mockResolvedValue(null);
+    localStorage.clear();
+    state.resetPlannedLocationToCurrent();
+    state.setGpsUnavailable();
     document.body.innerHTML = '<transit-search></transit-search>';
     component = document.querySelector('transit-search')!;
     input = component.querySelector('input')!;
@@ -52,17 +73,184 @@ describe('transit search feedback and keyboard navigation', () => {
     document.body.innerHTML = '';
     jest.useRealTimers();
   });
-  test('clearing a focused search offers starting points once and navigation stays quiet', () => {
-    const offer = jest.fn();
-    component.addEventListener('searchFocusEmpty', offer);
+  const suggestions = () =>
+    [...component.querySelectorAll('[role="option"]')].map((option) =>
+      option.textContent!.replace(/\s+/g, ' ').trim()
+    );
+  const reopen = () => {
+    press('Escape');
+    input.click();
+  };
+  const platform = (
+    stopId: string,
+    stopName: string,
+    lat = 40.444,
+    destinations = ['Downtown', 'Oakland']
+  ): IStop => ({
+    stopId,
+    stopName,
+    lat,
+    lon: -79.9436,
+    routes: ['61C'],
+    destinations,
+    dtradd: [],
+    dtrrem: []
+  });
+
+  test('clearing a focused search brings suggestions back and navigation stays quiet', () => {
     type('7117');
     type('');
-    expect(offer).toHaveBeenCalledTimes(1);
+    expect(dropdown.hidden).toBe(false);
+    expect(suggestions()).toEqual([
+      'Starting point CMU Campus · default area Change'
+    ]);
     type('61C');
+    expect(suggestions()).toEqual([]);
     component.querySelector<HTMLButtonElement>('#search-clear-btn')!.click();
-    expect(offer).toHaveBeenCalledTimes(2);
+    expect(suggestions()).toHaveLength(1);
     component.setSelection(null);
-    expect(offer).toHaveBeenCalledTimes(2);
+    expect(dropdown.hidden).toBe(true);
+    expect(suggestions()).toEqual([]);
+  });
+
+  test('an empty search offers saved stops, then what the rider opened lately', async () => {
+    toggleSavedStop(platform('2', 'Fifth Ave at Craig', 40.45));
+    toggleSavedStop(platform('1', 'Forbes Ave at Morewood', 40.444));
+    renameShortcut('stop', '1', 'Class');
+    recordRecentStop(platform('1', 'Forbes Ave at Morewood', 40.444));
+    recordRecentStop(
+      platform('3', 'Forbes Ave at Murray', 40.438, ['Waterfront'])
+    );
+    recordRecentRoute('61C', 'McKeesport-Homestead');
+    state.setCurrentLocation({ lat: 40.4433, lng: -79.9436 });
+    const chooseStop = jest.fn();
+    const chooseRoute = jest.fn();
+    component.addEventListener('searchSelectStop', chooseStop);
+    component.addEventListener('searchSelectRoute', chooseRoute);
+    nearby.mockClear();
+    reopen();
+    await flush();
+    expect(
+      [...component.querySelectorAll('[role="group"]:not([hidden])')].map(
+        (group) => group.getAttribute('aria-label')
+      )
+    ).toEqual(['Starting point', 'Saved stops', 'Recent']);
+    expect(
+      [...component.querySelectorAll<HTMLElement>('[role="option"]')].map(
+        ({ dataset }) => dataset.stopId ?? dataset.routeId ?? 'start'
+      )
+    ).toEqual(['start', '1', '2', '61C', '3']);
+    const [, saved] = component.querySelectorAll('[role="option"]');
+    expect(saved.querySelector('.search-result-name')!.textContent).toBe(
+      'Class'
+    );
+    expect(saved.querySelector('.search-result-direction')!.textContent).toBe(
+      'To Downtown, Oakland'
+    );
+    expect(saved.querySelector('.search-result-meta')!.textContent).toBe(
+      'Stop 1 · ~2 min walk'
+    );
+    // Enter alone must not open something the rider did not pick.
+    press('Enter');
+    expect(chooseStop).not.toHaveBeenCalled();
+    press('ArrowDown');
+    press('ArrowDown');
+    press('Enter');
+    // Looked up again by ID: a stored stop can be out of date.
+    expect(chooseStop.mock.calls[0][0].detail).toEqual({ stopId: '1' });
+    expect(dropdown.hidden).toBe(true);
+    input.click();
+    component.querySelector<HTMLElement>('[data-route-id="61C"]')!.click();
+    expect(chooseRoute.mock.calls[0][0].detail).toEqual({ routeId: '61C' });
+    expect(nearby).not.toHaveBeenCalled();
+  });
+
+  test('a rider with nothing saved gets the nearest stops, never over what they type', async () => {
+    let resolve!: (value: Awaited<ReturnType<typeof nearby>>) => void;
+    nearby.mockReturnValue(
+      new Promise((done) => {
+        resolve = done;
+      })
+    );
+    const found = {
+      center: { lat: 40.4433, lon: -79.9436 },
+      radiusMeters: 1000,
+      expandedRadiusApplied: false,
+      stops: ['7117', '4407'].map((id) => ({
+        stop: platform(id, `Forbes ${id}`),
+        distanceMeters: 100,
+        walkMinutesEstimate: 2,
+        routesServingStop: ['61C']
+      }))
+    };
+    const choose = jest.fn();
+    component.addEventListener('searchSelectStop', choose);
+    reopen();
+    expect(suggestions()).toHaveLength(1);
+    const signal = nearby.mock.lastCall![3]!.signal!;
+    type('61');
+    expect(signal.aborted).toBe(true);
+    resolve(found);
+    await flush();
+    expect(component.querySelector('[data-stop-id]')).toBeNull();
+    nearby.mockResolvedValue(found);
+    type('');
+    await flush();
+    expect(suggestions()).toHaveLength(3);
+    // The default area says nothing about how far the rider has to walk.
+    expect(
+      component.querySelector('[data-stop-id="7117"]')!.textContent
+    ).not.toContain('walk');
+    component.querySelector<HTMLElement>('[data-stop-id="7117"]')!.click();
+    expect(choose.mock.calls[0][0].detail.stop.stopName).toBe('Forbes 7117');
+  });
+
+  test('the first suggestion changes the starting point instead of searching', () => {
+    state.setPlannedLocation({ lat: 40.44, lng: -79.94 }, 'Hunt Library');
+    const change = jest.fn();
+    component.addEventListener('chooseStartingPoint', change);
+    reopen();
+    expect(suggestions()[0]).toContain('Hunt Library');
+    component.querySelector<HTMLElement>('[data-start]')!.click();
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(dropdown.hidden).toBe(true);
+  });
+
+  test('a matching stop says which way it goes and how far it is to walk', async () => {
+    const found = (stopId: string, extra: object) => ({
+      ...platform(stopId, 'Forbes Ave at Morewood'),
+      ...extra
+    });
+    const shuttleId = 'b4004f8c-a56b-4f1f-8f69-2d72c39a9fcf';
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        payload: {
+          routes: [],
+          stops: [
+            found('4407', { destinations: ['Downtown', 'Oakland', 'Airport'] }),
+            found(shuttleId, { destinations: undefined, lat: 40.6 })
+          ]
+        }
+      })
+    });
+    state.setPlannedLocation({ lat: 40.444, lng: -79.9466 }, 'Hunt Library');
+    await search('forbes');
+    expect(mockFetch.mock.lastCall![0]).toBe(
+      '/search?q=forbes&lat=40.444&lon=-79.947'
+    );
+    const [near, far] = component.querySelectorAll('[role="option"]');
+    expect(near.querySelector('.search-result-direction')!.textContent).toBe(
+      'To Downtown, Oakland and more'
+    );
+    expect(near.querySelector('.search-result-meta')!.textContent).toBe(
+      'Stop 4407 · ~4 min walk from chosen start'
+    );
+    expect(far.querySelector('.search-result-direction')).toBeNull();
+    expect(far.querySelector('.search-result-meta')!.textContent).toBe(
+      'CMU Shuttle stop · 17.3 km away'
+    );
+    expect(far.textContent).not.toContain('b4004f8c');
   });
 
   function type(value: string): void {
@@ -92,7 +280,7 @@ describe('transit search feedback and keyboard navigation', () => {
     jest.advanceTimersByTime(220);
     await flush();
     expect(mockFetch).toHaveBeenCalledTimes(1);
-    expect(mockFetch.mock.calls[0][0]).toBe('/search?q=61D');
+    expect(mockFetch.mock.calls[0][0]).toBe('/search?q=61D' + campus);
     expect(dropdown.getAttribute('aria-busy')).toBe('false');
   });
 
@@ -118,8 +306,8 @@ describe('transit search feedback and keyboard navigation', () => {
     expect(signal.aborted).toBe(true);
     resolve(response('Old result'));
     await flush();
-    expect(dropdown.hidden).toBe(true);
-    expect(input.getAttribute('aria-expanded')).toBe('false');
+    expect(component.textContent).not.toContain('Old result');
+    expect(component.querySelectorAll('[role="option"]')).toHaveLength(1);
     expect(input.value).toBe('');
   });
 
@@ -410,7 +598,7 @@ describe('transit search feedback and keyboard navigation', () => {
     await flush();
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(mockFetch.mock.calls[0][0]).toBe(
-      `/search?q=${encodeURIComponent('匹兹堡')}`
+      `/search?q=${encodeURIComponent('匹兹堡')}` + campus
     );
   });
 

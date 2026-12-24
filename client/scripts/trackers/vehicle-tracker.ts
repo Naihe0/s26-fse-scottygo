@@ -39,6 +39,7 @@ import { requireAccount } from '../utils/account-gate';
 import { getToken } from '../services/session';
 import { haversineMeters, METERS_PER_MILE } from '../../../common/geo';
 import { publicStopPath } from '../utils/public-stop-path';
+import { stopNumberLabel } from '../utils/stop-label';
 import { routeMapUrl } from '../utils/alert-content';
 
 // Read the shared server cache frequently; this does not poll the agency per rider.
@@ -1557,6 +1558,9 @@ export class VehicleTracker {
       if (estimated && !fresh)
         explanation.textContent += ' Reporting needs a fresher GPS update.';
     }
+    const stopLabel =
+      vehicle.currentStopId &&
+      (reportedStop?.stopName || stopNumberLabel(vehicle.currentStopId));
     const nextStop = popup.querySelector<HTMLAnchorElement>(
       '.bus-popup__next-stop'
     );
@@ -1570,9 +1574,7 @@ export class VehicleTracker {
             : vehicle.currentStatus === 'IN_TRANSIT_TO'
               ? 'Next stop'
               : 'Reported stop';
-      nextStop.textContent = vehicle.currentStopId
-        ? `${prefix} #${vehicle.currentStopId}${reportedStop ? ' · ' + reportedStop.stopName : ''}`
-        : '';
+      nextStop.textContent = stopLabel ? `${prefix} · ${stopLabel}` : '';
       const link = publicStopPath(vehicle.currentStopId ?? '');
       if (link) nextStop.href = link;
       else nextStop.removeAttribute('href');
@@ -1614,9 +1616,7 @@ export class VehicleTracker {
         vehicle.speed >= 0
           ? `${(vehicle.speed * (this.speedUnit === 'mph' ? 2.23694 : 3.6)).toFixed(1)} ${this.speedUnit}`
           : 'Not reported',
-      '.bus-reported-stop': vehicle.currentStopId
-        ? `#${vehicle.currentStopId}`
-        : 'Not reported',
+      '.bus-reported-stop': stopLabel || 'Not reported',
       '.bus-gps-clock':
         sourceTime === null ? 'Not reported' : gpsClock.format(sourceTime),
       '.bus-relative-distance':

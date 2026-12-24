@@ -1,6 +1,7 @@
 import type { ILatLng } from '../../../common/map.interface';
 import type { IStop } from '../../../common/transit.interface';
 import { isStopSaved, toggleSavedStop } from '../utils/rider-shortcuts';
+import { stopNumberLabel } from '../utils/stop-label';
 
 /** A separate action so saving never opens the stop or resets the list. */
 export function nearbySaveButton(stop: IStop): HTMLButtonElement {
@@ -9,7 +10,7 @@ export function nearbySaveButton(stop: IStop): HTMLButtonElement {
   button.className = 'nearby-stop-save';
   button.setAttribute(
     'aria-label',
-    'Save stop ' + stop.stopName + ' (#' + stop.stopId + ')'
+    `Save stop ${stop.stopName}, ${stopNumberLabel(stop.stopId)}`
   );
   const sync = (saved: boolean): void => {
     button.textContent = saved ? 'Saved' : 'Save';

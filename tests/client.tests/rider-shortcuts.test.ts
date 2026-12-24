@@ -183,6 +183,14 @@ describe('My places rider shortcut interactions', () => {
     );
   });
 
+  test('a saved stop says which way its buses go before its routes and number', () => {
+    toggleSavedStop({ ...stop, destinations: ['Downtown', 'Oakland'] });
+    element.open();
+    expect(
+      element.querySelector('.rider-shortcuts__row')!.textContent
+    ).toContain('To Downtown, Oakland · 61C · Stop 123');
+  });
+
   test('lets a rider nickname a saved stop and restore its official name without changing the map or sharing ID', () => {
     toggleSavedStop(stop);
     element.open();

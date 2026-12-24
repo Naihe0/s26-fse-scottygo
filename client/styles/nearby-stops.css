@@ -24,6 +24,7 @@ nearby-stops-panel {
   font-size: 18px;
 }
 .nearby-stops__sheet {
+  --sheet-pad: 18px;
   position: fixed;
   inset: auto auto calc(90px + env(safe-area-inset-bottom, 0px)) 20px;
   margin: 0;
@@ -32,7 +33,7 @@ nearby-stops-panel {
   max-height: calc(100dvh - 180px - env(safe-area-inset-bottom, 0px));
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 18px;
+  padding: var(--sheet-pad);
   box-sizing: border-box;
   border: 1px solid #dbe6e9;
   border-radius: 22px;
@@ -50,22 +51,24 @@ nearby-stops-panel [hidden] {
   background: #102c3a30;
 }
 .nearby-stops__header {
+  position: sticky;
+  z-index: 2;
+  top: calc(-1 * var(--sheet-pad));
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  align-items: flex-start;
+  gap: 8px;
+  margin: calc(-1 * var(--sheet-pad)) calc(-1 * var(--sheet-pad)) 0;
+  padding: var(--sheet-pad) var(--sheet-pad) 8px;
+  background: #fff;
+}
+.nearby-stops__header > div {
+  flex: 1;
+  min-width: 0;
 }
 .nearby-stops__header h2 {
-  font-size: 21px;
-  margin: 3px 0;
-  letter-spacing: -0.5px;
-}
-.nearby-stops__eyebrow {
   margin: 0;
-  color: #52757f;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 1.6px;
+  font-size: 21px;
+  letter-spacing: -0.5px;
 }
 .nearby-stops__sheet button {
   min-height: 44px;
@@ -73,18 +76,25 @@ nearby-stops-panel [hidden] {
   cursor: pointer;
   touch-action: manipulation;
 }
-.nearby-stops__sheet .nearby-stops__close {
-  min-width: 44px;
+.nearby-stops__header button {
+  flex: 0 0 44px;
   border: 0;
   border-radius: 50%;
   background: #eef4f5;
   color: #385660;
   font-size: 26px;
+  line-height: 1;
+}
+.nearby-stops__header [data-refresh] {
+  font-size: 20px;
+}
+.nearby-stops__header button:disabled {
+  color: #9aabb2;
+  cursor: default;
 }
 .nearby-stops__origin {
-  margin: 10px 0;
+  margin: 2px 0 0;
   color: #4d646e;
-  font-size: 13px;
 }
 .nearby-stops__area-actions {
   display: grid;
@@ -136,16 +146,22 @@ nearby-stops-panel [hidden] {
 .nearby-stops__scope {
   flex-wrap: wrap;
 }
-.nearby-stops__note,
-.nearby-stops__comparison {
-  color: #607480;
-  font-size: 11px;
-  line-height: 1.55;
+.nearby-stops__note {
+  color: #5a6d78;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.nearby-stops__summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding: 10px 2px;
+  color: #5a6d78;
+  line-height: 1.5;
 }
 .nearby-stops__status {
-  line-height: 1.5;
-  color: #385462;
-  font-weight: 500;
+  margin: 0;
 }
 .nearby-stops__retry {
   width: 100%;
@@ -157,118 +173,148 @@ nearby-stops-panel [hidden] {
   margin: 0;
   padding: 0;
 }
+.nearby-stops__list > li {
+  position: relative;
+}
 .nearby-stops__stop {
   display: grid;
   width: 100%;
-  gap: 6px;
-  text-align: left;
-  padding: 13px;
+  gap: 4px;
+  padding: 12px;
   border: 1px solid #dde7eb;
   border-radius: 14px;
   background: #fafcfc;
   color: inherit;
+  text-align: left;
 }
 .nearby-stops__stop:hover {
   border-color: #78a7b3;
   background: #f0f7f8;
 }
+/* Only the first line shares its row with the save button. */
 .nearby-stops__stop strong {
-  font-size: 13px;
-  line-height: 1.45;
+  min-height: 30px;
+  padding-right: 62px;
+  font-size: 14px;
+  line-height: 1.35;
 }
-.nearby-stops__distance {
-  color: #5a707b;
+.nearby-stops__distance,
+.nearby-stops__routes,
+.nearby-stops__direction,
+.nearby-stops__empty {
+  color: #566a75;
+  line-height: 1.4;
+}
+.nearby-stops__routes:empty {
+  display: none;
+}
+.nearby-stops__departures {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0;
+}
+.nearby-stops__departure {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.nearby-stops__departure .map-popup__route-badge {
+  min-width: 0;
+  font-weight: 700;
+}
+.nearby-stops__departure small {
+  color: #566a75;
   font-size: 12px;
 }
-.nearby-stops__routes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+.nearby-stops__departure time {
+  color: #14505f;
+  font-weight: 700;
+  white-space: nowrap;
 }
-.nearby-stops__routes > span {
-  padding: 3px 6px;
-  border-radius: 5px;
-  background: #eaf0f3;
-  color: #475c68;
-  font-size: 10px;
-}
-.nearby-stops__arrival {
-  color: #246074;
-  font-size: 12px;
-  line-height: 1.45;
-}
-.nearby-stops__walk-note {
-  display: block;
-  margin-top: 4px;
-  padding-left: 8px;
-  border-left: 2px solid #77ada4;
-  color: #315c53;
+/* Listed for riders who are closer than the estimate, never the main choice. */
+.nearby-stops__departure.is-missed > :not(.map-popup__route-badge) {
+  color: #64747e;
+  font-weight: 400;
 }
 nearby-stops-panel button:focus-visible {
   outline: 3px solid #2563eb;
   outline-offset: 2px;
+}
+/* Held sideways, the list needs the full height. */
+@media (max-height: 500px) {
+  .nearby-stops__sheet {
+    --sheet-pad: 14px;
+    left: max(12px, env(safe-area-inset-left, 0px));
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 24px - env(safe-area-inset-bottom, 0px));
+  }
 }
 @media (max-width: 600px) {
   .nearby-stops__sheet {
     left: 12px;
     bottom: calc(12px + env(safe-area-inset-bottom, 0px));
     width: calc(100vw - 24px);
-    max-height: calc(100dvh - 108px - env(safe-area-inset-bottom, 0px));
-    padding: 16px;
+    max-height: calc(100dvh - 76px - env(safe-area-inset-bottom, 0px));
+    --sheet-pad: 14px;
     border-radius: 22px;
   }
 }
 
 .nearby-stops__settings {
-  margin: 8px 0;
   border-block: 1px solid #dbe6e9;
 }
-.nearby-stops__settings summary,
-.nearby-stops__transfers summary {
+.nearby-stops__settings[open] {
+  padding-bottom: 10px;
+}
+.nearby-stops__sheet summary {
+  display: flex;
   box-sizing: border-box;
+  align-items: center;
+  gap: 8px;
   min-height: 44px;
-  padding: 12px 4px;
+  padding: 8px 2px;
   cursor: pointer;
   font-weight: 600;
+  list-style: none;
 }
-.nearby-stops__settings summary .nearby-stops__origin,
-.nearby-stops__settings summary [data-settings-summary] {
-  color: #4d646e;
-  font-size: 12px;
-  font-weight: 400;
+.nearby-stops__sheet summary::-webkit-details-marker {
+  display: none;
 }
-.nearby-stops__settings summary .nearby-stops__origin {
-  margin-left: 4px;
+.nearby-stops__settings summary .map-icon {
+  flex: 0 0 auto;
+  color: #52757f;
+  font-size: 18px;
 }
-.nearby-stops__tools {
-  display: flex;
-  align-items: stretch;
-  gap: 6px;
+.nearby-stops__settings summary .map-icon:last-child {
+  margin-left: auto;
 }
-.nearby-stops__tools input,
-.nearby-stops__tools button {
-  min-width: 0;
+.nearby-stops__settings[open] summary .map-icon:last-child {
+  transform: rotate(180deg);
+}
+.nearby-stops__settings input {
+  box-sizing: border-box;
+  width: 100%;
   min-height: 44px;
+  margin-bottom: 8px;
+  padding: 6px 10px;
   border: 1px solid #c4d6db;
   border-radius: 10px;
-  padding: 6px 8px;
   font-family: inherit;
-}
-.nearby-stops__tools input {
-  flex: 1;
-  width: 100%;
   font-size: 16px;
 }
-.nearby-stops__tools button {
-  color: #205466;
-  background: #f5f9fa;
-}
-.nearby-stops__transfers {
+.nearby-stops__shuttles {
   padding-inline: 12px;
   color: #205466;
 }
-.nearby-stops__transfers p {
+.nearby-stops__shuttles summary::after {
+  content: '▾';
+}
+.nearby-stops__shuttles p {
   margin: 0 0 10px;
+  line-height: 1.5;
 }
 .nearby-stops__setting {
   display: flex;
@@ -276,9 +322,10 @@ nearby-stops-panel button:focus-visible {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 4px 10px;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 .nearby-stops__setting select {
+  flex: 0 1 200px;
   min-height: 44px;
   max-width: 100%;
   border: 1px solid #c4d6db;
@@ -288,7 +335,8 @@ nearby-stops-panel button:focus-visible {
   font: inherit;
   font-size: 16px;
 }
-.nearby-stops__more, .nearby-stop-save {
+.nearby-stops__more,
+.nearby-stop-save {
   min-width: 44px;
   padding: 0 8px;
   color: #15566a;
@@ -297,9 +345,16 @@ nearby-stops-panel button:focus-visible {
   border-radius: 9px;
   font-weight: 600;
 }
-.nearby-stops__more { margin: 4px 0 10px; }
-.nearby-stops__list > li { position: relative; }
-.nearby-stops__stop { padding-right: 67px; }
-.nearby-stop-save { position: absolute; top: 5px; right: 6px; }
-.nearby-stop-save[aria-pressed="true"] { background: #dcefe9; color: #204e44; }
-.nearby-stops__comparison { margin: 4px 0; }
+.nearby-stops__more {
+  width: 100%;
+  margin-top: 10px;
+}
+.nearby-stop-save {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+}
+.nearby-stop-save[aria-pressed='true'] {
+  background: #dcefe9;
+  color: #204e44;
+}

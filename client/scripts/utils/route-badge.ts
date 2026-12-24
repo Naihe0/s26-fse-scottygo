@@ -1,3 +1,5 @@
+import { shortRouteLabel, type IRouteDisplayMeta } from './route-display';
+
 /** Pick the stronger black/white contrast using WCAG relative luminance.
  * Only opaque CSS hex colours are allowed in badge markup. */
 export function routeBadgeColors(value: string | undefined) {
@@ -25,4 +27,17 @@ export function routeBadgeColors(value: string | undefined) {
 export function routeBadgeStyle(value: string | undefined): string {
   const { backgroundColor, color } = routeBadgeColors(value);
   return `background-color:${backgroundColor};color:${color}`;
+}
+
+/** A route's short label on its own colour, the same in every list. */
+export function createRouteBadge(
+  routeId: string,
+  routes: (IRouteDisplayMeta & { color?: string })[]
+): HTMLElement {
+  const badge = document.createElement('span');
+  badge.className = 'map-popup__route-badge';
+  const color = routes.find((route) => route.id === routeId)?.color;
+  Object.assign(badge.style, routeBadgeColors(color));
+  badge.textContent = shortRouteLabel(routeId, routes);
+  return badge;
 }

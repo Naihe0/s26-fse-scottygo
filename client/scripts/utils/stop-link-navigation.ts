@@ -39,6 +39,7 @@ function readStop(value: unknown, expectedId: string): IStop | null {
           )
           .slice(0, 30)
       : [];
+  const destinations = strings(value.destinations);
   return {
     stopId: value.stopId,
     stopName: value.stopName.trim(),
@@ -46,7 +47,8 @@ function readStop(value: unknown, expectedId: string): IStop | null {
     lon: value.lon,
     routes: strings(value.routes),
     dtradd: strings(value.dtradd),
-    dtrrem: strings(value.dtrrem)
+    dtrrem: strings(value.dtrrem),
+    ...(destinations.length ? { destinations } : {})
   };
 }
 

@@ -8,6 +8,7 @@ import type {
 } from '../../../common/map.interface';
 import type { IStop, IDetour } from '../../../common/transit.interface';
 import { createStopIcon, stopDotSize } from '../utils/stop-icon';
+import { stopNumberLabel } from '../utils/stop-label';
 
 const SELECTED_STOP_ROUTE = '__selected_stop__';
 const SELECTED_STOP_DIRECTION = 'SELECTED';
@@ -442,7 +443,7 @@ export class RouteRenderer {
             id: `stop:${stopKey}`,
             kind: 'stop',
             label: stop.stopName,
-            detail: `Stop #${stop.stopId} · ${detail}`
+            detail: `${stopNumberLabel(stop.stopId)} · ${detail}`
           }
         });
         shared = {
@@ -544,7 +545,7 @@ export class RouteRenderer {
         id: `stop:${key}`,
         kind: 'stop',
         label: owner.stop.stopName,
-        detail: `Stop #${owner.stop.stopId} · ${detail}`
+        detail: `${stopNumberLabel(owner.stop.stopId)} · ${detail}`
       });
     }
   }

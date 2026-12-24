@@ -14,6 +14,7 @@ import {
   refreshRouteStopActions
 } from './route-stop-actions';
 import { focusInMenu } from '../utils/map-menu';
+import { stopNumberLabel } from '../utils/stop-label';
 import { subscribeRiderShortcuts } from '../utils/rider-shortcuts';
 
 export interface RouteExplorerConfiguration {
@@ -351,7 +352,7 @@ export class RouteExplorer extends HTMLElement {
       )!;
       context.hidden = !navigation?.stop;
       context.textContent = navigation?.stop
-        ? `Connection at ${navigation.stop.stopName} · Stop ${navigation.stop.stopId}. Check the listed direction.`
+        ? `Connection at ${navigation.stop.stopName} · ${stopNumberLabel(navigation.stop.stopId)}. Check the listed direction.`
         : '';
       this.querySelector<HTMLElement>('.route-explorer__body')!.scrollTop = 0;
       this.resetBusTools();
@@ -663,7 +664,7 @@ export class RouteExplorer extends HTMLElement {
         const name = document.createElement('strong');
         name.textContent = stop.stopName;
         const id = document.createElement('span');
-        id.textContent = `Stop ${stop.stopId}`;
+        id.textContent = stopNumberLabel(stop.stopId);
         if (byDistance)
           id.textContent +=
             meters < 1000
@@ -926,7 +927,12 @@ export class RouteExplorer extends HTMLElement {
       const meters = distances.get(vehicle.vid)!;
       const platform =
         vehicle.currentStopId &&
-        `Stop ${stopNames.get(vehicle.currentStopId) ? stopNames.get(vehicle.currentStopId) + ' · ' : ''}#${vehicle.currentStopId}`;
+        [
+          stopNames.get(vehicle.currentStopId),
+          stopNumberLabel(vehicle.currentStopId)
+        ]
+          .filter(Boolean)
+          .join(' · ');
       const distance =
         Number.isFinite(meters) &&
         (meters < 1000

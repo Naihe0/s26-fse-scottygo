@@ -1,4 +1,4 @@
-import type { IRoute } from '../../../common/transit.interface';
+import type { IPrediction, IRoute } from '../../../common/transit.interface';
 
 export interface IRouteDisplayMeta {
   id: string;
@@ -79,6 +79,40 @@ export function shortRouteLabel(
   if (!isCmuRouteId(routeId)) return routeId;
   const name = getRouteMeta(routeId, routeLookup)?.name;
   return name?.match(/^([a-z0-9]{1,3})\s+route\b/i)?.[1].toUpperCase() ?? 'CMU';
+}
+
+/** Short labels for a list of routes, each named once. */
+export function shortRouteLabels(
+  routeIds: string[],
+  routeLookup?: RouteLookup
+): string[] {
+  return [...new Set(routeIds.map((id) => shortRouteLabel(id, routeLookup)))];
+}
+
+/** What a rider calls a route: its number, or a shuttle's public name. */
+export function getRouteName(
+  routeId: string,
+  routeLookup?: RouteLookup
+): string {
+  return isCmuRouteId(routeId) ? getRouteTitle(routeId, routeLookup) : routeId;
+}
+
+/** Where a listed bus goes, or its route when the schedule does not say. */
+export function getDestinationLabel(
+  { routeId, destination }: Pick<IPrediction, 'routeId' | 'destination'>,
+  routeLookup?: RouteLookup
+): string {
+  return destination ?? getRouteTitle(routeId, routeLookup);
+}
+
+/** "61C to McKeesport"; a shuttle's name already says where it goes. */
+export function getDepartureTitle(
+  { routeId, destination }: Pick<IPrediction, 'routeId' | 'destination'>,
+  routeLookup?: RouteLookup
+): string {
+  return destination && !isCmuRouteId(routeId)
+    ? `${routeId} to ${destination}`
+    : getRouteTitle(routeId, routeLookup);
 }
 
 export function formatNotificationMessage(

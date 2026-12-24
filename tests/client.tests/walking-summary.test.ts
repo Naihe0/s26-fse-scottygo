@@ -21,12 +21,12 @@ const summary = (extra: Partial<IWalkingSummary> = {}): IWalkingSummary => ({
   origin: { lat: 40.441, lng: -79.944 }, destination: { lat: 40.443, lng: -79.942 },
   ...extra
 });
-function render(info = summary(), options: { collapsed?: boolean; stepsOpen?: boolean; state?: WalkingReadingState } = {}): HTMLElement {
+function render(info = summary(), options: { collapsed?: boolean; stepsOpen?: boolean; state?: WalkingReadingState; stopId?: string } = {}): HTMLElement {
   document.body.innerHTML = '<section id="panel"><div class="directions-panel__info"><span class="directions-panel__distance"></span></div></section>';
   const panel = document.getElementById('panel')!;
   const arrival = document.createElement('li');
   arrival.textContent = 'Route 61A · 10 min';
-  fillWalkingDetails(panel, info, '7117', [arrival], options.collapsed ?? false, options.stepsOpen ?? false, actions, options.state);
+  fillWalkingDetails(panel, info, options.stopId ?? '7117', [arrival], options.collapsed ?? false, options.stepsOpen ?? false, actions, options.state);
   return panel;
 }
 function click(action: string): void {
@@ -52,6 +52,14 @@ test('selected departures show a Pittsburgh check time and one explicit refresh'
   expect(document.activeElement).toBe(refresh);
   click('refresh-arrivals');
   expect(refreshArrivals).toHaveBeenCalledTimes(1);
+});
+
+test('the arrival line names a posted stop number but never a shuttle stop code', () => {
+  const eta = () => document.querySelector('.directions-panel__eta')?.textContent;
+  render();
+  expect(eta()).toBe('Arrive at stop 7117 around 1:25 PM ET');
+  render(summary(), { stopId: 'b4004f8c-a56b-4f1f-8f69-2d72c39a9fcf' });
+  expect(eta()).toBe('Arrive at the stop around 1:25 PM ET');
 });
 
 test('paused and missing departures stay explicit without a false current check claim', () => {

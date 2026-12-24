@@ -13,6 +13,7 @@ import { MapStateManager } from '../state/map-state';
 import { PlaceSuggestions } from './place-suggestions';
 import { CAMPUS_CENTER } from '../utils/campus';
 import { getRiderShortcuts } from '../utils/rider-shortcuts';
+import { stopNumberLabel } from '../utils/stop-label';
 
 export type ChosenLocation = { lat: number; lng: number; label: string };
 
@@ -44,7 +45,7 @@ export class LocationSearch
     if (
       !e.composedPath().includes(this) &&
       !this.contains(target) &&
-      !document.querySelector('transit-search')?.contains(target)
+      !(target instanceof Element && target.closest('[data-start]'))
     )
       this.close();
   };
@@ -142,7 +143,7 @@ export class LocationSearch
       }
     );
 
-    // Close on outside click (treat transit-search as "inside" since it triggers us)
+    // Close on outside click, except the search row that opens this picker.
     document.addEventListener('click', this.outside);
 
     // Update sublabel when state changes
@@ -189,7 +190,7 @@ export class LocationSearch
         ...stops.map(
           (stop) =>
             new Option(
-              (stop.nickname || stop.stopName) + ' · #' + stop.stopId,
+              `${stop.nickname || stop.stopName} · ${stopNumberLabel(stop.stopId)}`,
               stop.stopId
             )
         )

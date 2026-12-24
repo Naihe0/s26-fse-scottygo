@@ -93,6 +93,16 @@ describe('Nearby stop discovery and arrival comparisons', () => {
     panel.open();
     await flush();
   }
+  const inMinutes = (minutes: number) => Date.now() + minutes * 60_000;
+  function departures(id: string): (string | null)[] {
+    const at = `[data-arrival-stop="${id}"] .nearby-stops__departure`;
+    return [...panel.querySelectorAll(at)].map((line) => line.textContent);
+  }
+  function visibleStops(): (string | undefined)[] {
+    return [...panel.querySelectorAll<HTMLElement>('[data-place]')]
+      .filter((row) => !row.hidden)
+      .map((row) => row.dataset.place);
+  }
 
   test('lists stops nearest first, deduplicates IDs and respects the requested range', async () => {
     nearby.mockResolvedValue(
@@ -109,9 +119,11 @@ describe('Nearby stop discovery and arrival comparisons', () => {
         (item) => item.dataset.stopId
       )
     ).toEqual(['a', 'b']);
-    expect(panel.textContent).toContain('100 m · ~2 min walk');
-    expect(panel.textContent).toContain('600 m · ~9 min walk');
-    expect(panel.textContent).toContain('2 stops within about 10 minutes');
+    expect(panel.textContent).toContain('~2 min walk');
+    expect(panel.textContent).toContain('~9 min walk');
+    expect(panel.querySelector('.nearby-stops__status')?.textContent).toBe(
+      '2 stops in range'
+    );
     expect(panel.querySelector('.nearby-stops__origin')?.textContent).toBe(
       'Your location'
     );
@@ -143,10 +155,18 @@ describe('Nearby stop discovery and arrival comparisons', () => {
       return [prediction({predictedArrivalTime: Date.now() + minutes * 60_000})];
     });
     await open();
+    const more = panel.querySelector('[data-preview-more]')!;
     expect(arrivals).toHaveBeenCalledTimes(5);
+    expect(visibleStops()).toEqual(['0', '1', '2', '3', '4']);
+    expect(more.textContent).toBe('Show 5 more stops');
     click('[data-preview-more]');
     await flush();
     expect(arrivals).toHaveBeenCalledTimes(10);
+    expect(visibleStops()).toHaveLength(10);
+    expect(document.activeElement).toBe(
+      panel.querySelector('[data-stop-id="5"]')
+    );
+    expect(more.textContent).toBe('Show all 22 stops');
     const change = (selector: string, value: string) => {
       const control = panel.querySelector<HTMLSelectElement>(selector)!;
       control.value = value;
@@ -157,6 +177,7 @@ describe('Nearby stop discovery and arrival comparisons', () => {
     click('[data-preview-more]');
     await flush();
     expect(arrivals).toHaveBeenCalledTimes(15);
+    expect(visibleStops()).toHaveLength(22);
     expect(panel.querySelector<HTMLElement>('[data-preview-more]')!.hidden).toBe(true);
     change('[data-nearby-connections]', 'transfer');
     await flush();
@@ -242,7 +263,9 @@ describe('Nearby stop discovery and arrival comparisons', () => {
     ).toBe(false);
     click('.nearby-stops__retry');
     await flush();
-    expect(panel.textContent).toContain('No stops in this range');
+    expect(panel.textContent).toContain('No stops within a 10 min walk');
+    // The settings that can bring stops back are already open.
+    expect(panel.querySelector('details')!.open).toBe(true);
     expect(
       panel.querySelector<HTMLButtonElement>('.nearby-stops__retry')?.hidden
     ).toBe(true);
@@ -309,13 +332,27 @@ describe('Nearby stop discovery and arrival comparisons', () => {
     expect(arrivals).toHaveBeenCalledTimes(5);
     expect(
       panel.querySelector('[data-arrival-stop="a"]')?.textContent
-    ).toContain('Arrival unavailable');
-    expect(
-      panel.querySelector('[data-arrival-stop="b"]')?.textContent
-    ).toContain('Route 61C · 3 min');
-    expect(panel.querySelector('[data-arrival-stop="f"]')?.textContent).toBe(
-      'Tap for arrivals'
+    ).toContain('Arrivals unavailable · tap to retry');
+    expect(departures('b')).toEqual(['61C Route 61C 3 min']);
+    expect(visibleStops()).not.toContain('f');
+    expect(panel.querySelector('[data-preview-more]')?.textContent).toBe(
+      'Show 1 more stop'
     );
+  });
+
+  test('asking for more stops during a refresh loads every stop now shown', async () => {
+    nearby.mockResolvedValue(
+      payload(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => stop(id)))
+    );
+    arrivals.mockReturnValue(new Promise(() => undefined));
+    await open();
+    const first = arrivals.mock.lastCall?.[2];
+    arrivals.mockReset().mockResolvedValue([prediction()]);
+    click('[data-preview-more]');
+    await flush();
+    expect(first?.aborted).toBe(true);
+    for (const id of visibleStops()) expect(departures(id!)).toHaveLength(1);
+    expect(visibleStops()).toHaveLength(6);
   });
 
   test('filtering to a farther stop by route previews it without fetching nearby stops again', async () => {
@@ -342,14 +379,13 @@ describe('Nearby stop discovery and arrival comparisons', () => {
       prediction({ vid: 'Scheduled', isDelayed: true })
     ]);
     await open();
-    expect(panel.querySelector('[data-arrival-stop="a"]')?.textContent).toBe(
-      'Route 61C · 3 min · scheduled · delayed'
-    );
+    expect(departures('a')).toEqual([
+      '61C Route 61C Scheduled · Delayed 3 min'
+    ]);
   });
 
-  test('shows the first arrival after the estimated walk as well as the imminent bus', async () => {
+  test('marks buses that leave before the rider can walk there', async () => {
     nearby.mockResolvedValue(payload([stop('a', 400)]));
-    const inMinutes = (minutes: number) => Date.now() + minutes * 60_000;
     arrivals.mockResolvedValue([
       prediction({ predictedArrivalTime: inMinutes(12) }),
       prediction({
@@ -360,12 +396,76 @@ describe('Nearby stop discovery and arrival comparisons', () => {
       prediction({ predictedArrivalTime: inMinutes(2) })
     ]);
     await open();
-    const arrival = panel.querySelector('[data-arrival-stop="a"]')!;
-    expect(arrival.textContent).toContain('Route 61C · 2 min');
-    expect(arrival.querySelector('.nearby-stops__walk-note')!.textContent).toBe(
-      'After the ~6 min walk · Route 71A · 6 min · scheduled'
-    );
+    expect(departures('a')).toEqual([
+      '61C Route 61C Walk takes longer 2 min',
+      '71A Route 71A Scheduled 6 min',
+      '61C Route 61C 12 min'
+    ]);
+    expect(panel.querySelectorAll('.is-missed')).toHaveLength(1);
     expect(arrivals).toHaveBeenCalledTimes(1);
+  });
+
+  test('the next three buses always include one the rider can still catch', async () => {
+    nearby.mockResolvedValue(payload([stop('a', 400)]));
+    arrivals.mockResolvedValue(
+      [9, 1, 2, 3, 5.5].map((minutes) =>
+        prediction({
+          destination: minutes > 5 ? 'Downtown' : 'Waterfront',
+          predictedArrivalTime: inMinutes(minutes)
+        })
+      )
+    );
+    await open();
+    expect(departures('a')).toEqual([
+      '61C Waterfront Walk takes longer 1 min',
+      '61C Waterfront Walk takes longer 2 min',
+      '61C Downtown 9 min'
+    ]);
+  });
+
+  test('a stop says where its buses go and which other routes serve it', async () => {
+    const busy = stop('4407');
+    busy.stop.destinations = ['Downtown', 'Oakland', 'Airport'];
+    busy.routesServingStop = ['61C', '28X', '58'];
+    const quiet = stop('7117', 200);
+    quiet.stop.destinations = ['Waterfront'];
+    nearby.mockResolvedValue(payload([busy, quiet]));
+    arrivals.mockImplementation(async (id) =>
+      id === '4407' ? [prediction({ destination: 'Downtown' })] : []
+    );
+    await open();
+    const row = (id: string) =>
+      panel.querySelector(`[data-place="${id}"]`)!;
+    expect(departures('4407')).toEqual(['61C Downtown 3 min']);
+    expect(row('4407').querySelector('.nearby-stops__routes')!.textContent).toBe(
+      'Also 28X, 58'
+    );
+    // With nothing listed, the direction still tells the two sides apart.
+    expect(row('7117').textContent).toContain(
+      'To Waterfront No upcoming arrivals'
+    );
+    expect(row('7117').textContent).toContain('Routes 61C');
+  });
+
+  test('shuttle stops show no code and keep long route names folded', async () => {
+    const id = 'b4004f8c-a56b-4f1f-8f69-2d72c39a9fcf';
+    const shuttle = stop(id);
+    shuttle.stop.stopName = 'Morewood Gardens';
+    shuttle.routesServingStop = ['CMU-1', 'CMU-2'];
+    nearby.mockResolvedValue(payload([shuttle]));
+    await open();
+    const row = panel.querySelector<HTMLElement>('[data-place]')!;
+    expect(row.textContent).toContain('CMU Shuttle stop');
+    expect(row.textContent).not.toContain('b4004f8c');
+    expect(
+      row.querySelector('.nearby-stop-save')!.getAttribute('aria-label')
+    ).toBe('Save stop Morewood Gardens, CMU Shuttle stop');
+    const names = row.querySelector('details')!;
+    expect(names.open).toBe(false);
+    expect(names.querySelector('summary')!.textContent).toBe(
+      '2 shuttle routes'
+    );
+    expect(names.querySelector('p')!.textContent).toBe('CMU-1 · CMU-2');
   });
 
   test('explains tight connections, then removes the warning when the refreshed bus is reachable', async () => {
@@ -376,15 +476,10 @@ describe('Nearby stop discovery and arrival comparisons', () => {
         prediction({ predictedArrivalTime: Date.now() + 7 * 60_000 })
       ]);
     await open();
-    expect(
-      panel.querySelector('.nearby-stops__walk-note')?.textContent
-    ).toContain('No later arrival listed');
+    expect(departures('a')).toEqual(['61C Route 61C Walk takes longer 3 min']);
     jest.advanceTimersByTime(30_000);
     await flush();
-    expect(panel.querySelector('.nearby-stops__walk-note')).toBeNull();
-    expect(panel.querySelector('[data-arrival-stop="a"]')?.textContent).toBe(
-      'Route 61C · 7 min'
-    );
+    expect(departures('a')).toEqual(['61C Route 61C 7 min']);
   });
 
   test('polls only while open and foreground, aborting predictions when closed', async () => {

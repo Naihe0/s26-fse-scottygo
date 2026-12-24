@@ -1,10 +1,14 @@
 import type { IPrediction, IStop } from '../../../common/transit.interface';
 import { shareDepartureSummary } from '../utils/share-departure';
 import { showToast } from '../utils/toast';
+import { getDepartureTitle } from '../utils/route-display';
+import { MapStateManager } from '../state/map-state';
 
 const clock = new Intl.DateTimeFormat('en-US', {
   hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York'
 });
+const departureTitle = (row: IPrediction) =>
+  getDepartureTitle(row, MapStateManager.getInstance().getState().availableRoutes);
 const setText = (node: Element, text: string) => {
   if (node.textContent !== text) node.textContent = text;
 };
@@ -140,18 +144,19 @@ export class DepartureWatch {
     const seconds = Math.ceil(remaining / 1000);
     const time = seconds < -60 ? 'Estimate passed' : seconds <= 0 ? 'Due' :
       seconds < 60 ? `${seconds}s` : `${Math.ceil(seconds / 60)} min`;
-    setText(host.querySelector('[data-watch-title]')!, `Route ${row.routeId}${row.vid && row.vid !== 'Scheduled' ? ' · Bus ' + row.vid : ''}`);
+    const title = departureTitle(row);
+    setText(host.querySelector('[data-watch-title]')!, `${title}${row.vid && row.vid !== 'Scheduled' ? ' · Bus ' + row.vid : ''}`);
     setText(host.querySelector('[data-watch-countdown]')!, ready ? time : '—');
     setText(host.querySelector('[data-watch-clock]')!, `${ready ? '' : 'Last shown · '}${clock.format(row.predictedArrivalTime)} ET${row.vid === 'Scheduled' ? ' · Scheduled' : ''}`);
     const reminder = host.querySelector<HTMLSelectElement>('[data-watch-reminder]')!;
     reminder.disabled = !ready;
     let status = missing ? 'No longer in the latest arrivals. Choose another departure or refresh.' :
       !ready ? `Waiting for fresh arrival times.${this.reminder ? ' Reminder paused.' : ''}` :
-      this.fired ? this.reminderNeedsReceipt ? 'Reminder already shown. Check the updated estimate above.' : `Route ${row.routeId} is expected within ${this.reminder} min.` :
+      this.fired ? this.reminderNeedsReceipt ? 'Reminder already shown. Check the updated estimate above.' : `${title} is expected within ${this.reminder} min.` :
       this.reminder ? `Reminder set for ${this.reminder} min before the estimate.` : 'Times may change as the bus approaches.';
     if (ready && this.reminder && !this.fired && remaining >= 0 && remaining <= this.reminder * 60_000) {
       this.fired = true;
-      status = `Route ${row.routeId} is expected within ${this.reminder} min.`;
+      status = `${title} is expected within ${this.reminder} min.`;
     }
     if (ready && remaining < -60_000) status = 'This estimate has passed. Check the latest arrivals.';
     const statusNode = host.querySelector<HTMLElement>('[data-watch-status]')!;

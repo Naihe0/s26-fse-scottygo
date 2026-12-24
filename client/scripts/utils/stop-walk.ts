@@ -1,9 +1,8 @@
-import { haversineMeters } from '../../../common/geo';
+import { haversineMeters, walkMinutes } from '../../../common/geo';
 import type { ILatLng } from '../../../common/map.interface';
 import type { StopWalk } from './walk-margin';
 
 const GPS_MAX_AGE_MS = 120_000;
-const WALK_MINUTES_PER_KM = 15;
 
 type Start = { source: StopWalk['source']; position: ILatLng };
 
@@ -48,7 +47,7 @@ export class StopWalkSource {
     const meters = haversineMeters(start.position, { lat, lng });
     if (!Number.isFinite(meters)) return null;
     return {
-      minutes: Math.ceil((meters * WALK_MINUTES_PER_KM) / 1000),
+      minutes: walkMinutes(meters),
       source: start.source
     };
   }

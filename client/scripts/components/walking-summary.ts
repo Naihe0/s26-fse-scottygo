@@ -1,3 +1,4 @@
+import { isShuttleStopId } from '../../../common/transit-names';
 import type { IWalkingSummary } from '../controllers/directions-controller';
 import { walkingMapLinks } from '../utils/walking-departures';
 
@@ -109,9 +110,10 @@ export function fillWalkingDetails(
   panel.querySelector('.directions-panel__distance')!.textContent = walkingDistance(info.distanceMeters);
   const body = element('div', 'directions-panel__body');
   body.id = 'walk-details';
+  const place = isShuttleStopId(stopId) ? 'the stop' : `stop ${stopId}`;
   body.append(element('p', 'directions-panel__eta', info.walkCurrent === false
-    ? `Last-known arrival at stop ${stopId}: ${info.eta} ET`
-    : `Arrive at stop ${stopId} around ${info.eta} ET`));
+    ? `Last-known arrival at ${place}: ${info.eta} ET`
+    : `Arrive at ${place} around ${info.eta} ET`));
   if (info.plannedOrigin) body.append(element('p', 'directions-panel__origin', 'From planned starting point'));
   if (info.steps.length) appendSteps(body, panel, info, readingSteps, readingState);
   if (info.predictions.length > 0 || info.predictionKeys?.length) {

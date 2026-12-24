@@ -34,6 +34,7 @@ import { VehicleTracker } from '../trackers/vehicle-tracker';
 import { DirectionsController } from './directions-controller';
 import { transitApiService, type IArrivalSnapshot } from '../services/transit-api.service';
 import { copyStopLink } from '../utils/stop-link';
+import { stopNumberLabel } from '../utils/stop-label';
 import {
   isStopSaved,
   recordRecentStop,
@@ -236,13 +237,7 @@ export class PredictionController {
       'Minimize'
     );
 
-    const isUuidStopId =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-        stop.stopId
-      );
-    subheader.textContent = isUuidStopId
-      ? 'CMU Shuttle Stop'
-      : `Stop #${stop.stopId}`;
+    subheader.textContent = stopNumberLabel(stop.stopId);
 
     subheader.insertAdjacentHTML(
       'beforeend',

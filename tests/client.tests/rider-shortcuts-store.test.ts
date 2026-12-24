@@ -57,6 +57,21 @@ describe('browser-local account-scoped rider shortcuts', () => {
     expect(getRiderShortcuts().stops).toEqual([]);
   });
 
+  test('a saved stop keeps up to three destinations and reads well even if it was saved in capitals', () => {
+    toggleSavedStop({
+      ...stop,
+      stopName: 'FORBES AVE + MOREWOOD AVE FS',
+      destinations: ['Downtown', 'Oakland', 'Airport', 'Robinson']
+    });
+    expect(getRiderShortcuts().stops).toEqual([
+      {
+        ...stop,
+        stopName: 'Forbes Ave at Morewood Ave, far side',
+        destinations: ['Downtown', 'Oakland', 'Airport']
+      }
+    ]);
+  });
+
   test('undo restores one removed stop between its neighbors, preserving newer saves and edits', () => {
     for (const id of ['1', '2', '3']) toggleSavedStop({ ...stop, stopId: id });
     renameShortcut('stop', '2', 'Home platform');

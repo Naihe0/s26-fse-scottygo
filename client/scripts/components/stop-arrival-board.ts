@@ -3,8 +3,16 @@ import { keyArrivalRows } from '../utils/arrival-identity';
 import { DepartureWatch } from './departure-watch';
 import { walkMargins, type StopWalk } from '../utils/walk-margin';
 import { routeBadgeColors } from '../utils/route-badge';
+import {
+  getDestinationLabel,
+  getRouteName,
+  shortRouteLabel
+} from '../utils/route-display';
+import { destinationList, walkLabel } from '../utils/stop-label';
+import { MapStateManager } from '../state/map-state';
 
 const PAGE_SIZE = 8;
+const routes = () => MapStateManager.getInstance().getState().availableRoutes;
 const localClock = new Intl.DateTimeFormat('en-US', {
   hour: 'numeric',
   minute: '2-digit',
@@ -53,7 +61,10 @@ export class StopArrivalBoard {
     private predictions: IPrediction[],
     available: boolean,
     private readonly routeColor: (route: string) => string,
-    stop?: Pick<IStop, 'stopId' | 'stopName'>,
+    private readonly stop?: Pick<
+      IStop,
+      'stopId' | 'stopName' | 'destinations'
+    >,
     private readonly readWalk?: () => StopWalk | null,
     private fetchedAt?: number
   ) {
@@ -107,7 +118,7 @@ export class StopArrivalBoard {
         <button type="button" data-clear>Clear selection</button>
       </div>
       <ul class="map-popup__list" aria-label="Upcoming arrivals"></ul>
-      <p class="map-popup__empty" hidden>No upcoming arrivals</p>
+      <p class="map-popup__empty" hidden></p>
       <button type="button" data-reset-view hidden>Show all departures</button>
       <button type="button" data-watch-selected hidden>Watch departure</button>
       <section class="departure-watch" hidden></section>`;
@@ -256,7 +267,7 @@ export class StopArrivalBoard {
     const hidden = !walk;
     if (target.hidden !== hidden) target.hidden = hidden;
     const text = walk
-      ? `~${walk.minutes} min walk${walk.source === 'planned' ? ' from chosen start' : ''}`
+      ? walkLabel(walk.minutes, walk.source === 'planned')
       : '';
     if (label.textContent !== text) label.textContent = text;
     return walk;
@@ -306,20 +317,24 @@ export class StopArrivalBoard {
         : undefined;
     const scroll = list.scrollTop;
     const select = this.host.querySelector<HTMLSelectElement>('[data-route]')!;
-    const routes = [...new Set(this.predictions.map((p) => p.routeId))].sort();
-    if (!routes.includes(this.route)) this.route = '';
-    const values = ['', ...routes];
+    const routeIds = [
+      ...new Set(this.predictions.map((p) => p.routeId))
+    ].sort();
+    if (!routeIds.includes(this.route)) this.route = '';
+    const values = ['', ...routeIds];
     if (
       values.length !== select.options.length ||
       values.some((v, i) => select.options[i]?.value !== v)
     ) {
       select.replaceChildren(
-        ...values.map((v) => new Option(v || 'All routes', v))
+        ...values.map(
+          (v) => new Option(v ? getRouteName(v, routes()) : 'All routes', v)
+        )
       );
     }
     select.value = this.route;
     this.host.querySelector<HTMLElement>('[data-route-label]')!.hidden =
-      routes.length <= 1;
+      routeIds.length <= 1;
     const filtered = this.visibleDepartures();
     const visible = filtered.slice(0, this.limit);
     this.shown = visible;
@@ -354,7 +369,7 @@ export class StopArrivalBoard {
         ? this.view === 'selected'
           ? 'No selected departures in this view.'
           : 'No departures match these filters.'
-        : 'No upcoming arrivals';
+        : this.noArrivalsText();
       empty.hidden = this.unavailable;
     }
     this.host.querySelector<HTMLButtonElement>('[data-reset-view]')!.hidden =
@@ -383,6 +398,14 @@ export class StopArrivalBoard {
     }
   }
 
+  /** Without a bus to read, the stop still says which way it serves. */
+  private noArrivalsText(): string {
+    const destinations = destinationList(this.stop?.destinations);
+    return destinations
+      ? `No upcoming arrivals. Buses here go to ${destinations}.`
+      : 'No upcoming arrivals';
+  }
+
   private createRow(p: IPrediction): HTMLElement {
     const li = document.createElement('li');
     const row = document.createElement('button');
@@ -394,7 +417,11 @@ export class StopArrivalBoard {
     const route = document.createElement('span');
     route.className = 'map-popup__route-badge';
     Object.assign(route.style, routeBadgeColors(this.routeColor(p.routeId)));
-    route.textContent = p.routeId;
+    route.textContent = shortRouteLabel(p.routeId, routes());
+    // Which way the bus goes is what separates it from the one across the road.
+    const destination = document.createElement('strong');
+    destination.className = 'arrival-board__destination';
+    destination.textContent = getDestinationLabel(p, routes());
     const time = document.createElement('time');
     time.className = 'map-popup__minutes';
     time.dateTime = new Date(p.predictedArrivalTime).toISOString();
@@ -406,9 +433,8 @@ export class StopArrivalBoard {
     ]
       .filter(Boolean)
       .join(' · ');
-    const arrival = document.createElement('span');
-    arrival.className = 'arrival-board__time';
-    arrival.append(time, meta);
+    const detail = document.createElement('span');
+    detail.className = 'arrival-board__detail';
     const margin = document.createElement('span');
     margin.className = 'arrival-board__margin';
     margin.dataset.margin = '';
@@ -417,13 +443,14 @@ export class StopArrivalBoard {
     const check = document.createElement('span');
     check.className = 'arrival-board__check';
     check.setAttribute('aria-hidden', 'true');
-    row.append(route, arrival, margin, check);
+    detail.append(meta, margin);
+    row.append(route, destination, time, detail, check);
     const delta = this.adjustments.get(key);
     if (delta !== undefined) {
       const change = document.createElement('small');
       change.className = 'arrival-board__change';
       change.textContent = `Updated · ${Math.abs(delta)} min ${delta < 0 ? 'earlier' : 'later'}`;
-      row.insertBefore(change, check);
+      detail.append(change);
     }
     row.addEventListener('click', () => {
       if (this.selected.has(key)) this.selected.delete(key);

@@ -1273,12 +1273,8 @@ export class FilterController {
         const direction = escapeHtml(directionSchedule.direction);
         const firstTrip = escapeHtml(directionSchedule.firstTrip);
         const lastTrip = escapeHtml(directionSchedule.lastTrip);
-        const rawHeadsign = directionSchedule.headsign ?? '';
-        const destination = rawHeadsign
-          .replace(new RegExp(`^${directionSchedule.direction}-`, 'i'), '')
-          .trim();
-        const headsign = destination
-          ? `<span class="route-info__headsign">${escapeHtml(destination)}</span>`
+        const headsign = directionSchedule.headsign
+          ? `<span class="route-info__headsign">${escapeHtml(directionSchedule.headsign)}</span>`
           : '';
         return [
           '<div class="route-info__hours">',

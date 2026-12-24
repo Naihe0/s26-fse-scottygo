@@ -1,5 +1,6 @@
 import type { ILatLng } from '../../../common/map.interface';
 import type { IStop } from '../../../common/transit.interface';
+import { readableStopName } from '../../../common/transit-names';
 import type { IMapState } from '../state/map-state';
 import { getToken } from '../services/session';
 import { validShortcutStopId } from './public-stop-path';
@@ -9,9 +10,16 @@ export type ShortcutFilters = Pick<
   IMapState,
   'selectedRouteId' | 'selectedSystems' | 'selectedDirections'
 >;
-export type SavedStop = Pick<IStop, 'stopId' | 'stopName' | 'lat' | 'lon'> & {
+export type SavedStop = Pick<
+  IStop,
+  'stopId' | 'stopName' | 'lat' | 'lon' | 'destinations'
+> & {
   routes: string[];
 };
+type StopToSave = Pick<
+  IStop,
+  'stopId' | 'stopName' | 'lat' | 'lon' | 'routes' | 'destinations'
+>;
 export interface SavedPlace extends ILatLng {
   id: string;
   name: string;
@@ -118,14 +126,19 @@ function cleanStop(value: unknown): SavedStop | null {
     !coordinates(value.lat, value.lon)
   )
     return null;
+  const destinations = Array.isArray(value.destinations)
+    ? value.destinations.map((item) => text(item, 80)).filter(Boolean)
+    : [];
   return {
     stopId: value.stopId,
-    stopName: text(value.stopName),
+    // Stops saved before names were made readable are in capitals.
+    stopName: readableStopName(text(value.stopName)),
     lat: value.lat as number,
     lon: value.lon as number,
     routes: Array.isArray(value.routes)
       ? [...new Set(value.routes.filter(routeId))].slice(0, 20)
-      : []
+      : [],
+    ...(destinations.length ? { destinations: destinations.slice(0, 3) } : {})
   };
 }
 
@@ -358,7 +371,7 @@ export function isStopSaved(stopId: string): boolean {
 }
 
 export function toggleSavedStop(
-  stop: Pick<IStop, 'stopId' | 'stopName' | 'lat' | 'lon' | 'routes'>
+  stop: StopToSave
 ): ShortcutResult & { saved: boolean } {
   const safe = cleanStop(stop);
   if (!safe)
@@ -557,9 +570,7 @@ function recordRecent(item: RecentShortcut): void {
   write(data);
 }
 
-export function recordRecentStop(
-  stop: Pick<IStop, 'stopId' | 'stopName' | 'lat' | 'lon' | 'routes'>
-): void {
+export function recordRecentStop(stop: StopToSave): void {
   const safe = cleanStop(stop);
   if (safe)
     recordRecent({ id: `stop:${safe.stopId}`, kind: 'stop', stop: safe });

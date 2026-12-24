@@ -3,6 +3,9 @@ import type { ILatLng } from '../../../common/map.interface';
 import { haversineMeters } from '../../../common/geo';
 import { focusInMenu } from '../utils/map-menu';
 import { copyStopLink } from '../utils/stop-link';
+import { shortRouteLabels } from '../utils/route-display';
+import { stopDirectionLabel, stopNumberLabel } from '../utils/stop-label';
+import { MapStateManager } from '../state/map-state';
 import {
   clearRecentShortcuts,
   getRiderShortcuts,
@@ -35,6 +38,16 @@ export interface RiderShortcutsContext {
   onChoosePlace?(
     onChosen: (origin: ShortcutOrigin | null) => void
   ): (() => void) | void;
+}
+
+/** Which way its buses go, then its routes and number. */
+function describeStop(stop: SavedStop): string[] {
+  const { availableRoutes } = MapStateManager.getInstance().getState();
+  return [
+    stopDirectionLabel(stop.destinations),
+    ...shortRouteLabels(stop.routes, availableRoutes),
+    stopNumberLabel(stop.stopId)
+  ].filter(Boolean);
 }
 
 const TABS: Array<{ id: Tab; label: string }> = [
@@ -321,7 +334,7 @@ export class RiderShortcuts extends HTMLElement {
       }
       visible.forEach(({ nickname, ...stop }) => {
         const label = nickname || stop.stopName;
-        const service = [...stop.routes, `Stop ${stop.stopId}`];
+        const service = describeStop(stop);
         if (nearest) {
           const meters = distance(stop);
           service.push(
@@ -538,7 +551,7 @@ export class RiderShortcuts extends HTMLElement {
           label,
           recent.kind === 'route'
             ? `Route ${recent.routeId}`
-            : `Stop · ${recent.stop.routes.join(' · ') || recent.stop.stopId}`,
+            : describeStop(recent.stop).join(' · '),
           () =>
             this.select(() => {
               if (recent.kind === 'route')

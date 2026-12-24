@@ -85,9 +85,14 @@ import { walkingConnection } from './utils/walking-departures';
 import { DirectionsController, type IWalkingSummary } from './controllers/directions-controller';
 import { RouteRenderer } from './renderers/route-renderer';
 import { VehicleTracker } from './trackers/vehicle-tracker';
-import { getRouteTitle } from './utils/route-display';
+import {
+  getDestinationLabel,
+  getRouteTitle,
+  shortRouteLabel
+} from './utils/route-display';
 import { focusNearby } from './utils/map-focus';
 import { CAMPUS_CENTER as CMU_CAMPUS_DEFAULT } from './utils/campus';
+import { getStartingPoint } from './utils/starting-point';
 import {
   GeolocationController,
   type LocationFailure
@@ -248,34 +253,14 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
       selectRoute(routeIds[0], true);
     });
 
-    const openStop = (stop: IStop) => {
-      if (directionsController.isActive) return;
-      cancelSharedStop();
-      vehicleTracker.cancelFollow();
-      mapNavigation.cancel();
-      urlSyncManager.setSelectedStop(stop.stopId);
-      mapProvider.setCenter({ lat: stop.lat, lng: stop.lon });
-      mapProvider.setZoom(Math.max(16, mapProvider.getZoom()));
-      return filterController.showStopDetailsFromSearch(stop);
-    };
     document.querySelector<NearbyStopsPanel>('nearby-stops-panel')?.configure({
       getCenter: () => mapProvider.getCenter(),
-      getOrigin: () => ({
-        position: getEffectiveLocation(),
-        label: mapStateManager.getState().plannedLocationLabel ||
-          (userLocation ? 'Your location' : 'CMU Campus · default area')
-      }),
+      getOrigin: getStartingPoint,
       onSelectStop: openStop
     });
     document.querySelector<RouteExplorer>('route-explorer')?.configure({
-      getOrigin: () => getEffectiveLocation(),
-      getOriginLabel: () => {
-        const state = mapStateManager.getState();
-        if (mapStateManager.hasCustomPlannedLocation())
-          return state.plannedLocationLabel || 'Chosen starting point';
-        return state.currentLocation && state.gpsPermissionGranted
-          ? 'Your location' : 'CMU Campus · default area';
-      },
+      getOrigin: () => getStartingPoint().position,
+      getOriginLabel: () => getStartingPoint().label,
       onSelectStop: openStop,
       onSelectRoute: (id) => selectRoute(id, true)
     });
@@ -286,11 +271,11 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
       })
     });
     document.querySelector<RiderShortcuts>('rider-shortcuts')?.configure({
-      getOrigin: () => ({
-        ...getEffectiveLocation(),
-        label: mapStateManager.getState().plannedLocationLabel ||
-          (userLocation ? 'Your location' : 'CMU Campus')
-      }),
+      getOrigin: () => {
+        const { position, label, source } = getStartingPoint();
+        // This label can become a saved place's name.
+        return { ...position, label: source === 'campus' ? 'CMU Campus' : label };
+      },
       getFilters: () => {
         const state = mapStateManager.getState();
         return {
@@ -597,6 +582,17 @@ function selectRoute(routeId: string | null, showInfo = false): void {
   );
 }
 
+async function openStop(stop: IStop): Promise<void> {
+  if (directionsController.isActive) return;
+  cancelSharedStop();
+  vehicleTracker.cancelFollow();
+  mapNavigation.cancel();
+  urlSyncManager.setSelectedStop(stop.stopId);
+  mapProvider.setCenter({ lat: stop.lat, lng: stop.lon });
+  mapProvider.setZoom(Math.max(16, mapProvider.getZoom()));
+  await filterController.showStopDetailsFromSearch(stop);
+}
+
 function refreshNearbyLocationView(): void {
   if (
     !mapStateManager.getState().selectedRouteId &&
@@ -670,20 +666,18 @@ const registerTransitSearchEvents = (): void => {
 
   document.addEventListener('searchSelectRoute', (e: Event) => {
     const { routeId } = (e as CustomEvent).detail;
-    selectRoute(routeId);
+    selectRoute(routeId, true);
   });
 
   document.addEventListener('searchSelectStop', (e: Event) => {
-    const { stop } = (e as CustomEvent).detail as { stop: IStop | undefined };
-    if (!stop || directionsController.isActive) return;
-    cancelSharedStop();
-    urlSyncManager.setSelectedStop(stop.stopId);
-    vehicleTracker.cancelFollow();
-    mapNavigation.cancel();
-    mapProvider.setCenter({ lat: stop.lat, lng: stop.lon });
-    void filterController.showStopDetailsFromSearch(stop);
+    const { stopId, stop } = (
+      e as CustomEvent<{ stopId: string; stop?: IStop }>
+    ).detail;
+    if (stop) void openStop(stop);
+    // Saved and recent stops are looked up again in the current transit data.
+    else if (!directionsController.isActive)
+      void sharedStopNavigation?.open(stopId);
   });
-
 };
 
 const registerFilterPanelToggleEvents = (): void => {
@@ -922,8 +916,8 @@ const registerLocationSearchEvents = (): void => {
     locationSearch.setMap(mapProvider.getNativeMap());
   }
 
-  // When search bar is focused with no query, open the location search dropdown
-  document.addEventListener('searchFocusEmpty', () => {
+  // The first suggestion of an empty search changes the starting point
+  document.addEventListener('chooseStartingPoint', () => {
     locationSearch?.open();
   });
 
@@ -1303,14 +1297,19 @@ function createArrivalItem(prediction: IPrediction, walkArrival: number, availab
   const badge = document.createElement('span');
   badge.className = 'directions-panel__bus-badge';
   Object.assign(badge.style, routeBadgeColors(getRouteBadgeColor(prediction.routeId)));
-  badge.textContent = prediction.routeId;
+  const routes = mapStateManager.getState().availableRoutes;
+  badge.textContent = shortRouteLabel(prediction.routeId, routes);
+
+  const destination = document.createElement('strong');
+  destination.className = 'directions-panel__bus-destination';
+  destination.textContent = getDestinationLabel(prediction, routes);
 
   const time = document.createElement('span');
   time.className = 'directions-panel__bus-time';
   time.textContent = available ? formatArrivalCountdown(prediction.predictedArrivalTime)
     : new Intl.DateTimeFormat('en-US', {hour:'numeric', minute:'2-digit', timeZone:'America/New_York'}).format(prediction.predictedArrivalTime) + ' ET · last known';
 
-  item.append(badge, time);
+  item.append(badge, destination, time);
   if (prediction.vid && prediction.vid !== 'Scheduled') {
     const vehicle = document.createElement('span');
     vehicle.className = 'directions-panel__bus-vid';

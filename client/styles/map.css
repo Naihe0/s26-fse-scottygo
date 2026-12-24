@@ -316,7 +316,7 @@ app-header {
   flex-wrap: wrap;
 }
 
-.search-result-badges .route-badge {
+.search-result-badges .map-popup__route-badge {
   font-size: 11px;
   font-weight: 600;
   padding: 1px 6px;
@@ -1159,10 +1159,11 @@ input:checked + .slider:before {
   font-size: 12px;
   line-height: 1.45;
 }
+/* Route, where it goes, then when; the bus and walking margin sit below. */
 .stop-arrival-board .map-popup__arrival {
   display: grid;
-  grid-template-columns: auto minmax(58px, 1fr) minmax(0, auto) 18px;
-  gap: 8px;
+  grid-template-columns: auto minmax(0, 1fr) auto 18px;
+  gap: 2px 8px;
   align-items: center;
   width: 100%;
   min-height: 48px;
@@ -1175,39 +1176,53 @@ input:checked + .slider:before {
 }
 .stop-arrival-board li + li { border-top: 1px solid #ebedf0; }
 .stop-arrival-board .map-popup__route-badge {
+  grid-row: 1 / 3;
   min-height: 26px;
   max-width: 74px;
   font-size: max(13px, .8125rem);
   font-weight: 700;
   overflow-wrap: anywhere;
 }
-.arrival-board__time {
-  display: grid;
-  gap: 1px;
+.arrival-board__destination {
   min-width: 0;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  font-size: max(14px, .875rem);
+  font-weight: 600;
+  line-height: 1.25;
 }
-.arrival-board__time .map-popup__meta {
+.arrival-board__detail {
+  grid-column: 2 / 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.arrival-board__detail .map-popup__meta {
   overflow-wrap: anywhere;
   white-space: normal;
   color: var(--app-muted);
   margin: 0;
   font-size: max(11px, .6875rem);
 }
-.stop-arrival-board .map-popup__minutes { font-size: max(15px, .9375rem); }
+.stop-arrival-board .map-popup__minutes {
+  min-width: 0;
+  font-size: max(16px, 1rem);
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
 .arrival-board__margin, .arrival-board__change {
   font-size: max(12px, .75rem);
   font-weight: 600;
   line-height: 1.25;
-  text-align: right;
   color: #584473;
   overflow-wrap: anywhere;
 }
 .arrival-board__margin > span {
   display: inline-block;
-  border-radius: 8px;
-  padding: 4px 7px;
+  border-radius: 7px;
+  padding: 2px 6px;
   background: #fff1d7;
   color: #794508;
 }
@@ -1215,18 +1230,16 @@ input:checked + .slider:before {
   background: #e7f5f0;
   color: #105941;
 }
+/* Enlarged text: the time moves below where the bus goes. */
 @container arrivals (max-width: 16rem) {
-  .arrival-board__time { grid-column: 2 / 4; }
-  .arrival-board__margin, .arrival-board__change {
-    grid-column: 1 / 4;
-    grid-row: 2;
-    text-align: left;
-  }
-  .stop-arrival-board .map-popup__route-badge { max-width: 36cqi; }
+  .stop-arrival-board .map-popup__route-badge { grid-row: 1; max-width: 36cqi; }
+  .arrival-board__destination { grid-column: 2 / 4; }
+  .stop-arrival-board .map-popup__minutes { grid-column: 1 / 4; grid-row: 2; }
+  .arrival-board__detail { grid-column: 1 / 5; }
   .arrival-board__bar details[open] ~ [data-refresh] { position: static; }
 }
 .arrival-board__check {
-  grid-row: 1;
+  grid-row: 1 / 3;
   grid-column: 4;
   display: grid;
   place-items: center;
@@ -1249,8 +1262,7 @@ input:checked + .slider:before {
   transform: rotate(45deg);
 }
 @media (max-width: 360px) {
-  .stop-arrival-board .map-popup__arrival { gap: 6px; padding: 7px 3px; }
-  .arrival-board__margin > span { padding: 4px; }
+  .stop-arrival-board .map-popup__arrival { gap: 2px 6px; padding: 7px 3px; }
 }
 .stop-arrival-board [data-reset-view] {
   min-height: 44px;
@@ -1927,15 +1939,22 @@ bus-report-form.is-open .bus-report-backdrop {
   font-family: ui-monospace, monospace;
 }
 
+.directions-panel__bus-destination {
+  flex: 1 1 0;
+  min-width: 80px;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .directions-panel__bus-time {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .directions-panel__bus-vid {
-  font-size: 11px;
-  color: #6b7280;
-  margin-left: auto;
+  font-size: 12px;
+  color: #59687c;
 }
 
 .directions-panel__action {

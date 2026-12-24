@@ -10,6 +10,14 @@ export type WalkMargin = {
 const FEED_FRESH_MS = 90_000;
 const MINUTE = 60_000;
 
+/**
+ * A deficit under a minute can display the same rounded time on both sides.
+ * Preserve the warning without declaring a close call impossible.
+ */
+export function missedWalkLabel(marginMs: number): string {
+  return marginMs > -MINUTE ? 'May miss it' : 'Walk takes longer';
+}
+
 /** Compare the raw ETA to an approximate walk. Never use rounded-up countdown text. */
 export function walkMargins(
   rows: IPrediction[],
@@ -45,13 +53,8 @@ export function walkMargins(
     )
       return null;
     const marginMs = remaining - walk.minutes * MINUTE;
-    // A deficit under a minute can display the same rounded time on both
-    // sides. Preserve the warning without declaring a close call impossible.
     if (marginMs < 0)
-      return {
-        tone: 'short',
-        label: marginMs > -MINUTE ? 'May miss it' : 'Walk takes longer'
-      };
+      return { tone: 'short', label: missedWalkLabel(marginMs) };
     const spare = Math.floor(marginMs / MINUTE);
     if (spare < 2) return { tone: 'tight', label: 'Tight walk' };
     return { tone: 'spare', label: '~' + spare + ' min spare' };

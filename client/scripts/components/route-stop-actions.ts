@@ -1,6 +1,7 @@
 import type { IRoute, IStop } from '../../../common/transit.interface';
 import { isStopSaved, toggleSavedStop } from '../utils/rider-shortcuts';
 import { copyStopLink } from '../utils/stop-link';
+import { stopNumberLabel } from '../utils/stop-label';
 
 function refreshSave(button: HTMLButtonElement): void {
   const saved = isStopSaved(button.dataset.explorerSave!);
@@ -35,7 +36,7 @@ export function createRouteStopActions(
   save.dataset.explorerSave = stop.stopId;
   save.setAttribute(
     'aria-label',
-    `Save stop ${stop.stopName} (#${stop.stopId})`
+    `Save stop ${stop.stopName}, ${stopNumberLabel(stop.stopId)}`
   );
   refreshSave(save);
   save.addEventListener('click', () => {

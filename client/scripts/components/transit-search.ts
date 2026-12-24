@@ -1,16 +1,36 @@
 import { mapIcon } from '../utils/map-icon';
 import { syncFeedbackVisibility } from '../utils/feedback-visibility';
-import { routeBadgeStyle } from '../utils/route-badge';
+import { createRouteBadge } from '../utils/route-badge';
 /** Search routes and stops through GET /search without interrupting map navigation. */
 import { MapStateManager } from '../state/map-state';
 import type { IRoute, IStop } from '../../../common/transit.interface';
 import { escapeHtml } from '../utils/html';
 import { authHeaders } from '../services/session';
+import { transitApiService } from '../services/transit-api.service';
 import { haversineMeters } from '../../../common/geo';
-import type { ILatLng } from '../../../common/map.interface';
+import { getRiderShortcuts, type SavedStop } from '../utils/rider-shortcuts';
+import { getStartingPoint, type StartingPoint } from '../utils/starting-point';
+import {
+  stopDirectionLabel,
+  stopDistanceLabel,
+  stopNumberLabel
+} from '../utils/stop-label';
 
 const SEARCH_DELAY_MS = 220;
 const SEARCH_TIMEOUT_MS = 10000;
+const MAX_SAVED = 3;
+const MAX_SUGGESTIONS = 5;
+const NEARBY_RADIUS_METERS = 1000;
+
+type StopItem = Pick<IStop, 'stopId' | 'stopName' | 'lat' | 'lon'> &
+  Partial<Pick<IStop, 'routes' | 'destinations'>>;
+
+/** A titled set of options; nothing when it has none. */
+function resultGroup(type: string, label: string, items: string[]): string {
+  return items.length
+    ? `<div role="group" data-type="${type}" aria-label="${label}"><div class="search-group-title" aria-hidden="true">${label}<span>${items.length}</span></div>${items.join('')}</div>`
+    : '';
+}
 
 function highlightMatch(label: string, query: string): string {
   const start = label.toLowerCase().indexOf(query.toLowerCase());
@@ -25,7 +45,7 @@ function highlightMatch(label: string, query: string): string {
 }
 
 export class TransitSearch extends HTMLElement {
-  private routeMap = new Map<string, IRoute>();
+  private routes: IRoute[] = [];
   private unsubscribe: (() => void) | null = null;
   private searchInput: HTMLInputElement | null = null;
   private clearBtn: HTMLButtonElement | null = null;
@@ -40,6 +60,7 @@ export class TransitSearch extends HTMLElement {
   private activeIndex = -1;
   private preferredType = 'All';
   private composing = false;
+  private suggesting = false;
   private readonly handleOutsideClick = (event: MouseEvent): void => {
     if (!event.composedPath().includes(this)) this.hideDropdown();
   };
@@ -86,7 +107,7 @@ export class TransitSearch extends HTMLElement {
     if (!query) {
       this.preferredType = 'All';
       this.hideDropdown();
-      if (this.searchInput === document.activeElement) this.offerStartingPoints();
+      if (this.searchInput === document.activeElement) this.suggest();
       return;
     }
     this.scheduleSearch(query);
@@ -130,10 +151,13 @@ export class TransitSearch extends HTMLElement {
     }, SEARCH_TIMEOUT_MS);
 
     try {
-      const res = await fetch(`/search?q=${encodeURIComponent(query)}`, {
-        headers: authHeaders(),
-        signal: request.signal
-      });
+      const { lat, lng } = getStartingPoint().position;
+      // About 100 m is precise enough to rank stops by distance.
+      const near = `lat=${lat.toFixed(3)}&lon=${lng.toFixed(3)}`;
+      const res = await fetch(
+        `/search?q=${encodeURIComponent(query)}&${near}`,
+        { headers: authHeaders(), signal: request.signal }
+      );
       if (!res.ok) throw new Error(`Search failed (${res.status})`);
       const data = (await res.json()) as {
         payload?: { routes: IRoute[]; stops: IStop[] };
@@ -179,6 +203,7 @@ export class TransitSearch extends HTMLElement {
 
   private showFeedback(message: string, hint = ''): void {
     this.resetActiveOption();
+    this.suggesting = false;
     this.querySelector<HTMLElement>('.search-type-filter')!.hidden = true;
     if (this.results) {
       this.results.replaceChildren();
@@ -209,47 +234,134 @@ export class TransitSearch extends HTMLElement {
       this.feedback.hidden = true;
       this.feedback.replaceChildren();
     }
-    const group = (
-      label: 'Routes' | 'Stops',
-      count: number,
-      content: string
-    ) =>
-      count
-        ? `<div role="group" data-type="${label}" aria-label="${label}"><div class="search-group-title" aria-hidden="true">${label}<span>${count}</span></div>${content}</div>`
-        : '';
     const exactId = (id: string) => id.toLowerCase() === query.toLowerCase();
     const byIdMatch = (a: string, b: string) =>
       Number(exactId(b)) - Number(exactId(a));
-    const origin = MapStateManager.getInstance().getEffectiveLocation();
-    const routeGroup = group(
+    const start = getStartingPoint();
+    const routeGroup = resultGroup(
       'Routes',
-      routes.length,
+      'Routes',
       [...routes]
         .sort((a, b) => byIdMatch(a.id, b.id))
         .map((r, i) => this.buildRouteItemHTML(r, i, query))
-        .join('')
     );
-    const stopGroup = group(
+    const stopGroup = resultGroup(
       'Stops',
-      stops.length,
+      'Stops',
       [...stops]
         .sort((a, b) => byIdMatch(a.stopId, b.stopId))
         .map((s, i) =>
-          this.buildStopItemHTML(s, routes.length + i, query, origin)
+          this.buildStopItemHTML(s, routes.length + i, query, start)
         )
-        .join('')
     );
     this.results.innerHTML =
       stops.some((s) => exactId(s.stopId)) && !routes.some((r) => exactId(r.id))
         ? stopGroup + routeGroup
         : routeGroup + stopGroup;
     this.results.hidden = false;
+    this.suggesting = false;
     this.querySelector<HTMLElement>('.search-type-filter')!.hidden = !(
       routes.length && stops.length
     );
     this.filterResults(
       routes.length && stops.length ? this.preferredType : 'All'
     );
+    this.attachResultListeners(stops);
+    this.showDropdown();
+  }
+
+  /** An empty search starts from the rider's own stops, or the nearest ones. */
+  private suggest(): void {
+    if (this.suggesting && !this.dropdown?.hidden) return;
+    this.cancelSearch();
+    const start = getStartingPoint();
+    const { stops, recent } = getRiderShortcuts();
+    const distance = (stop: SavedStop) =>
+      haversineMeters(start.position, { lat: stop.lat, lng: stop.lon });
+    const saved = [...stops]
+      .sort((a, b) => distance(a) - distance(b))
+      .slice(0, MAX_SAVED);
+    const savedIds = new Set(stops.map((stop) => stop.stopId));
+    const others = recent
+      .filter((item) => item.kind === 'route' || !savedIds.has(item.stop.stopId))
+      .slice(0, MAX_SUGGESTIONS - saved.length);
+    // Option 0 is the starting point.
+    let index = 1;
+    this.renderSuggestions(
+      start,
+      resultGroup(
+        'Saved',
+        'Saved stops',
+        saved.map(({ nickname, ...stop }) =>
+          this.buildStopItemHTML(stop, index++, '', start, nickname)
+        )
+      ) +
+        resultGroup(
+          'Recent',
+          'Recent',
+          others.map((item) =>
+            item.kind === 'stop'
+              ? this.buildStopItemHTML(item.stop, index++, '', start)
+              : this.buildRouteItemHTML(
+                  this.routes.find(({ id }) => id === item.routeId) ?? {
+                    id: item.routeId,
+                    name: item.label
+                  },
+                  index++,
+                  ''
+                )
+          )
+        )
+    );
+    if (index === 1) void this.suggestNearby(start);
+  }
+
+  private async suggestNearby(start: StartingPoint): Promise<void> {
+    const version = this.requestVersion;
+    const request = new AbortController();
+    this.request = request;
+    const { prt, cmu } = MapStateManager.getInstance().getState().selectedSystems;
+    const nearby = await transitApiService.getNearbyStops(
+      start.position.lat,
+      start.position.lng,
+      prt && cmu ? undefined : cmu ? 'CMU' : 'PRT',
+      { radiusMeters: NEARBY_RADIUS_METERS, signal: request.signal }
+    );
+    if (!this.isConnected || version !== this.requestVersion) return;
+    this.request = null;
+    const stops = (nearby?.stops ?? [])
+      .slice(0, MAX_SUGGESTIONS)
+      .map((item) => item.stop);
+    if (stops.length)
+      this.renderSuggestions(
+        start,
+        resultGroup(
+          'Nearby',
+          'Nearby stops',
+          stops.map((stop, i) => this.buildStopItemHTML(stop, i + 1, '', start))
+        ),
+        stops
+      );
+  }
+
+  private renderSuggestions(
+    start: StartingPoint,
+    groups: string,
+    stops: IStop[] = []
+  ): void {
+    if (!this.results) return;
+    this.resetActiveOption();
+    if (this.feedback) this.feedback.hidden = true;
+    this.results.innerHTML = `<div role="group" data-type="Start" aria-label="Starting point"><div id="search-option-0" class="search-result-item search-start" data-start role="option" aria-selected="false">
+      ${mapIcon('my_location', 'search-result-icon')}
+      <span class="search-result-content"><span class="search-result-meta">Starting point</span> <span class="search-result-name">${escapeHtml(start.label)}</span></span>
+      <span class="search-start__change">Change</span>
+    </div></div>${groups}`;
+    this.results.hidden = false;
+    this.suggesting = true;
+    this.querySelector<HTMLElement>('.search-type-filter')!.hidden = true;
+    if (this.announcement)
+      this.announcement.textContent = `${this.getOptions().length} suggestions. Use the arrow keys to choose.`;
     this.attachResultListeners(stops);
     this.showDropdown();
   }
@@ -274,7 +386,7 @@ export class TransitSearch extends HTMLElement {
   }
 
   private buildRouteItemHTML(
-    route: IRoute,
+    route: Pick<IRoute, 'id' | 'name'> & Partial<IRoute>,
     index: number,
     query: string
   ): string {
@@ -294,32 +406,28 @@ export class TransitSearch extends HTMLElement {
   }
 
   private buildStopItemHTML(
-    stop: IStop,
+    stop: StopItem,
     index: number,
     query: string,
-    origin: ILatLng | null
+    start: StartingPoint,
+    nickname = ''
   ): string {
-    const meters =
-      origin && Number.isFinite(stop.lat) && Number.isFinite(stop.lon)
-        ? haversineMeters(origin, { lat: stop.lat, lng: stop.lon })
-        : null;
+    const meters = haversineMeters(start.position, {
+      lat: stop.lat,
+      lng: stop.lon
+    });
+    // Without a location, distances from the default area would mislead.
     const distance =
-      meters !== null && Number.isFinite(meters)
-        ? ' · ' +
-          (meters < 1000
-            ? Math.round(meters) + ' m'
-            : (meters / 1000).toFixed(1) + ' km') +
-          ' from start'
+      start.source !== 'campus' && Number.isFinite(meters)
+        ? ` · ${stopDistanceLabel(meters, start.source === 'planned')}`
         : '';
-    const badges = (stop.routes ?? [])
-      .map((routeId) => {
-        const route = this.routeMap.get(routeId);
-        return `<span class="route-badge" style="${routeBadgeStyle(route?.color)}">${escapeHtml(routeId)}</span>`;
-      })
+    const direction = stopDirectionLabel(stop.destinations);
+    const badges = (query ? (stop.routes ?? []) : [])
+      .map((routeId) => createRouteBadge(routeId, this.routes).outerHTML)
       .join('');
     return `<div id="search-option-${index}" class="search-result-item search-result-stop" data-stop-id="${escapeHtml(stop.stopId)}" role="option" aria-selected="false">
       ${mapIcon('place', 'search-result-icon')}
-      <span class="search-result-content"><span class="search-result-name">${highlightMatch(stop.stopName, query)}</span><span class="search-result-meta">Stop ${highlightMatch(stop.stopId, query)}${distance}</span>${badges ? `<span class="search-result-badges">${badges}</span>` : ''}</span>
+      <span class="search-result-content"><span class="search-result-name">${highlightMatch(nickname || stop.stopName, query)}</span> ${direction ? `<span class="search-result-direction">${escapeHtml(direction)}</span> ` : ''}<span class="search-result-meta">${highlightMatch(stopNumberLabel(stop.stopId), query)}${distance}</span>${badges ? ` <span class="search-result-badges">${badges}</span>` : ''}</span>
       ${mapIcon('chevron_right', 'search-result-arrow')}
     </div>`;
   }
@@ -336,7 +444,11 @@ export class TransitSearch extends HTMLElement {
           // keeps the combobox focused without firing another search.
           if (event.detail > 0) this.searchInput?.blur();
           this.hideDropdown();
-          if (routeId) {
+          if (option.dataset.start !== undefined) {
+            this.dispatchEvent(
+              new CustomEvent('chooseStartingPoint', { bubbles: true })
+            );
+          } else if (routeId) {
             this.dispatchEvent(
               new CustomEvent('searchSelectRoute', {
                 detail: { routeId },
@@ -388,16 +500,12 @@ export class TransitSearch extends HTMLElement {
     active.scrollIntoView?.({ block: 'nearest' });
   }
 
-  private offerStartingPoints(): void {
-    this.dispatchEvent(new CustomEvent('searchFocusEmpty', { bubbles: true }));
-  }
-
   private clearSearch(): void {
     this.setSelection(null);
     this.dispatchEvent(
       new CustomEvent('search', { detail: { query: '' }, bubbles: true })
     );
-    if (this.searchInput === document.activeElement) this.offerStartingPoints();
+    if (this.searchInput === document.activeElement) this.suggest();
     else this.searchInput?.focus();
   }
 
@@ -432,7 +540,7 @@ export class TransitSearch extends HTMLElement {
 
   private attachSearchEvents(): void {
     this.searchInput?.addEventListener('click', () => {
-      if (!this.searchInput?.value.trim()) this.dispatchEvent(new CustomEvent('searchFocusEmpty', {bubbles:true}));
+      if (!this.searchInput?.value.trim()) this.suggest();
     });
     this.searchInput?.addEventListener('input', () => this.handleInput());
     this.searchInput?.addEventListener('compositionstart', () => {
@@ -457,8 +565,10 @@ export class TransitSearch extends HTMLElement {
       const query = this.searchInput?.value.trim() ?? '';
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
-        if (this.dropdown?.hidden && query) this.scheduleSearch(query, 0);
-        else this.moveActiveOption(event.key === 'ArrowDown' ? 1 : -1);
+        if (!this.dropdown?.hidden)
+          this.moveActiveOption(event.key === 'ArrowDown' ? 1 : -1);
+        else if (query) this.scheduleSearch(query, 0);
+        else this.suggest();
       } else if (event.key === 'Enter' && query) {
         event.preventDefault();
         const option =
@@ -466,13 +576,17 @@ export class TransitSearch extends HTMLElement {
           this.getOptions()[Math.max(0, this.activeIndex)];
         if (option) option.click();
         else this.scheduleSearch(query, 0);
+      } else if (event.key === 'Enter' && this.activeIndex >= 0) {
+        // A suggestion is only opened once the rider moves to it.
+        event.preventDefault();
+        this.getOptions()[this.activeIndex]?.click();
       }
     });
     this.searchInput?.addEventListener('focus', () => {
       const query = this.searchInput?.value.trim() ?? '';
       if (!this.dropdown?.hidden && this.getOptions().length) return;
       if (query) this.scheduleSearch(query, 0);
-      else this.offerStartingPoints();
+      else this.suggest();
     });
     this.querySelectorAll<HTMLButtonElement>('[data-search-type]').forEach(
       (button) => {
@@ -499,13 +613,9 @@ export class TransitSearch extends HTMLElement {
   private subscribeToState(): void {
     const stateManager = MapStateManager.getInstance();
     this.unsubscribe = stateManager.subscribe((state) => {
-      this.routeMap = new Map(
-        state.availableRoutes.map((route) => [route.id, route])
-      );
+      this.routes = state.availableRoutes;
     });
-    this.routeMap = new Map(
-      stateManager.getState().availableRoutes.map((route) => [route.id, route])
-    );
+    this.routes = stateManager.getState().availableRoutes;
   }
 
   private showDropdown(): void {
@@ -519,6 +629,7 @@ export class TransitSearch extends HTMLElement {
   private hideDropdown(): void {
     this.cancelSearch();
     this.resetActiveOption();
+    this.suggesting = false;
     if (this.dropdown && !this.dropdown.hidden) {
       this.dropdown.hidden = true;
       this.dropdown.setAttribute('aria-busy', 'false');

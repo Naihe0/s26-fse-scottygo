@@ -2,6 +2,9 @@ import type { IPrediction, IStop } from '../../../common/transit.interface';
 import { publicStopPath } from './public-stop-path';
 import { copyViewLink } from './copy-view-link';
 import { shareTransitLink } from './share-transit-link';
+import { getDepartureTitle } from './route-display';
+import { stopNumberLabel } from './stop-label';
+import { MapStateManager } from '../state/map-state';
 
 export interface DepartureFreshness {
   available: boolean;
@@ -43,8 +46,14 @@ export function buildDepartureSummary(
 ): DepartureSummary | null {
   if (prediction.stopId !== stop.stopId) return null;
   const path = publicStopPath(stop.stopId);
-  const route = plain(prediction.routeId, 80);
-  if (!path || !route) return null;
+  if (!path || !plain(prediction.routeId, 80)) return null;
+  const route = plain(
+    getDepartureTitle(
+      prediction,
+      MapStateManager.getInstance().getState().availableRoutes
+    ),
+    160
+  );
   let url: string;
   try {
     const source = new URL(base);
@@ -64,8 +73,8 @@ export function buildDepartureSummary(
       ? scheduled ? 'Scheduled time' : 'Live estimate'
       : scheduled ? 'Last known scheduled time' : 'Last known estimate';
   const text = [
-    `Route ${route}${vehicle}`,
-    `${stopName} · Stop ${stop.stopId}`,
+    `${route}${vehicle}`,
+    `${stopName} · ${stopNumberLabel(stop.stopId)}`,
     `${qualifier}: ${formatClock(prediction.predictedArrivalTime) ?? 'time unavailable'}`,
     `Checked: ${formatClock(freshness.checkedAt) ?? 'not recorded'}`,
     'Times are estimates in Pittsburgh time and can change.'

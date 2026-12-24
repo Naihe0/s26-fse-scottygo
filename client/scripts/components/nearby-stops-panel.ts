@@ -5,12 +5,19 @@ import type {
   IPrediction,
   IStop
 } from '../../../common/transit.interface';
+import { walkMinutes } from '../../../common/geo';
 import { MapStateManager } from '../state/map-state';
 import { transitApiService } from '../services/transit-api.service';
 import { getRouteTitle } from '../utils/route-display';
+import { CAMPUS_CENTER } from '../utils/campus';
 import { focusInMenu } from '../utils/map-menu';
+import { upcomingDepartures } from '../utils/nearby-departures';
 import { showToast } from '../utils/toast';
-import { nearbyBearing, nearbySaveButton } from './nearby-stop-actions';
+import {
+  createNearbyStopRow,
+  nearbyRouteIds,
+  showNearbyDepartures
+} from './nearby-stop-row';
 
 export interface NearbyStopsContext {
   getCenter(): ILatLng;
@@ -18,15 +25,10 @@ export interface NearbyStopsContext {
   onSelectStop(stop: IStop): void | Promise<void>;
 }
 
-const CAMPUS = { lat: 40.4433, lng: -79.9436 };
 const ARRIVAL_LIMIT = 5;
 const MAX_PREVIEWS = 15;
 const ARRIVAL_CONCURRENCY = 3;
 const REFRESH_MS = 30_000;
-
-function walkMinutes(distanceMeters: number): number {
-  return Math.ceil((distanceMeters * 15) / 1000);
-}
 
 function validPosition(point: ILatLng | undefined): point is ILatLng {
   return (
@@ -44,7 +46,8 @@ export class NearbyStopsPanel extends HTMLElement {
   private readonly state = MapStateManager.getInstance();
   private unsubscribe: (() => void) | null = null;
   private opened = false;
-  private origin = CAMPUS;
+  private opener: HTMLElement | null = null;
+  private origin: ILatLng = CAMPUS_CENTER;
   private originLabel = 'CMU Campus · default area';
   private minutes = 10;
   private routeOnly = false;
@@ -88,20 +91,19 @@ export class NearbyStopsPanel extends HTMLElement {
         <span class="rider-tools__label">Near me<small>Stops and arrivals within a short walk</small></span>
       </button>
       <dialog id="nearby-stops-sheet" class="nearby-stops__sheet" aria-labelledby="nearby-stops-title">
-        <header class="nearby-stops__header"><div><p class="nearby-stops__eyebrow">EXPLORE</p><h2 id="nearby-stops-title">Nearby stops</h2></div><button type="button" class="nearby-stops__close" aria-label="Close nearby stops">×</button></header>
-        <details class="nearby-stops__settings"><summary>Search settings <span class="nearby-stops__origin"></span><span data-settings-summary></span></summary>
+        <header class="nearby-stops__header"><div><h2 id="nearby-stops-title">Nearby stops</h2><p class="nearby-stops__origin"></p></div><button type="button" data-refresh aria-label="Refresh arrivals">↻</button><button type="button" class="nearby-stops__close" aria-label="Close nearby stops">×</button></header>
+        <details class="nearby-stops__settings"><summary>${mapIcon('tune')}<span data-settings-summary></span>${mapIcon('expand_more')}</summary>
+        <input type="search" aria-label="Filter nearby stops" placeholder="Street, stop number or route" autocomplete="off">
         <div class="nearby-stops__area-actions"><button type="button" data-action="area">Search this area</button><button type="button" data-action="origin">Use my starting point</button></div>
         <fieldset class="nearby-stops__range"><legend>Walking range estimate</legend><div>${[5, 10, 15].map((minutes) => `<button type="button" data-range="${minutes}" aria-pressed="${minutes === 10}">${minutes} min</button>`).join('')}</div></fieldset>
-        <div class="nearby-stops__scope" role="group" aria-label="Routes serving nearby stops"><button type="button" data-scope="all" aria-pressed="true">All routes</button><button type="button" data-scope="route" aria-pressed="false" hidden></button></div>
+        <div class="nearby-stops__scope" role="group" aria-label="Routes serving nearby stops" hidden><button type="button" data-scope="all" aria-pressed="true">All routes</button><button type="button" data-scope="route" aria-pressed="false"></button></div>
         <label class="nearby-stops__setting">Order stops<select data-nearby-order><option value="distance">Shortest walk</option><option value="boarding">Soonest after walking</option></select></label>
         <label class="nearby-stops__setting">Connections<select data-nearby-connections><option value="all">All stops</option><option value="transfer">Two or more routes</option></select></label>
-        <p class="nearby-stops__note">Distances are straight-line estimates. Map transit systems apply.</p></details>
-        <div class="nearby-stops__tools" hidden><input type="search" aria-label="Filter nearby stops" placeholder="Street, stop number or route" autocomplete="off"><button type="button" data-refresh>Refresh arrivals</button></div>
-        <p class="nearby-stops__status" role="status" aria-live="polite"></p>
+        <p class="nearby-stops__note">Walks are straight-line estimates. The PRT and CMU filter on the map applies here too.</p></details>
+        <div class="nearby-stops__summary"><p class="nearby-stops__status" role="status" aria-live="polite"></p><span data-checked></span></div>
         <button type="button" class="nearby-stops__retry" hidden>Try again</button>
-        <div class="nearby-stops__comparison" hidden><span data-preview-summary></span> <span data-checked></span></div>
-        <button type="button" class="nearby-stops__more" data-preview-more hidden></button>
         <ol class="nearby-stops__list" aria-label="Nearby stops ordered by distance"></ol>
+        <button type="button" class="nearby-stops__more" data-preview-more hidden></button>
       </dialog>`;
     this.querySelector('.nearby-stops__launch')?.addEventListener(
       'click',
@@ -158,7 +160,6 @@ export class NearbyStopsPanel extends HTMLElement {
     this.querySelector<HTMLSelectElement>('[data-nearby-order]')!.addEventListener('change', e => {
       this.orderByBoarding = (e.currentTarget as HTMLSelectElement).value === 'boarding';
       this.updateControls();
-      this.updatePreviewControls();
       this.orderRows();
     });
     this.querySelector<HTMLSelectElement>('[data-nearby-connections]')!.addEventListener('change', e => {
@@ -167,14 +168,11 @@ export class NearbyStopsPanel extends HTMLElement {
       this.changeResults();
       void this.refreshArrivals();
     });
-    this.querySelector('[data-preview-more]')!.addEventListener('click', () => {
-      if (this.arrivalRequest) return;
-      const previous = this.previewLimit;
-      this.previewLimit = Math.min(this.previewLimit + ARRIVAL_LIMIT, MAX_PREVIEWS);
-      this.updatePreviewControls();
-      void this.refreshArrivals(previous);
-    });
+    this.querySelector('[data-preview-more]')!.addEventListener('click', () =>
+      this.showMore()
+    );
     this.querySelector('input')!.addEventListener('input', () => {
+      this.updateControls();
       this.changeResults();
       if (this.filterTimer !== null) window.clearTimeout(this.filterTimer);
       this.filterTimer = window.setTimeout(
@@ -210,9 +208,11 @@ export class NearbyStopsPanel extends HTMLElement {
     document.removeEventListener('visibilitychange', this.onVisibility);
   }
 
-  open(): void {
+  /** Focus returns to the opener, or to the Explore menu without one. */
+  open(opener: HTMLElement | null = null): void {
     if (this.opened || !this.isConnected) return;
     this.opened = true;
+    this.opener = opener;
     this.querySelector('input')!.value = '';
     this.useStartingPoint();
     this.routeOnly = !!this.state.getState().selectedRouteId;
@@ -249,7 +249,10 @@ export class NearbyStopsPanel extends HTMLElement {
       '.nearby-stops__launch'
     );
     launch?.setAttribute('aria-expanded', 'false');
-    if (wasOpen && restoreFocus) focusInMenu(launch);
+    if (!wasOpen || !restoreFocus) return;
+    this.opener?.focus({ preventScroll: true });
+    if (!this.opener || document.activeElement !== this.opener)
+      focusInMenu(launch);
   }
 
   private useStartingPoint(): void {
@@ -258,7 +261,7 @@ export class NearbyStopsPanel extends HTMLElement {
       this.origin = { ...origin.position };
       this.originLabel = origin.label;
     } else {
-      this.origin = { ...CAMPUS };
+      this.origin = CAMPUS_CENTER;
       this.originLabel = 'CMU Campus · default area';
     }
   }
@@ -295,16 +298,24 @@ export class NearbyStopsPanel extends HTMLElement {
     const selectedRoute = this.querySelector<HTMLButtonElement>(
       '[data-scope="route"]'
     )!;
-    selectedRoute.hidden = !routeId;
+    // "All routes" is only a choice while the map has one route selected.
+    selectedRoute.parentElement!.hidden = !routeId;
     selectedRoute.textContent = routeId ? this.routeTitle(routeId) : '';
     selectedRoute.setAttribute('aria-pressed', String(this.routeOnly));
-    this.querySelector('[data-settings-summary]')!.textContent =
-      ' · ' +
-      this.minutes +
-      ' min · ' +
-      (this.routeOnly && routeId ? this.routeTitle(routeId) : 'All routes') +
-      (this.transfersOnly ? ' · Connections' : '') +
-      (this.orderByBoarding ? ' · Earliest boarding' : '');
+    const query = this.query;
+    this.querySelector('[data-settings-summary]')!.textContent = [
+      `${this.minutes} min walk`,
+      this.routeOnly && routeId ? this.routeTitle(routeId) : 'All routes',
+      this.transfersOnly ? 'Connections' : '',
+      this.orderByBoarding ? 'Soonest first' : '',
+      query && `“${query}”`
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+
+  private get query(): string {
+    return this.querySelector('input')!.value.trim();
   }
 
   private routeTitle(routeId: string): string {
@@ -327,8 +338,8 @@ export class NearbyStopsPanel extends HTMLElement {
     this.previews.clear();
     this.previewLimit = ARRIVAL_LIMIT;
     this.querySelector<HTMLButtonElement>('[data-preview-more]')!.hidden = true;
-    this.querySelector<HTMLElement>('.nearby-stops__tools')!.hidden = true;
-    this.querySelector<HTMLElement>('.nearby-stops__comparison')!.hidden = true;
+    this.querySelector<HTMLButtonElement>('[data-refresh]')!.disabled = true;
+    this.querySelector('[data-checked]')!.textContent = '';
     retry.hidden = true;
     const { selectedSystems, selectedRouteId } = this.state.getState();
     if (!selectedSystems.prt && !selectedSystems.cmu) {
@@ -402,119 +413,92 @@ export class NearbyStopsPanel extends HTMLElement {
   }
 
   private renderStops(): void {
-    const list = this.querySelector('.nearby-stops__list')!;
-    const query = this.querySelector('input')!.value.trim().toLowerCase();
-    this.matchingStops = this.stops.filter(({ stop, routesServingStop }) => {
-      const routes = routesServingStop ?? stop.routes ?? [];
-      return (!this.transfersOnly || new Set(routes).size > 1) && [
-        stop.stopId,
-        stop.stopName,
-        ...routes
-      ].some((value) => value.toLowerCase().includes(query));
+    const query = this.query.toLowerCase();
+    this.matchingStops = this.stops.filter((item) => {
+      const routes = nearbyRouteIds(item);
+      return (
+        (!this.transfersOnly || routes.length > 1) &&
+        [item.stop.stopId, item.stop.stopName, ...routes].some((value) =>
+          value.toLowerCase().includes(query)
+        )
+      );
     });
-    this.querySelector<HTMLElement>('.nearby-stops__tools')!.hidden =
-      !this.stops.length;
-    this.querySelector<HTMLElement>('.nearby-stops__comparison')!.hidden =
-      !this.matchingStops.length;
     this.querySelector<HTMLButtonElement>('[data-refresh]')!.disabled =
       !this.matchingStops.length;
     this.querySelector('[data-checked]')!.textContent = '';
+    // Nothing to read below, so show the settings that can change that.
+    if (!this.stops.length) this.querySelector('details')!.open = true;
     this.querySelector('.nearby-stops__status')!.textContent = !this.stops
       .length
-      ? 'No stops in this range. Open Search settings to widen your search.'
+      ? `No stops within a ${this.minutes} min walk. Change the walk or routes above.`
       : query || this.transfersOnly
         ? `${this.matchingStops.length} of ${this.stops.length} stops match`
-        : `${this.stops.length} ${this.stops.length === 1 ? 'stop' : 'stops'} within about ${this.minutes} minutes’ walk`;
-    list.replaceChildren();
-    this.matchingStops.forEach((item, index) => {
-      const li = document.createElement('li');
-      li.dataset.place = item.stop.stopId;
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'nearby-stops__stop';
-      button.dataset.stopId = item.stop.stopId;
-      const title = document.createElement('strong');
-      title.textContent = item.stop.stopName;
-      const distance = document.createElement('span');
-      distance.className = 'nearby-stops__distance';
-      const walking = walkMinutes(item.distanceMeters);
-      distance.textContent = walking
-        ? `${Math.round(item.distanceMeters)} m · ~${walking} min walk`
-        : 'At the starting point';
-      distance.textContent = `Stop ${item.stop.stopId} · ${distance.textContent}`;
-      const bearing = nearbyBearing(this.origin, item.stop, item.distanceMeters);
-      if (bearing) distance.append(` · ${bearing} of start`);
-      const routes = document.createElement('span');
-      routes.className = 'nearby-stops__routes';
-      const suppliedRoutes = item.routesServingStop ?? item.stop.routes ?? [];
-      const routeIds = [
-        ...new Set(
-          Array.isArray(suppliedRoutes)
-            ? suppliedRoutes.filter((id) => typeof id === 'string')
-            : []
-        )
-      ];
-      routeIds.slice(0, 5).forEach((id) => {
-        const badge = document.createElement('span');
-        badge.textContent = this.routeTitle(id);
-        routes.append(badge);
-      });
-      const arrival = document.createElement('span');
-      arrival.className = 'nearby-stops__arrival';
-      arrival.dataset.arrivalStop = item.stop.stopId;
-      arrival.textContent =
-        index < this.previewLimit ? 'Checking next arrival…' : 'Tap for arrivals';
-      button.append(title, distance, routes, arrival);
-      button.addEventListener('click', () => {
-        this.close(false);
-        Promise.resolve()
-          .then(() => this.context?.onSelectStop(item.stop))
-          .catch(() => showToast('Could not open this stop. Try again.'));
-      });
-      li.append(button, nearbySaveButton(item.stop));
-      if (routeIds.length > 5) {
-        const details = document.createElement('details');
-        details.className = 'nearby-stops__transfers';
-        const summary = document.createElement('summary');
-        summary.textContent = `All ${routeIds.length} routes`;
-        const names = document.createElement('p');
-        names.textContent = routeIds
-          .map((id) => this.routeTitle(id))
-          .join(' · ');
-        details.append(summary, names);
-        li.append(details);
-      }
-      list.append(li);
-    });
-    this.updatePreviewControls();
+        : `${this.stops.length} ${this.stops.length === 1 ? 'stop' : 'stops'} in range`;
+    this.querySelector('.nearby-stops__list')!.replaceChildren(
+      ...this.matchingStops.map((item, index) => {
+        const row = createNearbyStopRow(item, this.origin, () => {
+          this.close(false);
+          Promise.resolve()
+            .then(() => this.context?.onSelectStop(item.stop))
+            .catch(() => showToast('Could not open this stop. Try again.'));
+        });
+        showNearbyDepartures(
+          row,
+          item,
+          index < MAX_PREVIEWS ? 'Checking arrivals…' : 'Tap for arrivals'
+        );
+        return row;
+      })
+    );
+    this.updateRows();
     this.orderRows();
   }
 
-  private updatePreviewControls(): void {
-    const count = Math.min(this.previewLimit, this.matchingStops.length);
-    const next = Math.min(ARRIVAL_LIMIT, MAX_PREVIEWS - count, this.matchingStops.length - count);
+  private rowFor(stopId: string): HTMLElement | undefined {
+    const list = this.querySelector('.nearby-stops__list')!;
+    return (Array.from(list.children) as HTMLElement[]).find(
+      (row) => row.dataset.place === stopId
+    );
+  }
+
+  /** Stops appear with their arrivals; the last batch brings all the others. */
+  private updateRows(): void {
+    const total = this.matchingStops.length;
+    const shown = this.previewLimit < MAX_PREVIEWS ? this.previewLimit : total;
+    this.matchingStops.forEach(({ stop }, index) => {
+      this.rowFor(stop.stopId)!.hidden = index >= shown;
+    });
     const more = this.querySelector<HTMLButtonElement>('[data-preview-more]')!;
+    const next = Math.min(ARRIVAL_LIMIT, total - shown);
     more.hidden = next <= 0;
-    more.disabled = this.arrivalRequest !== null;
-    more.textContent = `Check ${next} more ${next === 1 ? 'stop' : 'stops'}`;
-    this.querySelector('[data-preview-summary]')!.textContent =
-      `Arrival previews for ${count} of ${this.matchingStops.length} stops. ` +
-      (this.orderByBoarding ? 'Reachable arrivals first. ' : '') +
-      (count === MAX_PREVIEWS && count < this.matchingStops.length ? 'Filter the list to check others.' : '');
+    more.textContent =
+      this.previewLimit + ARRIVAL_LIMIT < MAX_PREVIEWS || shown + next === total
+        ? `Show ${next} more ${next === 1 ? 'stop' : 'stops'}`
+        : `Show all ${total} stops`;
+  }
+
+  private showMore(): void {
+    const previous = this.previewLimit;
+    // A refresh already running only knows the stops that were listed then.
+    const restart = this.arrivalRequest !== null;
+    this.arrivalRequest?.abort();
+    this.arrivalRequest = null;
+    this.previewLimit = Math.min(previous + ARRIVAL_LIMIT, MAX_PREVIEWS);
+    this.updateRows();
+    this.rowFor(this.matchingStops[previous]?.stop.stopId)
+      ?.querySelector('button')
+      ?.focus({ preventScroll: true });
+    void this.refreshArrivals(restart ? 0 : previous);
   }
 
   private orderRows(): void {
     const list = this.querySelector<HTMLOListElement>('.nearby-stops__list')!;
     list.setAttribute('aria-label', this.orderByBoarding ? 'Nearby stops ordered by earliest reachable preview' : 'Nearby stops ordered by distance');
-    const now = Date.now();
-    const reachableTime = (stop: INearbyStop): number => {
-      const threshold = now + walkMinutes(stop.distanceMeters) * 60_000;
-      let earliest = Infinity;
-      for (const p of this.previews.get(stop.stop.stopId) ?? []) {
-        if (p.predictedArrivalTime >= threshold) earliest = Math.min(earliest, p.predictedArrivalTime);
-      }
-      return earliest;
-    };
+    const reachableTime = ({ stop, distanceMeters }: INearbyStop): number =>
+      upcomingDepartures(
+        this.previews.get(stop.stopId) ?? [],
+        walkMinutes(distanceMeters)
+      ).find(({ warning }) => !warning)?.row.predictedArrivalTime ?? Infinity;
     const desired = this.orderByBoarding
       ? [...this.matchingStops].map(item => ({ item, time: reachableTime(item) }))
           .sort((a,b) => a.time - b.time || a.item.distanceMeters - b.item.distanceMeters)
@@ -540,7 +524,6 @@ export class NearbyStopsPanel extends HTMLElement {
     const version = this.version;
     const request = new AbortController();
     this.arrivalRequest = request;
-    this.updatePreviewControls();
     const candidates = this.matchingStops.slice(start, this.previewLimit);
     const routeId = this.routeOnly
       ? (this.state.getState().selectedRouteId ?? undefined)
@@ -564,14 +547,12 @@ export class NearbyStopsPanel extends HTMLElement {
         }
         if (!current()) return;
         this.previews.set(stop.stopId, predictions);
-        const target = [
-          ...this.querySelectorAll<HTMLElement>('[data-arrival-stop]')
-        ].find((element) => element.dataset.arrivalStop === stop.stopId);
-        if (target)
-          this.renderArrival(
-            target,
-            predictions,
-            walkMinutes(candidate.distanceMeters)
+        const row = this.rowFor(stop.stopId);
+        if (row)
+          showNearbyDepartures(
+            row,
+            candidate,
+            predictions ?? 'Arrivals unavailable · tap to retry'
           );
       }
     };
@@ -583,7 +564,6 @@ export class NearbyStopsPanel extends HTMLElement {
     );
     if (this.arrivalRequest === request) {
       this.arrivalRequest = null;
-      this.updatePreviewControls();
       this.orderRows();
       this.querySelector('[data-checked]')!.textContent =
         'Checked ' +
@@ -592,49 +572,6 @@ export class NearbyStopsPanel extends HTMLElement {
           minute: '2-digit'
         });
     }
-  }
-
-  private renderArrival(
-    target: HTMLElement,
-    predictions: IPrediction[] | null,
-    walking: number
-  ): void {
-    const now = Date.now();
-    const upcoming = (predictions ?? [])
-      .filter(
-        (item) =>
-          typeof item?.routeId === 'string' &&
-          Number.isFinite(item.predictedArrivalTime) &&
-          item.predictedArrivalTime >= now - 30_000
-      )
-      .sort((a, b) => a.predictedArrivalTime - b.predictedArrivalTime);
-    const next = upcoming[0];
-    if (!next) {
-      target.textContent = predictions
-        ? 'No upcoming arrivals'
-        : 'Arrival unavailable · tap to retry';
-      return;
-    }
-    target.textContent = this.arrivalLabel(next, now);
-    const walkEnds = now + walking * 60_000;
-    if (!walking || next.predictedArrivalTime >= walkEnds) return;
-    const later = upcoming.find(
-      (item) => item.predictedArrivalTime >= walkEnds
-    );
-    const note = document.createElement('span');
-    note.className = 'nearby-stops__walk-note';
-    note.textContent = later
-      ? `After the ~${walking} min walk · ${this.arrivalLabel(later, now)}`
-      : 'May arrive before you reach the stop. No later arrival listed.';
-    target.append(note);
-  }
-
-  private arrivalLabel(next: IPrediction, now: number): string {
-    const minutes = Math.max(
-      0,
-      Math.ceil((next.predictedArrivalTime - now) / 60_000)
-    );
-    return `${this.routeTitle(next.routeId)} · ${minutes === 0 ? 'Due' : `${minutes} min`}${next.vid === 'Scheduled' ? ' · scheduled' : ''}${next.isDelayed ? ' · delayed' : ''}`;
   }
 }
 

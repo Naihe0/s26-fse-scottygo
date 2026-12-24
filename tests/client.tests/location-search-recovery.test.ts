@@ -105,7 +105,9 @@ test('using a saved platform provides a walking origin without granting GPS', ()
   });
   const { search, selected } = mount();
   const select = search.querySelector<HTMLSelectElement>('[data-start-stop]')!;
-  expect(select.selectedOptions[0].textContent).toContain('#7117');
+  expect(select.selectedOptions[0].textContent).toBe(
+    'Forbes & Morewood · Stop 7117'
+  );
   search.querySelector<HTMLButtonElement>('[data-use-stop]')!.click();
   const state = MapStateManager.getInstance();
   expect(selected).toHaveBeenCalledTimes(1);
