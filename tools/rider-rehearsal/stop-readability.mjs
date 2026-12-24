@@ -76,7 +76,7 @@ export async function rehearseStopReadability(page, fixture, capture) {
     const option = page
       .locator('.search-result-stop[data-stop-id="7117"]')
       .filter({ hasText: label });
-    await assertCyanBadge(option.locator('.route-badge').first());
+    await assertCyanBadge(option.locator('.map-popup__route-badge').first());
     await option.click();
     await card.locator('.stop-arrival-board').waitFor();
     assert.equal(await name.textContent(), label);

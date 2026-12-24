@@ -67,14 +67,17 @@ export async function rehearseMissedUpdates({ page, socket, origin, capture }) {
     // Arrive back during another confirmation, keeping it focused until
     // the catch-up read finishes. The summary must retain its reading time.
     const input = page.locator('#transit-search-input');
-    await input.click();
-    if (await input.inputValue()) await input.fill('');
+    const chooseStart = async () => {
+      await input.click();
+      if (await input.inputValue()) await input.fill('');
+      await page.locator('[data-start]').click();
+    };
+    await chooseStart();
     await capture('starting-point');
     await page.locator('[data-campus]').click();
     const toast = page.locator('.toast-notification');
     await toast.waitFor();
-    await input.click();
-    if (await input.inputValue()) await input.fill('');
+    await chooseStart();
     await page.locator('[data-close-start]').waitFor();
     assert.equal(await toast.isVisible(), false);
     await page.locator('[data-close-start]').click();

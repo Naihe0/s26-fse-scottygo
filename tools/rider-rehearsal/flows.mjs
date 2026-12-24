@@ -34,10 +34,25 @@ export const suiteGroups = {
     'map-selection',
     'route-renderer'
   ],
-  UC07: ['transit-search', 'route-badge'],
-  UC08: ['nearby-stops-panel', 'nearby-stop-actions', 'transit-api-errors'],
+  UC07: [
+    'transit-search',
+    'route-badge',
+    'stop-label',
+    'map-focus',
+    'transit-index.unit',
+    'transit-names.unit'
+  ],
+  UC08: [
+    'nearby-stops-panel',
+    'nearby-stop-actions',
+    'next-bus-chip',
+    'transit-api-errors'
+  ],
   UC09: ['route-explorer', 'route-stop-actions'],
   UC10: [
+    'arrival-destinations',
+    'gtfs-loading.unit',
+    'shuttle-destination.unit',
     'prediction-requests',
     'prediction-shortcuts',
     'stop-boarding',
@@ -46,7 +61,12 @@ export const suiteGroups = {
     'departure-watch',
     'share-departure'
   ],
-  UC11: ['vehicle-motion-replay', 'vehicle-motion-tracker', 'vehicle-tracker'],
+  UC11: [
+    'vehicle-motion-replay',
+    'vehicle-motion-tracker',
+    'vehicle-tracker',
+    'map-focus'
+  ],
   UC12: [
     'directions-controller',
     'walking-directions.service',
@@ -110,7 +130,10 @@ export const alternateFlows = {
     ['Guest use and sign-in from a section', 'guest|without an account']
   ],
   UC03: [
-    ['Skip and replay', 'replay|tour'],
+    [
+      'Skip and replay',
+      'replay|tour|beside the map|opens something|put away'
+    ],
     ['Topics, back and focus', 'topic|focus|keyboard|dismiss']
   ],
   UC04: [
@@ -148,11 +171,18 @@ export const alternateFlows = {
     ['Dismiss and restore focus', 'Escape|focus|dismiss']
   ],
   UC07: [
-    ['Scope, exact ID and disambiguation', 'scope|exact|groups|mixed|route badge|badge colours|route colour'],
+    [
+      'Scope, exact ID and disambiguation',
+      'scope|exact|groups|mixed|route badge|badge colours|route colour|which way|nearest matches|reads as words|under its card'
+    ],
     ['Clear and keyboard selection', 'clear|Arrow|Enter|Escape|keyboard'],
     [
       'Races, empty results and retry',
       'late|rapid|empty|error|retry|timeout|stalled'
+    ],
+    [
+      'Suggestions before typing',
+      'suggest|empty search offers|gets the nearest stops'
     ]
   ],
   UC08: [
@@ -161,6 +191,10 @@ export const alternateFlows = {
     [
       'Empty or partial discovery failure',
       'failed|retry|empty|unavailable|failure'
+    ],
+    [
+      'Next bus on the idle map',
+      'soonest bus|counts down|stays away|checks nothing|campus area|after a real move|crowded shuttle|without live tracking|takes the focus back'
     ]
   ],
   UC09: [
@@ -182,14 +216,17 @@ export const alternateFlows = {
     ]
   ],
   UC10: [
-    ['Arrival selection, paging and time view', 'select|window|viable|arrival'],
+    [
+      'Arrival selection, paging and time view',
+      'select|window|viable|arrival|where its buses go'
+    ],
     [
       'Repeated visits and revised estimates',
       'repeat|visit|ETA|departure|estimate'
     ],
     [
       'Unavailable or warming feed and recovery',
-      'unavailable|warming|cached|stale|failed|recover|timeout'
+      'unavailable|warming|cached|stale|failed|recover|timeout|empty stop'
     ],
     ['Minimize, save and share a platform', 'minimize|restore|save|share'],
     [

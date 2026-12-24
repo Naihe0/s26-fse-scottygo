@@ -4,12 +4,17 @@ ScottyGo combines Pittsburgh Regional Transit (PRT) buses and CMU shuttles in on
 
 ## On the phone
 
-| Read a departure | Catch up after reconnecting | Retry a report |
+| See the next bus | Compare nearby stops | Read a departure |
 | --- | --- | --- |
-| ![Stop 7117 shows its full name, route labels and fresh walking margins.](wireframes/current/stop-walk-phone.png) | ![One summary links to unread reports without covering the search box.](wireframes/current/missed-updates-phone.png) | ![A missing confirmation leaves the report available to edit or retry.](wireframes/current/report-retry-phone.png) |
-| UC07-A1 and UC10-A6 | UC17-A4 | UC18 |
+| ![Beside Explore, a chip names the next bus the rider can still walk to: 61B to Braddock in 6 minutes, about 3 minutes away.](wireframes/current/map-mobile.jpg) | ![Each nearby stop lists its next three buses with where they go. One that leaves before the walk ends is marked.](wireframes/current/near-me-phone.png) | ![Stop 7117 shows where each bus goes, when it leaves and whether the walk fits.](wireframes/current/stop-walk-phone.png) |
+| UC08-A4 | UC08 | UC10 and UC10-A6 |
 
-These screenshots come from the phone WebKit rehearsal. It uses controlled transit data and leaves out map tiles to make the same situations repeatable.
+| Start from an empty search | Catch up after reconnecting | Retry a report |
+| --- | --- | --- |
+| ![An empty search offers the starting point, then recent stops and routes.](wireframes/current/search-suggestions-phone.png) | ![One summary links to unread reports without covering the search box.](wireframes/current/missed-updates-phone.png) | ![A missing confirmation leaves the report available to edit or retry.](wireframes/current/report-retry-phone.png) |
+| UC07-A4 | UC17-A4 | UC18 |
+
+The first screenshot shows the real map with live PRT arrivals. The others come from the phone rehearsal, which uses controlled transit data and leaves out map tiles to make the same situations repeatable.
 
 ## Use cases and acceptance flows
 
@@ -40,7 +45,7 @@ Transit data is public, so reading it needs no account. An account holds what ot
 | Account required | Saved routes and their live report pop-ups (UC15, UC17), bus-condition reports (UC18), Account and administrator tools (UC19) | Saved routes are stored on the server for every device the rider signs in on. A report needs an accountable author. Account settings are the account. |
 | Kept in this browser | My places (UC13), the Alerts Reading list and read marks (UC16) | One copy per account and one for guests. At sign-in the guest copy moves into the account, and anything over a limit stays in the guest copy. Another account on the same browser never sees it. |
 
-Signed out, **Subscribe**, **Report** and **Saved routes** explain what the account adds and offer **Sign in**, which returns to the same map view or section. Only an account requires accepting the Terms of Service; a rider who declines them keeps using ScottyGO without one (UC02-A3). A guest's chosen trip origin lasts for the page only, because it may be a home address. Popup mute and pause choices belong to an account in this browser (UC15-A2). The map tour runs once per browser and once per account; finishing it in either place covers the other.
+Signed out, **Subscribe**, **Report** and **Saved routes** explain what the account adds and offer **Sign in**, which returns to the same map view or section. Only an account requires accepting the Terms of Service; a rider who declines them keeps using ScottyGO without one (UC02-A3). A guest's chosen trip origin lasts for the page only, because it may be a home address. Popup mute and pause choices belong to an account in this browser (UC15-A2). The map tour is offered once per browser and once per account; an answer in either place covers the other.
 
 ### Flow index
 
@@ -48,12 +53,12 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 | --- | --- | --- |
 | UC01 | New rider creates an account | Sign in → Create an account |
 | UC02 | Rider signs in or out | Sign in / section bar or navigation menu |
-| UC03 | Rider learns map symbols and controls | Map key / first-use tour |
+| UC03 | Rider learns map symbols and controls | Map key / first-visit offer |
 | UC04 | Rider chooses a trip origin | Location control / empty search field |
 | UC05 | Rider changes map scope and appearance | Map filter buttons / Map appearance |
 | UC06 | Rider chooses an overlapping map object | Map tap |
 | UC07 | Rider searches for a route or platform | Search routes or stops |
-| UC08 | Rider compares boarding locations | Near me → Nearby stops |
+| UC08 | Rider compares boarding locations | Next-bus chip / Near me → Nearby stops |
 | UC09 | Rider explores a route and transfers | Explore → Stops and buses |
 | UC10 | Waiting rider compares departures | Selected stop card |
 | UC11 | Rider locates and follows a bus | Bus marker / route Buses tab |
@@ -108,7 +113,7 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 
 ### UC03 — Learn the map
 
-**Actor and preconditions.** A rider has a ready map. The first-use tour opens once per browser and once per account; finishing it in either place covers the other.
+**Actor and preconditions.** A rider has a ready map. The tour is offered once per browser and once per account; an answer in either place covers the other.
 
 **Weak-network check.** Block external font requests. Search, filters, Explore and location must each keep their own icon. At 320, 390 and 393 CSS pixels, open a stop and a bus. Before scrolling, check the names and touch targets for Directions, Save, Share, Report, Alerts and Follow. Saving and restoring a stop keeps the bookmark filled. Close and Minimize have separate touch areas.
 
@@ -120,7 +125,7 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 
 **Alternate flows.**
 
-- **UC03-A1 — Skip and replay.** Choose **End tour** or Escape. The tour closes; reopen it from Map key. First-use completion is recorded in this browser, and for the account when signed in, when the guide finishes or ends.
+- **UC03-A1 — Skip and replay.** On a first visit, **New here? Take a quick tour.** waits above the bottom controls while the map stays usable. Choose **Start tour**, or decline with × (**No tour, thanks**). Opening a route, stop or bus also answers the offer. After a shared stop link, the offer waits until the stop's card is put away. During the tour, choose **End tour** or Escape. The tour closes; reopen it from Map key. Any of these answers is recorded in this browser, and for the account when signed in.
 - **UC03-A2 — Explore nonlinearly.** Select a **Jump to topic** entry, use **Back**, and resize/rotate. The correct control is highlighted, the card stays within the viewport and focused controls remain usable. Escape folds Map key; a second Escape or an outside tap closes the menu.
 
 **Finish/cancel.** Ending the guide leaves the map available and changes no map selection. **Test method.** Browser fixture/Hosted replay; map-guide-flow, map-key and feedback tests. VoiceOver, touch rotation and real browser-bar movement require device evidence.
@@ -133,7 +138,7 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 
 1. Tap the map's location control and allow geolocation when prompted. A blue location marker appears when a fix arrives.
 2. Pan away, then tap the location control again. The map recenters and zooms to the current position.
-3. Focus the empty **Search routes or stops** field to open **Starting point**. **Current Location** reports **Using GPS** when GPS is available; choose it to use GPS as the planning origin.
+3. Focus the empty **Search routes or stops** field. Its first row names the current **Starting point**; tap it (**Change**) to open the picker. **Current Location** reports **Using GPS** when GPS is available; choose it to use GPS as the planning origin.
 
 **Alternate flows.**
 
@@ -156,7 +161,7 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 **Alternate flows.**
 
 - **UC05-A1 — Stage or cancel a route.** Search by published name, change **List order**, select a route and choose **Cancel** or close. The committed route stays unchanged. **All routes** → **Show all routes** applies the broad scope. An exact/unique search plus Enter, or a **Recent** route button, applies that choice directly. An ordinary delayed map refresh must preserve an open filter draft.
-- **UC05-A2 — Read service context.** Select a route line or its overlap choice to open route information. Read operating days, direction/headsign and first/last trip, notices and detours when supplied. Test one-direction service and absent schedule data. Existing public links may restore date/time filters; the current toolbar has no date/time picker. Clear filters removes that restored restriction.
+- **UC05-A2 — Read service context.** Select a route line, its overlap choice or the route in search to open route information. Read operating days, direction/headsign and first/last trip, notices and detours when supplied. Test one-direction service and absent schedule data. Existing public links may restore date/time filters; the current toolbar has no date/time picker. Clear filters removes that restored restriction.
 - **UC05-A3 — Change appearance immediately.** Open **Map appearance** from the same menu. Select **Streets** or **Satellite with street names**, then a named **Map overlay**. Both remain combined. On Streets, toggle **Stronger street labels**. Changes apply immediately; close and reload to verify persistence. **Focus on map** hides search/route tools; **Show map controls** restores them. **Reset appearance** restores Streets, no overlay and ordinary labels. Blocked storage shows the session-only message. Opening a secondary picker from a card/recovery action must reveal its controls.
 - **UC05-A4 — Recover startup or missing geometry.** Delay or fail catalog/geometry loading. Observe a loading/unavailable notice without losing map controls. Retry or wait for the announced automatic recovery; the latest committed selection wins over older responses.
 
@@ -186,19 +191,20 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 
 **UC07-M**
 
-1. Type part of a name or number into **Search routes or stops**. Results show matching routes and platforms with highlighted text and distinguishing IDs.
+1. Type part of a name or number into **Search routes or stops**. Results show matching routes and platforms with highlighted text and distinguishing IDs. Platforms start with the nearest to the starting point and say where their buses go.
 2. If results are mixed, choose **Routes** or **Stops**. Refine the text; the chosen scope remains active.
-3. Select a result. The results close and its route or stop opens on the map.
+3. Select a result. The results close and its route or stop card opens. The chosen platform stays visible above its card, also when the arrivals load and the card grows.
 
 **Alternate flows.**
 
-- **UC07-A1 — Resolve similar results.** Search an exact public ID and confirm it precedes partial matches. For identical names, compare platform IDs and distance when an origin exists before selecting.
+- **UC07-A1 — Resolve similar results.** Search an exact public ID and confirm it precedes partial matches. For identical names, compare where the buses go, the stop number and, with a location, the walk before selecting.
   - Read the full platform name on the stop card. Names wrap to two lines. If the name is clipped, tap it or use **Show full stop name** to read it across the width of the card. With large text, swipe to the last arrival and back to the top. **Collapse**, **Minimize** and **Close** stay together above the expanded name. Minimize and reopen the card to confirm the name stays expanded, then choose **Collapse**.
   - Compare route IDs on light and dark backgrounds in search, arrivals, route cards, minimized route chips and walking directions.
-- **UC07-A2 — Use the keyboard or clear.** Use arrow keys and Enter to open the active result. Escape dismisses results. **Clear search** removes the query and resets the result view; focusing an empty query opens Starting point (UC04).
+- **UC07-A2 — Use the keyboard or clear.** Use arrow keys and Enter to open the active result. Escape dismisses results. **Clear search** removes the query and resets the result view; focusing an empty query opens suggestions (UC07-A4).
 - **UC07-A3 — Handle delayed/empty searches.** Type rapidly with replies arriving out of order; only the newest query's results should be offered. A no-match message permits editing. On a failed lookup choose **Try again**; success replaces the error without reopening a dismissed search.
+- **UC07-A4 — Start without typing.** Focus the empty search field. The first row names the starting point and opens its picker (UC04). Below it are up to three saved stops, nearest first, then recent routes and stops, five in all. With nothing saved or recent, the five nearest stops appear instead. Choose one by tap, or with the arrow keys and Enter; its card opens. A saved or recent stop is looked up again in the current transit data. If nearby stops cannot load, the starting point stays and typing works as usual.
 
-**Finish/cancel.** Selecting opens one target; dismissal keeps the existing selection. **Test method.** Browser fixture mixed results, exact IDs and selection; Hosted search; transit-search tests for cancellation, response order and failure. Server tests compare the index with a full scan and check HTTP search and autocomplete across static-data refreshes. Map delivery tests verify gzip, revalidation and changed route colors.
+**Finish/cancel.** Selecting opens one target; dismissal keeps the existing selection. **Test method.** Browser fixture mixed results, exact IDs and selection; Hosted search; transit-search tests for suggestions, cancellation, response order and failure; map-focus tests for the visible platform. Server tests compare the index with a full scan, order matches by distance and check HTTP search and autocomplete across static-data refreshes. Map delivery tests verify gzip, revalidation and changed route colors.
 
 ### UC08 — Compare nearby boarding platforms
 
@@ -206,17 +212,18 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 
 **UC08-M**
 
-1. Open **Explore → Near me** to open **Nearby stops**. Confirm the stated search origin and platform list.
-2. Compare each platform's public ID, direction/distance, approximate walk and checked arrival preview. A departure before the walk finishes is identified separately from a later reachable preview.
-3. Select the desired stop card. Nearby closes, the map centers on the platform and its arrival card opens.
+1. Open **Explore → Near me**, or tap the next-bus chip, to open **Nearby stops**. Confirm the stated search origin and platform list.
+2. Compare each platform's approximate walk and compass direction, public number and next three departures. Each departure shows its route, where it goes and the minutes left. One that leaves before the walk ends reads **May miss it** or **Walk takes longer**, and the first one within reach is always among the three. **Also** lists the platform's other routes. A platform without arrivals says which way its buses go.
+3. Select the desired stop card. Nearby closes, and the platform's arrival card opens with the platform visible above it.
 
 **Alternate flows.**
 
 - **UC08-A1 — Change the search.** Expand **Search settings**, choose **5 min**, **10 min** or **15 min**, and select all routes or the active route. **Search this area** uses the map center; **Use my starting point** restores the original origin. **Filter nearby stops** matches street, public number or serving route. Verify the summary reflects active settings.
-- **UC08-A2 — Compare more and save.** Choose **Check … more stops** to request the next preview batch, up to fifteen checked stops. Set **Order stops → Soonest after walking** and **Connections → Two or more routes**. Verified reachable previews lead unchecked/unavailable entries. Save/unsave with the separate card bookmark control without opening the card. Expand **All … routes** where offered.
+- **UC08-A2 — Compare more and save.** The five nearest platforms come first. **Show 5 more stops** adds the next five with their arrivals; **Show all … stops** lists the rest, and arrivals are checked for the nearest fifteen. Set **Order stops → Soonest after walking** and **Connections → Two or more routes**. Verified reachable previews lead unchecked/unavailable entries. **Save/Saved** on each card works without opening it. At a shuttle stop, expand **… shuttle routes** to read their names.
 - **UC08-A3 — Refresh or recover.** Choose **Refresh arrivals** and inspect its checked time. A valid empty result, unavailable predictions and a partially failed set remain distinct. A failed stop search offers **Try again**; failed previews do not erase usable platforms or appear as live zero-wait arrivals.
+- **UC08-A4 — See the next bus on the idle map.** With nothing open, a chip beside **Explore** names the soonest bus within a ten-minute walk that the rider can still reach: its route, where it goes, the minutes left and the walk. It follows the PRT/CMU filter and the starting point, counts down, and checks again every minute, or sooner when the rider moves. A departure without a tracked bus reads **scheduled**. Without GPS or a chosen start it reads **near campus** and claims no walk. Tap it to open Nearby stops; closing that returns to the chip. It gives way to an open card, a waiting chip or walking directions. It disappears when no bus is due within an hour or the last arrivals are over two minutes old.
 
-**Finish/cancel.** **Close nearby stops** or Escape returns to the map without selecting a platform; close cancels unnecessary ongoing discovery work. **Test method.** Browser fixture at least eight stops, missed/reachable departures, extra batches and save; Hosted available nearby data; nearby-stops-panel and nearby-stop-actions tests.
+**Finish/cancel.** **Close nearby stops** or Escape returns to the map without selecting a platform; close cancels unnecessary ongoing discovery work. **Test method.** Browser fixture at least eight stops, missed/reachable departures, extra batches, save and the chip; Hosted available nearby data; nearby-stops-panel, nearby-stop-actions and next-bus-chip tests.
 
 ### UC09 — Explore a route and its connections
 
@@ -249,14 +256,14 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 **UC10-M**
 
 1. Open the stop from the map, search or Nearby. Confirm its name/ID before reading arrivals.
-2. Compare the route and ETA on each departure. Tap individual rows to select the visits to include in walking directions; selected state belongs to each visit.
+2. Compare the route, destination and ETA on each departure; the bus and the walking margin sit below. Tap individual rows to select the visits to include in walking directions; selected state belongs to each visit.
 3. Tap **Refresh arrival times**. Confirm the checked time and updated rows; existing selections survive when their visit identity remains present.
 
 **Alternate flows.**
 
 - **UC10-A1 — Narrow the board.** Expand **Arrivals**, choose **Route**, **Show departures → Next per line/Selected**, and **Time window → Next 15 min/Next 30 min/Next hour**. Toggle **Clock time (ET)**. Load more rows where offered, use **Clear selection**, and use **Show all departures** to reset a filtered empty view.
 - **UC10-A2 — Distinguish repeated and changed visits.** Supply two visits by one bus, select one, then refresh. Only that visit is selected. An identifiable ETA shifting at least two minutes shows its earlier/later revision. An estimate more than a minute in the past reads **Estimate passed** rather than remaining Due.
-- **UC10-A3 — Lose and regain the feed.** Start with warming data, a healthy empty response, or a failed/unavailable provider. Warming/failure must not say a healthy **No upcoming arrivals**. If cached rows exist, keep them with absolute Pittsburgh times and unavailable feedback. **Retry arrivals** or a successful poll restores fresh countdowns and preserves valid selections.
+- **UC10-A3 — Lose and regain the feed.** Start with warming data, a healthy empty response, or a failed/unavailable provider. Warming/failure must not say a healthy **No upcoming arrivals**; the healthy message also says where the stop's buses go when the schedule names it. If cached rows exist, keep them with absolute Pittsburgh times and unavailable feedback. **Retry arrivals** or a successful poll restores fresh countdowns and preserves valid selections.
 - **UC10-A4 — Keep the stop handy.** Minimize and restore the card; its board state survives. **Save stop/Saved** toggles the personal shortcut; **Share stop** opens UC14. Close ends this stop's board.
 
 **UC10-A5 — Watch one departure.** Start with one or more available arrival estimates.
@@ -265,7 +272,7 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 2. Choose **On-screen reminder → 2 min before/5 min before**. The fresh, active, visible card announces once when that visit reaches the chosen window; arming inside that window can announce immediately. Choose **Off** to cancel the reminder.
 3. Tap **Next departure** to explicitly watch the next later visit on the same route. The reminder choice remains, and Directions selections stay unchanged. The action is unavailable when no suitable later visit exists or data needs refreshing.
 4. Refresh with the watched visit missing, then interrupt the feed. Preserve the last identity and clock with the relevant explanation; do not choose another bus automatically. Missing, paused, hidden or stale data cannot trigger a reminder. Minimize and return, then wait for refreshed arrivals before resuming.
-5. Tap **Share departure**. Share the public departure summary and stop link, with an unavailable-data qualifier when needed. Cancel native sharing to end without copying; denied clipboard access offers manual copy.
+5. Tap **Share departure**. Share the public departure summary, such as **61C to McKeesport**, and stop link, with an unavailable-data qualifier when needed. Cancel native sharing to end without copying; denied clipboard access offers manual copy.
 6. Tap **All arrivals** or press Escape to end the watch and return to the comparison list. Closing the stop card ends its reminders.
 
 **UC10-A6 — Compare the walk with arrival times.** Open a stop from GPS or a chosen start. Check the walking estimate beneath the stop name. The automatic campus fallback is never treated as your location.
@@ -282,14 +289,14 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 
 **UC11-M**
 
-1. Tap the bus. The map centers/zooms to it and opens one bus card identified by vehicle and route.
+1. Tap the bus. The map zooms to it, centers it in the part its card leaves free, and opens one bus card identified by vehicle and route.
 2. Read its GPS age/movement state and supplied direction. Observe the same directional marker moving between accepted fixes; an estimate is identified as estimated.
-3. Tap **Follow**. As its displayed position moves the map follows. Tap the **Following** control to stop following.
+3. Tap **Follow**. As its displayed position moves, the map keeps it in the middle of that free part. Tap the **Following** control to stop following.
 
 **Alternate flows.**
 
 - **UC11-A1 — Inspect context.** Expand **Details**. Read supplied route name, speed, measured GPS timestamp and straight-line distance to the reported position; switch **Bus speed unit**. Tap the reported platform when provided, **View this route and its stops**, or **Alerts** to open that context. Missing provider fields stay unreported.
-- **UC11-A2 — Pause and resume.** While following, drag the map. The control becomes **Resume**; tap it to resume. Minimizing/closing, selecting a different target, starting Directions or hiding the bus ends follow mode.
+- **UC11-A2 — Pause and resume.** While following, drag the map. The control becomes **Resume**; tap it to resume. Minimizing/closing, selecting a different target, starting Directions or hiding the bus ends follow mode. Reopening a minimized bus brings it back into view.
 - **UC11-A3 — Interpret uncertainty.** Replay stopped, delayed, stale, missing, duplicate and correcting fixes, detours, outage/recovery and background resume. Keep one marker per bus, reconcile corrections by the supported smooth movement, and expose estimated/delayed state. When prediction confidence/horizon is exhausted the marker waits for a newer fix rather than moving indefinitely. Reduced-motion preference reduces animation. Delayed reporting disables Report until fresh GPS returns.
 
 **Finish/cancel.** Closing leaves the map and ends follow mode. **Test method.** Browser fixture follow/details, hosted live buses and supplied fields, and vehicle-motion-replay, vehicle-motion-tracker and vehicle-tracker tests with measured input/output traces. Vehicle response tests cover concurrent reads, feed expiry, failed polls, recovery, repeated GPS timestamps, disappearing buses and CMU route aliases. Physical ride accuracy, battery use and background timing remain device observations.
@@ -302,7 +309,7 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 
 1. On the stop card optionally select departure rows, then tap **Directions**. A cancellable loading state appears and resolves to the walking path.
 2. Read the destination name/stop number, distance, walking duration and Pittsburgh arrival time. Expand **Show details** to read provider-supplied steps and distances.
-3. Compare each selected fresh departure with estimated walking arrival. Read its Pittsburgh check time; Refresh arrivals checks the chosen visits again. The panel reports a margin, tight connection or that the bus may leave first, accounting for any chosen boarding buffer.
+3. Compare each selected fresh departure, named by route and destination, with estimated walking arrival. Read its Pittsburgh check time; Refresh arrivals checks the chosen visits again. The panel reports a margin, tight connection or that the bus may leave first, accounting for any chosen boarding buffer.
 4. Tap **Exit**. The walking path/panel closes and the previous map filters return.
 
 **Alternate flows.**
@@ -340,7 +347,7 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 
 **Alternate flows.**
 
-- **UC13-A1 — Organize saved stops.** Use **Search saved stops** and **Saved stop order → Nearest first**. Open a row's **More** actions, choose **Use as starting point**, set/edit its nickname, **Share**, or remove it. The starting-point action uses the platform coordinates for planning without granting GPS eligibility. Clearing a nickname restores the official name. **Clear stop search** recovers a no-match list.
+- **UC13-A1 — Organize saved stops.** Each saved or recent stop says where its buses go. Use **Search saved stops** and **Saved stop order → Nearest first**. Open a row's **More** actions, choose **Use as starting point**, set/edit its nickname, **Share**, or remove it. The starting-point action uses the platform coordinates for planning without granting GPS eligibility. Clearing a nickname restores the official name. **Clear stop search** recovers a no-match list.
 - **UC13-A2 — Save an origin or map scope.** Under **Places**, enter **Place name** and inspect the proposed location. **Change location** opens a picker for a searched place, campus, map center, an available GPS fix or a saved platform. Choosing or cancelling returns to the same name draft; choosing changes only the proposed save location. Select **Save place** explicitly to persist it. Reopen the saved row to plan there; **More → Find nearby stops** starts discovery from that place. Rename/remove are also under More. Under **Views**, enter **View name** and **Save current view**; change map filters and reopen the saved view to restore route/system/direction. Views exclude GPS and date/time selections.
 - **UC13-A3 — Reopen history.** Open routes/stops, then **Recent**. Filter **Recent item type**, reopen an item or **Save stop** on a recent platform. Remove an item or **Clear recent/Clear all recent history**; the clear action clears all recent history even when a type filter is active.
 - **UC13-A4 — Respect storage boundaries and recover removal.** Remove a saved stop, place, view or recent item, then tap **Undo** in its confirmation. Restore that item without losing unrelated later edits; the restore is one-use and cannot overwrite a newly saved same-ID item, exceed capacity or cross accounts. Exercise twenty saved stops, eight places, eight views and eight distinct recents. At a save limit show feedback instead of silently dropping a saved item. Corrupt storage is sanitized; blocked writes retain current-page changes. Switch accounts during place selection and confirm that the previous account's draft cannot reopen. A failed/missing stop lookup offers feedback/retry instead of opening an unrelated stop. Save places as a guest, then sign in: they join the account's lists, account entries keep their place, and anything over a limit stays in the guest list.
@@ -736,12 +743,12 @@ Final local verification: **1,289 tests passed across 90 suites**, with 20 opt-i
 
 ## Map and route discovery
 
-After signing in, the map starts near your location when permission is available, or near CMU campus otherwise. Search by route number, route name, stop name, or stop ID. Selecting a result opens that route or stop without requiring you to find it manually on the map.
+The map starts near your location when permission is available, or near CMU campus otherwise. While nothing is open, a chip names the next bus you can still walk to. Search by route number, route name, stop name, or stop ID; before you type, search offers your saved and recent stops, or the nearest ones. Selecting a result opens that route's or stop's card without requiring you to find it manually on the map.
 
 ### Finding and filtering with fewer interruptions
 
 - Search immediately shows a loading state while a short typing pause groups requests. New input cancels an older request; clearing or closing the list prevents late results from reopening it. Failed searches offer a **Try again** action, and empty results suggest another route number or stop name.
-- Results distinguish **Routes** and **Stops**. Use Up/Down and Enter to select while focus stays in the input, or tap a result to close the phone keyboard. Escape closes the results. Composing text with an input method does not submit partial characters.
+- Results distinguish **Routes** and **Stops**. Matching stops start with the nearest and say where their buses go, which tells apart the two sides of a street. Use Up/Down and Enter to select while focus stays in the input, or tap a result to close the phone keyboard. Escape closes the results. Composing text with an input method does not submit partial characters.
 - The route picker keeps its search input stable as results change. The selection remains visible in a summary; choose **All routes** to remove the route filter, then apply the draft. A search with no matches includes a clear-search action.
 - System and direction panels have descriptive headings, full-row toggles, and explicit **Apply** and **Cancel** actions. Closing or pressing Escape cancels the draft and restores the opening control. An empty selection explains what will disappear; loop shuttles remain visible when both directional filters are off.
 - Filter inputs use phone-safe text sizes and controls have generous touch targets. Panels stay within the available viewport, with scrollable content and reachable actions.
@@ -758,6 +765,7 @@ These interactions cover the main rider flows: find a route or stop, refine the 
 | Zoom and recenter | Adjust the view or return to a close view around your location, approximately a 200-meter radius where the viewport allows it. Phones zoom with two fingers or the menu's Zoom row; the location button stays on the map. |
 | Filters and map options | One menu beside search for route, system and direction filters, Clear, Map appearance, sharing and the map key. A dot on its button shows that the map is narrowed. |
 | Explore | Near me, My places and, with a route chosen, its stops and buses. |
+| Next bus | While nothing is open: the soonest bus you can still walk to, with its destination, minutes and walk. Tap it for the nearby stops and their next buses. |
 | Selection chips | A route, stop or bus you put away waits as a named chip above the open card or at the bottom of the map. Tap it to reopen that card. |
 | Map key | Explain route, stop, bus, estimated-position, delayed-position, and personal-location symbols. |
 | Clear all filters | Restore default route/date/time/system/direction filters and close their panels. A chosen planning location is preserved. |
@@ -768,11 +776,11 @@ These interactions cover the main rider flows: find a route or stop, refine the 
 
 ### Current desktop map
 
-![Current desktop map with route and tracking controls](wireframes/current/map-desktop.jpg)
+![Current desktop map with search, the menu beside it, Explore and the next bus](wireframes/current/map-desktop.jpg)
 
 ### Current phone layout
 
-![Current map at phone width](wireframes/current/map-mobile.jpg)
+![The same map at phone width, above the section bar](wireframes/current/map-mobile.jpg)
 
 The screenshots are captures of the current app in a local preview, replacing the historical design mockups. The location is a fixed CMU demonstration point, not a user's personal location. Bus data and agency notices come from public feeds and are snapshots rather than fixed examples.
 
@@ -800,13 +808,13 @@ The moving icon is an estimate, not a new GPS measurement. It does not change th
 
 ## Stops, arrivals, and walking
 
-Select a stop to see the serving routes, upcoming arrivals, delay indicators, and estimated walking time when a starting location is available. Predictions refresh while the stop card remains open. Empty results and unavailable data have separate messages; a scheduled route is not a promise that a live bus or arrival estimate currently exists.
+Select a stop to see its upcoming arrivals. Each names its route, where the bus goes and when it leaves, with delay indicators and the walking margin when a starting location is available. The stop stays visible above its card. Predictions refresh while the stop card remains open. Empty results and unavailable data have separate messages; a scheduled route is not a promise that a live bus or arrival estimate currently exists.
 
 Select one arrival and choose **Watch departure** for a larger countdown, its Pittsburgh clock time and optional 2- or 5-minute on-screen reminder. **Next departure** changes the watched visit only when tapped. Feed interruptions and missing visits keep the last identity visible with an explanation. Reminders require an open, visible card with recent arrivals; **All arrivals** returns to the list and ends the watch. **Share departure** provides the public stop and estimated arrival summary.
 
 **Save stop** keeps the stop in My places; **Saved** removes it when tapped again. **Share stop** copies a public stop link. These controls remain usable after minimizing and restoring the card, including when a previous copy operation was still pending.
 
-Nearby-stop discovery uses the current or planned starting point and respects the selected filters. A rider can choose **Set a different location** through Places search, then return to **Current Location** later. A planned point helps with route discovery and walking directions, but does not grant GPS access or establish proximity for a bus report.
+Nearby-stop discovery lists the next three buses at each stop. It uses the current or planned starting point and respects the selected filters. A rider can choose **Set a different location** through Places search, then return to **Current Location** later. A planned point helps with route discovery and walking directions, but does not grant GPS access or establish proximity for a bus report.
 
 Directions shows the walking path, distance, duration and estimated arrival at the numbered stop in Pittsburgh time. Open **Walking steps** to see the directions supplied for that path. Selected departures from an available prediction feed show the estimated time left after the walk. When that feed pauses, last-known departures keep their Pittsburgh clock times and give no boarding-margin claim; expired estimates say **Estimate passed**. **Hide details** leaves distance, duration and any route warnings visible. GPS updates support progress and rerouting. Loading can be cancelled; failed requests time out and restore the map rather than leaving it locked. Exiting directions restores the latest selected map filters.
 
@@ -854,7 +862,7 @@ Changed conditions create a live route update. An identical condition report doe
 
 ## Accounts and navigation
 
-Registration requires a unique username, a CMU email address, a valid password, and the terms flow. Inline validation explains invalid fields. Sign in, sign out, page navigation, a first-use map tour, and account editing are available from the app shell. The map, alerts and My places work without an account; see [Who needs an account](#who-needs-an-account).
+Registration requires a unique username, a CMU email address, a valid password, and the terms flow. Inline validation explains invalid fields. Sign in, sign out, page navigation, a map tour offered on the first visit, and account editing are available from the app shell. The map, alerts and My places work without an account; see [Who needs an account](#who-needs-an-account).
 
 Short feedback uses one dismissible message at a time, with a timeout that pauses while hovered or focused. Map message dialogs move focus to their confirmation button, or to an offered action such as **Sign in**, keep background controls inactive, and return focus when closed with OK, Not now or Escape.
 

@@ -20,6 +20,7 @@ const stop = {
   lat: 40.443,
   lon: -79.944,
   routes: ['61C', 'CMU-1'],
+  destinations: ['McKeesport', 'Waterfront'],
   dtradd: [],
   dtrrem: []
 };
@@ -27,6 +28,7 @@ const farther = {
   ...stop,
   stopId: '7118',
   stopName: 'Fifth Avenue',
+  destinations: ['Downtown'],
   lat: 40.446
 };
 const path = [stop, farther].map((s) => ({ lat: s.lat, lng: s.lon }));
@@ -183,6 +185,7 @@ export function apiFixture() {
           stopId: stop.stopId,
           routeId: '61C',
           vid: '4100',
+          destination: 'McKeesport',
           // A 2:50 arrival rounds to 3 min, the same as the estimated walk.
           predictedArrivalTime: Date.now() + minutes * 60000 - (minutes === 3 ? 10_000 : 0),
           isDelayed: false

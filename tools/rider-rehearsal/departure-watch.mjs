@@ -16,7 +16,7 @@ export async function rehearseDepartureWatch(page, fixture, desktop) {
   assert.equal(await watch.locator('[data-watch-reminder]').inputValue(), '5');
   await watch.locator('[data-watch-share]').click();
   const summary = await page.evaluate(() => window.sharedPublicSummary);
-  assert.match(summary.text, /Route 61C[\s\S]*Forbes at Campus[\s\S]*Live estimate/);
+  assert.match(summary.text, /^61C to McKeesport[\s\S]*Forbes at Campus[\s\S]*Live estimate/);
   assert.equal(new URL(summary.url).hash, '#/map?stop=7117');
   assert.doesNotMatch(summary.text + summary.url, /token|latitude|longitude|rider@/i);
 

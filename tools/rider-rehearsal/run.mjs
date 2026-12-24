@@ -13,6 +13,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { rehearseWalkMargins } from './walk-margin.mjs';
 import { verifyMapTargets } from './map-targets.mjs';
+import { waitUntilVisible } from './map-view.mjs';
+import { rehearseNextBus } from './next-bus.mjs';
 import { installMapFixture } from './map-fixture.mjs';
 import { installSimulatedLocationClock } from './webkit-gps.mjs';
 import { rehearseStopReadability } from './stop-readability.mjs';
@@ -169,11 +171,15 @@ try {
     'UC02-A5 Use the map, Saved routes and Alerts as a guest',
     async () => {
       await page.locator('#map[data-ready]').waitFor();
-      // A first visit in this browser opens the tour once.
-      await page
-        .locator('dialog.rider-guide[open]')
-        .getByRole('button', { name: 'End tour' })
-        .click();
+      // A first visit is offered the tour beside a map that stays usable.
+      const offer = page.locator('.tour-offer');
+      await offer.waitFor();
+      assert.equal(await page.locator('dialog[open]').count(), 0);
+      await capture('first-visit');
+      await inMenu('.map-key__toggle');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await offer.getByRole('button', { name: 'No tour, thanks' }).click();
       assert.equal(
         await page.evaluate(() => localStorage.getItem('scottygo:map-tour:v1')),
         'done'
@@ -214,9 +220,9 @@ try {
         .click();
       await page.locator('#map[data-ready]').waitFor();
       assert.equal(
-        await page.locator('dialog.rider-guide[open]').count(),
+        await page.locator('.tour-offer').count(),
         0,
-        'The tour opens once per browser'
+        'The tour is offered once per browser'
       );
     }
   );
@@ -293,17 +299,24 @@ try {
     await guide.getByRole('button', { name: 'Back', exact: true }).click();
     await guide.getByRole('button', { name: 'End tour' }).click();
   });
+  await step('UC08-A4 See the next bus on the idle map', async () => {
+    await rehearseNextBus(page, capture);
+  });
   await step('UC04 GPS and alternate planning origin', async () => {
+    const chooseStart = async () => {
+      await click('#transit-search-input');
+      await click('[data-start]');
+    };
     await click('#recenter-btn');
-    await click('#transit-search-input');
+    await chooseStart();
     await click('[data-campus]');
-    await click('#transit-search-input');
+    await chooseStart();
     assert.match(
       await page.locator('[data-current-start]').innerText(),
       /CMU campus/
     );
     await click('[data-center]');
-    await click('#transit-search-input');
+    await chooseStart();
     assert.match(
       await page.locator('[data-current-start]').innerText(),
       /Map center/
@@ -386,7 +399,7 @@ try {
       await choices.getByRole('button', { name: 'Stops', exact: true }).click();
       await find.fill('7117');
       assert.equal(await visible.count(), 1);
-      assert.match(await visible.innerText(), /Stop #7117/);
+      assert.match(await visible.innerText(), /Stop 7117/);
       await find.fill('McKeesport');
       assert.equal(await visible.count(), 0);
       await choices
@@ -412,10 +425,36 @@ try {
       await page.locator('#map-popup .map-popup__close').click();
     }
   );
+  await step('UC07-A4 Start from the nearest stops without typing', async () => {
+    const search = page.locator('#transit-search-input');
+    if (await search.inputValue()) await click('.search-clear-btn');
+    await search.click();
+    const suggestions = page.getByRole('listbox');
+    await suggestions
+      .getByRole('option')
+      .filter({ hasText: 'Forbes at Campus' })
+      .first()
+      .waitFor();
+    assert.match(
+      await suggestions.innerText(),
+      /Starting point[\s\S]*Forbes at Campus\s+To McKeesport/
+    );
+    await capture('suggestions');
+    await search.press('Escape');
+    await suggestions.waitFor({ state: 'hidden' });
+  });
   await step('UC07 Search and open a platform', async () => {
     await page.locator('#transit-search-input').fill('7117');
     await click('.search-result-stop[data-stop-id="7117"]');
     await page.locator('.stop-arrival-board').waitFor();
+    // A message about the new starting point may still be passing over the map.
+    const message = page.getByRole('button', { name: 'Dismiss message' });
+    if (await message.isVisible()) await message.click();
+    await waitUntilVisible(
+      page,
+      { lat: 40.443, lng: -79.944 },
+      'The chosen platform'
+    );
     await verifyMapTargets(page, 'stop', capture);
     await capture('stop');
   });
@@ -560,6 +599,13 @@ try {
   await step('UC08 Nearby stops and arrivals', async () => {
     await inExplore('.nearby-stops__launch');
     const near = page.locator('nearby-stops-panel dialog[open]');
+    const firstStop = near.locator('[data-stop-id]').first();
+    await firstStop.waitFor();
+    // Each stop shows its next buses and where they go without another tap.
+    await firstStop.getByText(/\d+ min/).first().waitFor();
+    assert.match(await firstStop.innerText(), /61C[\s\S]*McKeesport/);
+    await capture('near-me');
+    await near.locator('.nearby-stops__settings summary').click();
     await near.getByRole('searchbox').fill('Forbes');
     await near.locator('[data-stop-id]').first().waitFor();
     const save = near.locator('.nearby-stop-save').first();
@@ -567,7 +613,6 @@ try {
     await save.click();
     assert.notEqual(await save.getAttribute('aria-pressed'), wasSaved);
     await save.click();
-    await near.locator('.nearby-stops__settings summary').click();
     await near.getByLabel('Order stops').selectOption('boarding');
     await near.getByLabel('Connections').selectOption('transfer');
     await near.locator('[data-stop-id]').first().waitFor();
@@ -640,7 +685,7 @@ try {
       /McKeesport/
     );
     const next = busCard.locator('.bus-popup__next-stop');
-    assert.match(await next.innerText(), /Next stop #7117.*Forbes/);
+    assert.match(await next.innerText(), /Next stop · Forbes/);
     assert.equal(
       new URL(await next.getAttribute('href'), origin).hash,
       '#/map?stop=7117'
@@ -675,6 +720,11 @@ try {
     const follow = page.locator('.map-popup__action-btn--follow');
     await follow.click();
     assert.equal(await follow.getAttribute('aria-pressed'), 'true');
+    await waitUntilVisible(
+      page,
+      { lat: 40.4431, lng: -79.944 },
+      'The followed bus'
+    );
     await verifyMapTargets(page, 'bus', capture);
     await follow.click();
   });

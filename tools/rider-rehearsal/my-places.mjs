@@ -15,7 +15,8 @@ export async function rehearseMyPlaces(page, desktop) {
   await sheet.getByRole('searchbox').fill('');
   await more('Forbes at Campus');
   await sheet.getByRole('button', { name: 'Use as starting point' }).click();
-  await page.locator('#transit-search-input').focus();
+  await page.locator('#transit-search-input').click();
+  await page.locator('[data-start]').click();
   await page.locator('[data-current-start]').filter({ hasText: 'Forbes at Campus' }).waitFor();
   await page.locator('[data-close-start]').click();
   await open();

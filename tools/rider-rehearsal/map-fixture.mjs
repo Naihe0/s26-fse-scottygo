@@ -29,6 +29,7 @@ export function installMapFixture() {
       this.zoom = zoom;
       this.element = element;
       element.dataset.zoom = String(zoom);
+      element.dataset.mapCenter = JSON.stringify(center);
       element.dataset.ready = 'true';
       element.addEventListener('click', () =>
         this.emit('click', { latLng: point({ lat: 40.443, lng: -79.944 }) })
@@ -44,6 +45,10 @@ export function installMapFixture() {
     }
     setCenter(center) {
       this.center = center;
+      this.element.dataset.mapCenter = JSON.stringify(center);
+    }
+    panTo(center) {
+      this.setCenter(center);
     }
     getCenter() {
       return point(this.center);
