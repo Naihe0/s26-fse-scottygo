@@ -13,7 +13,7 @@ import {
 } from '../services/transit-validation';
 import { clientError } from '../errors';
 import { createLogger, errorMessage } from '../logger';
-import { haversineMeters } from '../../common/geo';
+import { haversineMeters, walkMinutes } from '../../common/geo';
 import {
   IRoute,
   IStop,
@@ -42,15 +42,10 @@ const DETOUR_GEOMETRY_CAPACITY = 64;
 const DEFAULT_NEARBY_RADIUS_M = 1000;
 const EXPANDED_NEARBY_RADIUS_M = 2000;
 
-/** Walking-time heuristic: minutes to walk one kilometer. */
-const WALK_MINUTES_PER_KM = 15;
-
 const log = createLogger('TransitModel');
 
 /** Walk-time heuristic: ⌈(distanceMeters / 1000) × 15⌉ minutes. */
-export function computeWalkMinutes(distanceMeters: number): number {
-  return Math.ceil((distanceMeters / 1000) * WALK_MINUTES_PER_KM);
-}
+export const computeWalkMinutes = walkMinutes;
 
 async function readCache<T>(cacheKey: string): Promise<T | null> {
   const entry = await DAC.db.getTransitCache(cacheKey);

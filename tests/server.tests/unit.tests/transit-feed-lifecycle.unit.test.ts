@@ -2,6 +2,7 @@ import { transit_realtime } from 'gtfs-realtime-bindings';
 import { VehiclePositionsService } from '../../../server/services/vehicle-positions.service';
 import { TripUpdatesService } from '../../../server/services/trip-updates.service';
 import { TripShotLiveStatusService } from '../../../server/services/tripshot-livestatus.service';
+import gtfsService from '../../../server/services/gtfs.service';
 
 const emptyFeed = transit_realtime.FeedMessage.encode({
   header: { gtfsRealtimeVersion: '2.0' },
@@ -192,6 +193,15 @@ test('PRT arrival lookups recalculate minutes and remove departures that passed 
     expect(visits.every(Boolean)).toBe(true);
     expect(new Set(visits).size).toBe(2);
     expect(service.getPredictions('2')[0].occurrenceId).toBeUndefined();
+    // The schedule can finish loading after this feed; no destination is
+    // guessed before then, and the provider's trip ID is never exposed.
+    expect(service.getPredictions('1')[0]).not.toHaveProperty('destination');
+    const lookup = jest
+      .spyOn(gtfsService, 'getTripDestination')
+      .mockReturnValue('McKeesport');
+    expect(service.getPredictions('1')[0].destination).toBe('McKeesport');
+    expect(lookup).toHaveBeenCalledWith('trip-1', '61C');
+    expect(service.getPredictions('1')[0]).not.toHaveProperty('tripId');
     await jest.advanceTimersByTimeAsync(60_000);
     expect(service.getPredictions('1')[0].minutes).toBe(1);
     await jest.advanceTimersByTimeAsync(90_001);

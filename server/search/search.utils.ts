@@ -22,7 +22,13 @@ const TOKEN_ALIAS_MAP: Record<string, string> = {
   place: 'pl',
   pl: 'pl',
   court: 'ct',
-  ct: 'ct'
+  ct: 'ct',
+  // Abbreviations PRT publishes and ScottyGo spells out in stop names.
+  drvwy: 'driveway',
+  drwy: 'driveway',
+  fs: 'far',
+  ns: 'near',
+  pnr: 'park'
 };
 
 /**

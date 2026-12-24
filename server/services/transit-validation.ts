@@ -49,6 +49,11 @@ export function validateNearbyRadius(
   }
 }
 
+/** Numeric query value; blank or non-string input becomes NaN. */
+export function queryNumber(value: unknown): number {
+  return typeof value === 'string' && value.trim() ? Number(value) : NaN;
+}
+
 /** True for finite WGS84 coordinates. */
 export function isValidCoordinate(lat: unknown, lon: unknown): boolean {
   return (

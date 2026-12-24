@@ -84,9 +84,9 @@ These endpoints are public. They ignore any `Authorization` header, so a stale t
 | --- | --- | --- |
 | `GET /config` | None | `ConfigFound`: `{apiKey, lat, lon, defaultZoom}`. The browser Maps key reaches every visitor, as any browser Maps key does; restrict it to the site's origins and the Maps APIs in Google Cloud. |
 | `GET /routes/search?q=...` | Nonempty query | `SearchTransitCompleted`: up to five PRT `IRoute` matches. |
-| `GET /search?q=...` | Nonempty query | `SearchTransitCompleted`: `{routes, stops}`, up to five each, combining PRT and CMU; optional `metadata.totalItems`. |
+| `GET /search?q=...` | Nonempty query; optional `lat` and `lon` | `SearchTransitCompleted`: `{routes, stops}`, up to five each, combining PRT and CMU; optional `metadata.totalItems`. |
 
-Search matches route IDs/names and stop IDs/names case-insensitively. Natural-language search filters stop words. The combined search includes stop route membership and deduplicates shared stop IDs. An exact stop-ID match ranks ahead of substring matches **before** the five-stop limit, including CMU stops and IDs that coincide with a natural-language stop word. This lets shared links resolve the intended stop through the existing endpoint. Use `/search` when both systems are required; `/routes/search` remains the narrower PRT route search.
+Search matches route IDs/names and stop IDs/names case-insensitively. Natural-language search filters stop words. The combined search includes stop route membership and deduplicates shared stop IDs. An exact stop-ID match ranks ahead of substring matches **before** the five-stop limit, including CMU stops and IDs that coincide with a natural-language stop word. This lets shared links resolve the intended stop through the existing endpoint. With valid `lat` and `lon`, the other matching stops come nearest first; without them, or with invalid ones, they keep feed order. The app sends its starting point rounded to three decimals, about 100 meters. PRT's own abbreviations still find the readable names (`FS` finds "far side"), and a CMU stop's UUID matches only as a whole. Use `/search` when both systems are required; `/routes/search` remains the narrower PRT route search.
 
 ### Public map and stop links
 
@@ -195,11 +195,13 @@ The authoritative TypeScript definitions are in `common/transit.interface.ts`.
 | --- | --- |
 | `IRoute` | `id`, `name`, `system`, hex `color`, `directions[]`, `activeStatus`, `operatingDays[]` (0 Sunday through 6 Saturday). |
 | `IPattern` | `direction`, ordered `path: {lat, lng}[]`, optional exact `shapeId`. |
-| `IStop` | `stopId`, `stopName`, `lat`, `lon`, optional `routes[]`, added/removed detour references `dtradd[]`, `dtrrem[]`. |
+| `IStop` | `stopId`, `stopName`, `lat`, `lon`, optional `routes[]`, optional `destinations[]` (PRT: up to three places its buses go on to, most frequent first), added/removed detour references `dtradd[]`, `dtrrem[]`. |
 | `IVehicle` | `vid`, `routeId`, `lat`, `lon`, `source: "live" \| "static"`, `lastUpdate`, `isDetoured`; optional `heading` (compass degrees), `speed` (m/s), `delay`, `tripId`, `shapeId`, `direction`, `currentStatus`, `currentStopSequence`, `currentStopId`. |
-| `IPrediction` | `stopId`, `routeId`, optional `vid`, `predictedArrivalTime` (Unix milliseconds), `minutes`, `isDelayed`. Optional opaque `occurrenceId` identifies this visit on a trip when the provider supplies its identity. A vehicle can visit one platform more than once. |
+| `IPrediction` | `stopId`, `routeId`, optional `vid`, `predictedArrivalTime` (Unix milliseconds), `minutes`, `isDelayed`. Optional `destination` says where this bus goes: the trip's headsign for PRT, the route's public name for CMU. It is absent when the trip is not in the loaded schedule. Optional opaque `occurrenceId` identifies this visit on a trip when the provider supplies its identity. A vehicle can visit one platform more than once. |
 | `IDetour` | `id`, `description`, `startdt`, `enddt`, optional `routeIds[]`, `geometry[]`; each geometry has `detourId`, `direction`, `detourPath[]`, optional `originalPath[]`, using `{lat, lng}`. |
-| `IRouteSchedule` | `routeId`, `routeName`, `system`, `operatingDays[]`, `directions[]` with `direction`, `firstTrip`, `lastTrip`, optional `headsign`; plus `alerts[]`, `detours[]`. |
+| `IRouteSchedule` | `routeId`, `routeName`, `system`, `operatingDays[]`, `directions[]` with `direction`, `firstTrip`, `lastTrip`, optional `headsign` (the destination most trips in that direction show); plus `alerts[]`, `detours[]`. |
+
+PRT publishes route names, stop names and headsigns in capitals. The API returns them in readable form: `FORBES AVE + MURRAY AVE FS` becomes `Forbes Ave at Murray Ave, far side`. IDs are never changed.
 
 `IVehicle.lastUpdate` is the measurement's ISO timestamp, **not HTTP receipt time**; an empty string means unknown/invalid observation time. Optional speed, bearing, or status must not be treated as zero or inferred from protobuf defaults. Status, when present, is `INCOMING_AT`, `STOPPED_AT`, or `IN_TRANSIT_TO`. PRT `shapeId` and direction come from the scheduled trip only when its static route ID matches the live vehicle's route ID. Unknown or reused trip IDs with a different route leave both fields absent, preventing incorrect direction filtering and shape matching. A repeated observation can be older than the latest successful feed fetch. The API returns measurements; client movement estimates never overwrite this payload.
 

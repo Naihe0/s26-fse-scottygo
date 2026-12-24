@@ -35,6 +35,8 @@ export interface IStop {
   lat: number;
   lon: number;
   routes?: string[];
+  /** Up to three places its buses go on to, most frequent first (PRT only). */
+  destinations?: string[];
   dtradd: string[];
   dtrrem: string[];
 }
@@ -44,6 +46,8 @@ export interface IPrediction {
   routeId: string;
   /** Provider trip and stop visit; stays the same when that visit's ETA changes. */
   occurrenceId?: string;
+  /** Where this bus is going; absent when its trip is not in the schedule. */
+  destination?: string;
   vid?: string;
   predictedArrivalTime: number;
   isDelayed: boolean;

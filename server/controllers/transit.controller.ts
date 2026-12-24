@@ -14,9 +14,11 @@ import alertsService from '../services/alerts.service';
 import {
   isValidCoordinate,
   parseTransitDate,
+  queryNumber,
   validateNearbyRadius,
   validateTransitTime
 } from '../services/transit-validation';
+import { isShuttleStopId } from '../../common/transit-names';
 import { clientError } from '../errors';
 import {
   IRoute,
@@ -37,16 +39,7 @@ const NEARBY_FILTER_PARAMS = [
   'includeRoutes'
 ] as const;
 
-/** TripShot stop IDs are UUIDs; PRT/GTFS stop IDs are numeric strings. */
-const TRIPSHOT_STOP_ID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 const isCmuRoute = (routeId: string) => routeId.startsWith('CMU-');
-
-/** Numeric query value; blank or non-string input becomes NaN. */
-function queryNumber(value: unknown): number {
-  return typeof value === 'string' && value.trim() ? Number(value) : NaN;
-}
 
 function parseNearbyStopsFilters(req: Request): INearbyStopsFilters {
   for (const name of NEARBY_FILTER_PARAMS) {
@@ -462,7 +455,7 @@ export default class TransitController extends Controller {
     const routeIdFilter =
       typeof req.query.routeId === 'string' ? req.query.routeId : undefined;
     try {
-      const shuttleStop = TRIPSHOT_STOP_ID.test(stopId);
+      const shuttleStop = isShuttleStopId(stopId);
       const feed = shuttleStop ? tripshotLiveStatusService : tripUpdatesService;
       const healthy = feed.isHealthy();
       const lastFetched = feed.getLastFetched();

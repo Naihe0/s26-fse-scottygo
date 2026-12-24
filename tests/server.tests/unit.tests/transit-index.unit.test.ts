@@ -120,6 +120,74 @@ test('fragments in separate words cannot form a false match, or multiply a resul
   ]);
 });
 
+test('a shuttle stop is found by name or whole ID, never by part of its UUID', () => {
+  const id = '61c4b1a7-82ac-43ae-92ed-422f44b5a79c';
+  const data = new TransitSearchIndex(
+    [],
+    [stop(id, 'Morewood Gardens'), stop('6100', 'Forbes at Campus')]
+  );
+  const find = (query: string) =>
+    data
+      .search(query.toLowerCase(), toSearchTokens(query), 5)
+      .stops.map((s) => s.stopId);
+  expect(find('61c')).toEqual([]);
+  expect(find('morewood')).toEqual([id]);
+  expect(find(id)).toEqual([id]);
+  expect(find('6100')).toEqual(['6100']);
+});
+
+test('the abbreviations on a posted stop name still find its readable name', () => {
+  const data = new TransitSearchIndex(
+    [],
+    [
+      stop('1', 'Forbes Ave at Murray Ave, far side'),
+      stop('2', 'Forbes Ave at Murray Ave'),
+      stop('3', 'McKnight Rd at Intown Suites Driveway'),
+      stop('4', 'Homeville Rd opposite Municipal Rd')
+    ]
+  );
+  const find = (query: string) =>
+    data.search('', toSearchTokens(query), 5).stops.map((s) => s.stopId);
+  expect(find('FORBES AVE + MURRAY AVE FS')).toEqual(['1']);
+  expect(find('MCKNIGHT RD + INTOWN SUITES DRVWY')).toEqual(['3']);
+  expect(find('HOMEVILLE RD OPP MUNICIPAL RD')).toEqual(['4']);
+});
+
+test('a starting point brings the nearest matches first without replacing an exact ID', () => {
+  const at = (id: string, name: string, lat: number) => ({
+    ...stop(id, name),
+    lat
+  });
+  const data = new TransitSearchIndex(
+    [],
+    [
+      ...[5, 3, 1, 4, 2, 6].map((n) =>
+        at(String(n), 'Forbes Ave at Street ' + n, 40.44 + n / 100)
+      ),
+      at('forbes', 'Shuttle loop', 41),
+      at('9', 'Fifth Ave at Street 9', 40.44)
+    ]
+  );
+  const near = { lat: 40.44, lng: -79.96 };
+  const ids = (id: string, tokens: string[], from?: typeof near) =>
+    data.search(id, tokens, 5, from).stops.map((s) => s.stopId);
+  expect(ids('ave', ['forbes', 'ave'])).toEqual(['5', '3', '1', '4', '2']);
+  expect(ids('ave', ['forbes', 'ave'], near)).toEqual([
+    '1',
+    '2',
+    '3',
+    '4',
+    '5'
+  ]);
+  expect(ids('forbes', ['forbes'], near)).toEqual([
+    'forbes',
+    '1',
+    '2',
+    '3',
+    '4'
+  ]);
+});
+
 test('ordinary text cannot accidentally resolve to an inherited alias property', () => {
   expect(toSearchTokens('constructor Avenue')).toEqual(['constructor', 'ave']);
 });

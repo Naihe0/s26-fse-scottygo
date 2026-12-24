@@ -7,9 +7,13 @@
 
 import { transit_realtime } from 'gtfs-realtime-bindings';
 import { IPrediction } from '../../common/transit.interface';
+import gtfsService from './gtfs.service';
 import { PollingFeed } from './polling-feed';
 
 const GTFSRT_TRIPS_URL = 'https://truetime.portauthority.org/gtfsrt-bus/trips';
+
+/** The trip stays internal; riders get its destination instead. */
+type TripPrediction = IPrediction & { tripId?: string };
 
 type ProtobufTime = number | { toNumber(): number } | null | undefined;
 
@@ -28,28 +32,30 @@ function arrivalSeconds(
 function decodePredictions(
   feed: transit_realtime.IFeedMessage,
   nowSec: number
-): Map<string, IPrediction[]> {
-  const byStop = new Map<string, IPrediction[]>();
+): Map<string, TripPrediction[]> {
+  const byStop = new Map<string, TripPrediction[]>();
   for (const entity of feed.entity ?? []) {
     const tripUpdate = entity.tripUpdate;
     if (!tripUpdate?.trip || !tripUpdate.stopTimeUpdate) continue;
     const routeId = tripUpdate.trip.routeId ?? '';
     const vid = tripUpdate.vehicle?.id || undefined;
+    const tripId = tripUpdate.trip.tripId || undefined;
 
     for (const update of tripUpdate.stopTimeUpdate) {
       const arrivalSec = arrivalSeconds(update);
       if (!update.stopId || !arrivalSec || arrivalSec < nowSec) continue;
-      const prediction: IPrediction = {
+      const prediction: TripPrediction = {
         stopId: update.stopId,
         routeId,
+        tripId,
         vid,
-        ...(tripUpdate.trip.tripId &&
+        ...(tripId &&
         Object.prototype.hasOwnProperty.call(update, 'stopSequence') &&
         Number.isInteger(update.stopSequence)
           ? {
               occurrenceId: JSON.stringify([
                 'prt',
-                tripUpdate.trip.tripId,
+                tripId,
                 tripUpdate.trip.startDate || '',
                 tripUpdate.trip.startTime || '',
                 update.stopSequence
@@ -72,9 +78,9 @@ function decodePredictions(
 }
 
 export class TripUpdatesService extends PollingFeed<
-  Map<string, IPrediction[]>
+  Map<string, TripPrediction[]>
 > {
-  private predictionsByStop = new Map<string, IPrediction[]>();
+  private predictionsByStop = new Map<string, TripPrediction[]>();
 
   constructor() {
     super({
@@ -85,20 +91,28 @@ export class TripUpdatesService extends PollingFeed<
     });
   }
 
-  /** Upcoming arrivals at a stop, with minutes recomputed for the current time. */
+  /**
+   * Upcoming arrivals at a stop, with minutes recomputed for the current time.
+   * Destinations are read here because the schedule can load after this feed.
+   */
   getPredictions(stopId: string): IPrediction[] {
     const now = Date.now();
     return (this.predictionsByStop.get(stopId) ?? [])
       .filter((prediction) => prediction.predictedArrivalTime >= now)
-      .map((prediction) => ({
-        ...prediction,
-        minutes: Math.round((prediction.predictedArrivalTime - now) / 60_000)
-      }));
+      .map(({ tripId, ...prediction }) => {
+        const destination =
+          tripId && gtfsService.getTripDestination(tripId, prediction.routeId);
+        return {
+          ...prediction,
+          ...(destination ? { destination } : {}),
+          minutes: Math.round((prediction.predictedArrivalTime - now) / 60_000)
+        };
+      });
   }
 
   protected async fetchSnapshot(
     signal: AbortSignal
-  ): Promise<Map<string, IPrediction[]>> {
+  ): Promise<Map<string, TripPrediction[]>> {
     const response = await this.fetchOk(GTFSRT_TRIPS_URL, signal, {
       headers: { Accept: 'application/x-protobuf' }
     });
@@ -108,7 +122,9 @@ export class TripUpdatesService extends PollingFeed<
     return decodePredictions(feed, Math.floor(Date.now() / 1000));
   }
 
-  protected applySnapshot(predictionsByStop: Map<string, IPrediction[]>): void {
+  protected applySnapshot(
+    predictionsByStop: Map<string, TripPrediction[]>
+  ): void {
     this.predictionsByStop = predictionsByStop;
     let total = 0;
     for (const list of predictionsByStop.values()) total += list.length;

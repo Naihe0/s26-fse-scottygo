@@ -12,7 +12,8 @@ import {
 import {
   CMU_ROUTE_METADATA,
   extractRouteIndex,
-  findCmuRouteIdByTripshotRouteId
+  findCmuRouteIdByTripshotRouteId,
+  shuttleDestination
 } from './tripshot-metadata';
 import tripshotLiveStatusService from './tripshot-livestatus.service';
 import cmuStaticDataService from './cmu-static-data.service';
@@ -43,7 +44,7 @@ class TripshotService {
       const cmuRouteId = `CMU-${index}`;
       return {
         id: cmuRouteId,
-        name: cmuStaticDataService.getRouteName(cmuRouteId) ?? metadata.name,
+        name: this.routeName(cmuRouteId),
         system: 'CMU',
         color: metadata.color,
         directions: ['OUTBOUND'], // CMU shuttles run as loops.
@@ -51,6 +52,13 @@ class TripshotService {
         operatingDays: metadata.operatingDays
       };
     });
+  }
+
+  private routeName(routeId: string): string {
+    return (
+      cmuStaticDataService.getRouteName(routeId) ??
+      extractRouteIndex(routeId).metadata.name
+    );
   }
 
   /** Route geometry for a "CMU-{index}" route ID. */
@@ -111,7 +119,8 @@ class TripshotService {
   /**
    * Arrivals at a TripShot stop UUID. With a "CMU-n" route filter, only that
    * route's arrivals are returned, labelled with the requested ID so aliases
-   * sharing one TripShot UUID keep the rider's chosen route.
+   * sharing one TripShot UUID keep the rider's chosen route. Shuttles run as
+   * loops, so their public route name says where they go.
    */
   getPredictions(stopId: string, routeIdFilter?: string): IPrediction[] {
     let filterTripshotRouteId: string | null = null;
@@ -136,7 +145,13 @@ class TripshotService {
         const routeId = filterTripshotRouteId
           ? routeIdFilter!
           : findCmuRouteIdByTripshotRouteId(p.routeId);
-        return routeId ? { ...p, routeId } : p;
+        return routeId
+          ? {
+              ...p,
+              routeId,
+              destination: shuttleDestination(this.routeName(routeId))
+            }
+          : p;
       });
   }
 

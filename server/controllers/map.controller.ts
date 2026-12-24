@@ -10,6 +10,7 @@ import {
   TransitSearchStrategy,
   SearchContext
 } from '../search/search-strategy';
+import { isValidCoordinate, queryNumber } from '../services/transit-validation';
 import type {
   IRoute,
   ITransitSearchResult
@@ -119,14 +120,20 @@ export default class MapController extends Controller {
     }
   }
 
-  // GET /search?q= — up to five routes and five stops across PRT and CMU
+  // GET /search?q=&lat=&lon= — up to five routes and five stops across PRT and
+  // CMU. Coordinates only decide which matching stops come first.
   public async searchTransit(req: Request, res: Response): Promise<void> {
     const q = this.requireSearchQuery(req, res);
     if (!q) return;
 
+    const lat = queryNumber(req.query.lat);
+    const lng = queryNumber(req.query.lon);
+
     try {
       const results = await new SearchContext<ITransitSearchResult>(
-        new TransitSearchStrategy()
+        new TransitSearchStrategy(
+          isValidCoordinate(lat, lng) ? { lat, lng } : undefined
+        )
       ).executeSearch(q);
       const total = results.routes.length + results.stops.length;
       const message = total

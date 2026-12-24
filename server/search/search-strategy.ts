@@ -22,6 +22,7 @@ import {
   toSearchTokens,
   matchesNotificationText
 } from './search.utils';
+import type { ILatLng } from '../../common/map.interface';
 import type {
   IRoute,
   ITransitSearchResult
@@ -75,9 +76,12 @@ export class RouteSearchStrategy implements ISearchStrategy<IRoute[]> {
 
 /**
  * Up to five routes and five stops (PRT and CMU) whose text contains every
- * query token. Stops include the routes that serve them.
+ * query token. Stops include the routes that serve them. With a starting point,
+ * the nearest matching stops come first.
  */
 export class TransitSearchStrategy implements ISearchStrategy<ITransitSearchResult> {
+  constructor(private readonly near?: ILatLng) {}
+
   async search(query: string): Promise<ITransitSearchResult> {
     const exactStopId = query.trim().toLowerCase();
     const queryTokens = [...new Set(toSearchTokens(query))];
@@ -88,7 +92,12 @@ export class TransitSearchStrategy implements ISearchStrategy<ITransitSearchResu
       return { routes: [], stops: [] };
 
     const index = await getTransitSearchIndex();
-    return index.search(exactStopId, queryTokens, MAX_TRANSIT_RESULTS);
+    return index.search(
+      exactStopId,
+      queryTokens,
+      MAX_TRANSIT_RESULTS,
+      this.near
+    );
   }
 }
 

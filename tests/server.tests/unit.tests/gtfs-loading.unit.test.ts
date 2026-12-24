@@ -8,7 +8,7 @@ jest.mock('child_process', () => ({ spawn: jest.fn() }));
 
 const tables: Record<string, string> = {
   'routes.txt':
-    'route_id,route_short_name,route_long_name,route_color\n61C,61C,Test route,C41230\n',
+    'route_id,route_short_name,route_long_name,route_color\n61C,61C,MCKEESPORT-HOMESTEAD,C41230\n',
   'stops.txt':
     'stop_id,stop_name,stop_lat,stop_lon\n1,First,40.44,-79.94\n2,Last,40.45,-79.93\n',
   'shapes.txt':
@@ -19,7 +19,7 @@ const tables: Record<string, string> = {
     'service_id,sunday,monday,tuesday,wednesday,thursday,friday,saturday,start_date,end_date\ndaily,1,1,1,1,1,1,1,20260101,20261231\n',
   'calendar_dates.txt': 'service_id,date,exception_type\ndaily,20260920,2\n',
   'stop_times.txt':
-    'trip_id,departure_time,stop_id\ntrip,08:00:00,1\ntrip,08:30:00,2\n'
+    'trip_id,departure_time,stop_id,stop_sequence\ntrip,08:00:00,1,1\ntrip,08:30:00,2,2\n'
 };
 
 function unzipChild(content: string, exitCode = 0) {
@@ -78,7 +78,7 @@ describe('bounded streaming GTFS startup', () => {
 
     expect(service.isLoaded()).toBe(true);
     expect(service.getRoutes()).toEqual([
-      expect.objectContaining({ id: '61C', name: 'Test route', color: '#C41230' })
+      expect.objectContaining({ id: '61C', name: 'McKeesport-Homestead', color: '#C41230' })
     ]);
     expect(service.getPatterns('61C')).toEqual([
       {
@@ -134,7 +134,7 @@ describe('bounded streaming GTFS startup', () => {
     const additions: Record<string, string> = {
       'routes.txt': '61D,61D,Transfer route,333333\n',
       'trips.txt': 'other,61D,daily,0,shape,Oakland\n',
-      'stop_times.txt': 'other,09:00:00,2\nother,09:05:00,2\n'
+      'stop_times.txt': 'other,09:00:00,2,1\nother,09:05:00,2,2\n'
     };
     spawnMock.mockImplementation((_command, args) => {
       const file = args![2];
@@ -156,6 +156,63 @@ describe('bounded streaming GTFS startup', () => {
     expect(
       service.getStopsByDirection('61C', 'OUTBOUND')[1].routes
     ).toBeUndefined();
+  });
+
+  test('names each trip, stop and direction by where its buses go', async () => {
+    const additions: Record<string, string> = {
+      'stops.txt': '3,FIFTH AVE + MOREWOOD FS,40.46,-79.92\n',
+      'trips.txt': [
+        'short,61C,daily,0,shape,OUTBOUND-WATERFRONT',
+        'long-1,61C,daily,0,shape,OUTBOUND-MCKEESPORT',
+        'long-2,61C,daily,0,shape,OUTBOUND-MCKEESPORT',
+        'plain,61C,daily,1,shape,\n'
+      ].join('\n'),
+      // The feed keeps a trip's rows together but not in travel order.
+      'stop_times.txt': [
+        'short,09:10:00,2,20',
+        'short,09:00:00,1,10',
+        'long-1,10:20:00,3,30',
+        'long-1,10:00:00,1,10',
+        'long-1,10:10:00,2,20',
+        'long-2,11:10:00,2,20',
+        'long-2,11:20:00,3,30',
+        'long-2,11:00:00,1,10',
+        'plain,12:00:00,3,1',
+        'plain,12:10:00,1,2\n'
+      ].join('\n')
+    };
+    spawnMock.mockImplementation((_command, args) => {
+      const file = args![2];
+      return unzipChild(
+        tables[file] + (additions[file] ?? '')
+      ) as unknown as ReturnType<typeof spawn>;
+    });
+    const service = new GTFSService();
+    await service.load();
+
+    expect(service.getTripDestination('long-1', '61C')).toBe('McKeesport');
+    expect(service.getTripDestination('short')).toBe('Waterfront');
+    expect(service.getTripDestination('plain')).toBeUndefined();
+    expect(service.getTripDestination('unknown')).toBeUndefined();
+    // A live trip ID reused by another route must not borrow this headsign.
+    expect(service.getTripDestination('long-1', '28X')).toBeUndefined();
+
+    const stops = new Map(service.getAllStops().map((s) => [s.stopId, s]));
+    // Most trips first; the trip that ends at a stop does not count there.
+    expect(stops.get('1')?.destinations).toEqual([
+      'McKeesport',
+      'Downtown',
+      'Waterfront'
+    ]);
+    expect(stops.get('2')?.destinations).toEqual(['McKeesport']);
+    expect(stops.get('3')?.destinations).toBeUndefined();
+    expect(stops.get('3')?.stopName).toBe('Fifth Ave at Morewood, far side');
+
+    const directions = service.getRouteSchedule('61C')!.directions;
+    expect(directions.map((d) => [d.direction, d.headsign])).toEqual([
+      ['OUTBOUND', 'McKeesport'],
+      ['INBOUND', undefined]
+    ]);
   });
 
   test('retries a failed HTTP download and then loads normally', async () => {

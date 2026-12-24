@@ -1,9 +1,12 @@
+import { haversineMeters } from '../../common/geo';
+import type { ILatLng } from '../../common/map.interface';
 import type {
   IBulkTransitData,
   IRoute,
   IStop,
   ITransitSearchResult
 } from '../../common/transit.interface';
+import { isShuttleStopId } from '../../common/transit-names';
 import { TransitModel } from '../models/transit.model';
 import gtfsService from '../services/gtfs.service';
 import tripshotService from '../services/tripshot.service';
@@ -32,6 +35,16 @@ function matching<T>(
   return results;
 }
 
+function nearestFirst(stops: IStop[], near: ILatLng): IStop[] {
+  return stops
+    .map((stop) => ({
+      stop,
+      meters: haversineMeters(near, { lat: stop.lat, lng: stop.lon })
+    }))
+    .sort((a, b) => a.meters - b.meters)
+    .map(({ stop }) => stop);
+}
+
 /** Preserve feed order and first occurrence of shared IDs across PRT and CMU. */
 export class TransitSearchIndex {
   private readonly routes: Entry<IRoute>[];
@@ -53,7 +66,12 @@ export class TransitSearchIndex {
       if (exact) exact.push(item);
       else this.exact.set(id, [item]);
 
-      const tokens = toSearchTokens(`${item.stopName} ${item.stopId}`);
+      // Riders never see a shuttle stop's UUID, and "61C" can occur inside one.
+      const tokens = toSearchTokens(
+        isShuttleStopId(item.stopId)
+          ? item.stopName
+          : `${item.stopName} ${item.stopId}`
+      );
       const entry = { item, text: tokens.join(' ') };
       this.stops.push(entry);
       for (const token of tokens) {
@@ -70,7 +88,8 @@ export class TransitSearchIndex {
   search(
     exactId: string,
     tokens: string[],
-    limit: number
+    limit: number,
+    near?: ILatLng
   ): ITransitSearchResult {
     const routes = matching(this.routes, tokens, limit);
     const exact = this.exact.get(exactId) ?? [];
@@ -85,7 +104,16 @@ export class TransitSearchIndex {
         if (list.length < candidates.length) candidates = list;
       }
     }
-    return { routes, stops: matching(candidates, tokens, limit, exact) };
+    if (!near)
+      return { routes, stops: matching(candidates, tokens, limit, exact) };
+    // Many stops share a street name, and the rider means one they can walk to.
+    const others = matching(candidates, tokens, Infinity).filter(
+      (stop) => !exact.includes(stop)
+    );
+    return {
+      routes,
+      stops: [...exact, ...nearestFirst(others, near)].slice(0, limit)
+    };
   }
 }
 

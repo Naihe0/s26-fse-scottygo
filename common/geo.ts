@@ -21,3 +21,8 @@ export function haversineMeters(a: ILatLng, b: ILatLng): number {
   // Clamp floating-point overshoot so asin never receives a value above 1.
   return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(Math.min(1, h)));
 }
+
+/** Estimated walk for a straight-line distance: 15 minutes per kilometer. */
+export function walkMinutes(meters: number): number {
+  return Math.ceil((meters * 15) / 1000);
+}

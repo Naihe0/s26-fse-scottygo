@@ -18,6 +18,11 @@ import {
   IStop,
   IDirectionSchedule
 } from '../../common/transit.interface';
+import {
+  readableDestination,
+  readableName,
+  readableStopName
+} from '../../common/transit-names';
 import { serverError } from '../errors';
 import { createLogger, errorMessage } from '../logger';
 
@@ -26,6 +31,7 @@ const DOWNLOAD_TIMEOUT_MS = 120_000;
 const TABLE_TIMEOUT_MS = 5 * 60_000;
 const MAX_LOAD_ATTEMPTS = 3;
 const DEFAULT_ROUTE_COLOR = '#1e90ff';
+const MAX_STOP_DESTINATIONS = 3;
 
 const log = createLogger('GTFS');
 
@@ -71,6 +77,20 @@ function resolveStops(
   return stops;
 }
 
+type Tally = Map<string, Map<string, number>>;
+
+/** Count one use of `value` under `key`. */
+function count(tally: Tally, key: string, value: string): void {
+  let counts = tally.get(key);
+  if (!counts) tally.set(key, (counts = new Map()));
+  counts.set(value, (counts.get(value) ?? 0) + 1);
+}
+
+/** Values from most to least used; ties keep feed order. */
+function mostUsed(counts: Map<string, number>): string[] {
+  return [...counts].sort((a, b) => b[1] - a[1]).map(([value]) => value);
+}
+
 /** Format a Date as YYYYMMDD for comparison against GTFS date strings. */
 export function toGtfsDate(date: Date): string {
   const y = date.getFullYear();
@@ -102,7 +122,8 @@ export class GTFSService {
   private tripRoute = new Map<string, string>(); // tripId → routeId
   // First and last departure minute (from midnight) per trip — used for time-based route filtering
   private tripTimeRange = new Map<string, { first: number; last: number }>();
-  // "routeId:DIRECTION" → representative headsign text for that direction
+  private tripDestination = new Map<string, string>(); // tripId → readable headsign
+  // "routeId:DIRECTION" → the destination most trips in that direction show
   private routeDirectionHeadsign = new Map<string, string>();
 
   // ---------------------------------------------------------------------------
@@ -166,6 +187,7 @@ export class GTFSService {
     this.tripService.clear();
     this.tripRoute.clear();
     this.tripTimeRange.clear();
+    this.tripDestination.clear();
     this.routeDirectionHeadsign.clear();
   }
 
@@ -213,7 +235,10 @@ export class GTFSService {
     await this.streamTable(zipPath, 'routes.txt', (r) => {
       this.routeMap.set(r.route_id, {
         id: r.route_id,
-        name: r.route_long_name?.trim() || r.route_short_name?.trim() || r.route_id,
+        name:
+          readableName(r.route_long_name ?? '') ||
+          r.route_short_name?.trim() ||
+          r.route_id,
         system: 'PRT',
         color:
           r.route_color && r.route_color.toUpperCase() !== 'FFFFFF'
@@ -231,7 +256,7 @@ export class GTFSService {
     await this.streamTable(zipPath, 'stops.txt', (s) => {
       this.stopMap.set(s.stop_id, {
         stopId: s.stop_id,
-        stopName: s.stop_name,
+        stopName: readableStopName(s.stop_name),
         lat: parseFloat(s.stop_lat),
         lon: parseFloat(s.stop_lon),
         dtradd: [],
@@ -266,7 +291,8 @@ export class GTFSService {
   }
 
   /**
-   * Parse trips.txt → tripService, tripRoute, tripDirection, patternMap.
+   * Parse trips.txt → tripService, tripRoute, tripDirection, tripDestination,
+   * patternMap.
    * Consumes the shapePoints map built by parseShapes().
    */
   private async parseTrips(
@@ -274,6 +300,9 @@ export class GTFSService {
     shapePoints: Map<string, { lat: number; lng: number }[]>
   ): Promise<void> {
     const seenPatterns = new Set<string>();
+    // Thousands of trips show a few hundred headsigns; share one string each.
+    const destinations = new Map<string, string>();
+    const directionDestinations: Tally = new Map();
     await this.streamTable(zipPath, 'trips.txt', (t) => {
       this.tripService.set(t.trip_id, t.service_id);
       this.tripRoute.set(t.trip_id, t.route_id);
@@ -281,11 +310,14 @@ export class GTFSService {
       this.tripDirection.set(t.trip_id, tripDir);
       if (t.shape_id) this.tripShape.set(t.trip_id, t.shape_id);
 
-      if (t.trip_headsign) {
-        const dirKey = `${t.route_id}:${tripDir}`;
-        if (!this.routeDirectionHeadsign.has(dirKey)) {
-          this.routeDirectionHeadsign.set(dirKey, t.trip_headsign);
-        }
+      let destination = destinations.get(t.trip_headsign ?? '');
+      if (destination === undefined) {
+        destination = readableDestination(t.trip_headsign ?? '');
+        destinations.set(t.trip_headsign ?? '', destination);
+      }
+      if (destination) {
+        this.tripDestination.set(t.trip_id, destination);
+        count(directionDestinations, `${t.route_id}:${tripDir}`, destination);
       }
 
       const patternKey = `${t.route_id}:${t.shape_id}`;
@@ -300,6 +332,9 @@ export class GTFSService {
           .push({ direction: tripDir, shapeId: t.shape_id, path });
       }
     });
+    for (const [dirKey, counts] of directionDestinations) {
+      this.routeDirectionHeadsign.set(dirKey, mostUsed(counts)[0]);
+    }
   }
 
   /** Parse calendar.txt + calendar_dates.txt → calendar, calendarExceptions. */
@@ -347,13 +382,15 @@ export class GTFSService {
   }
 
   /**
-   * Stream-parse stop_times.txt to build trip time ranges, route→stop and
-   * route+direction→stop mappings.  Uses `unzip -p` to avoid loading the
-   * entire decompressed file into memory.
+   * Stream-parse stop_times.txt to build trip time ranges, route→stop,
+   * route+direction→stop and stop→destination mappings.  Uses `unzip -p` to
+   * avoid loading the entire decompressed file into memory.
    */
   private async streamStopTimes(zipPath: string): Promise<void> {
     const routeStopIds = new Map<string, Set<string>>();
     const routeDirStopIds = new Map<string, Set<string>>();
+    const stopDestinations: Tally = new Map();
+    let last = { trip: '', stop: '', sequence: 0 };
 
     await this.streamTable(zipPath, 'stop_times.txt', (st) => {
       const minutes = timeToMinutes(st.departure_time);
@@ -377,9 +414,28 @@ export class GTFSService {
           routeDirStopIds.get(dirKey)!.add(st.stop_id);
         }
       }
+
+      // A trip's rows are together but in no useful order. Count a destination
+      // at every stop except the trip's last, where the bus goes no further.
+      const row = {
+        trip: st.trip_id,
+        stop: st.stop_id,
+        sequence: Number(st.stop_sequence)
+      };
+      const sameTrip = last.trip === row.trip;
+      const goesOn = row.sequence > last.sequence ? last : row;
+      const destination = this.tripDestination.get(row.trip);
+      if (sameTrip && destination)
+        count(stopDestinations, goesOn.stop, destination);
+      if (!sameTrip || goesOn === last) last = row;
     });
 
     this.resolveStopIds(routeStopIds, routeDirStopIds);
+    for (const [stopId, counts] of stopDestinations) {
+      const stop = this.stopMap.get(stopId);
+      if (stop)
+        stop.destinations = mostUsed(counts).slice(0, MAX_STOP_DESTINATIONS);
+    }
   }
 
   /** Stream each table with backpressure, a deadline, and child-process cleanup. */
@@ -509,6 +565,19 @@ export class GTFSService {
     )
       return undefined;
     return this.tripShape.get(tripId);
+  }
+
+  /** Where a trip's own headsign says it is going, e.g. "McKeesport". */
+  getTripDestination(
+    tripId: string,
+    expectedRouteId?: string
+  ): string | undefined {
+    if (
+      expectedRouteId !== undefined &&
+      this.tripRoute.get(tripId) !== expectedRouteId
+    )
+      return undefined;
+    return this.tripDestination.get(tripId);
   }
 
   /** Return stops for a route filtered by direction (INBOUND or OUTBOUND). */

@@ -185,6 +185,11 @@ export const CMU_ROUTE_METADATA: Record<number, CMURouteMetadata> = {
   }
 };
 
+/** "B Route- E. Shadyside" → "E. Shadyside"; other names are used whole. */
+export function shuttleDestination(routeName: string): string {
+  return routeName.replace(/^[A-Z]{1,3} Route\s*-\s*/i, '').trim();
+}
+
 const tripshotRouteToCmuRouteId = new Map<string, string>();
 const duplicateTripshotRouteIds = new Map<string, string[]>();
 
