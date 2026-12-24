@@ -6,8 +6,8 @@ import { MapStateManager } from '../state/map-state';
 import type { IRoute, IStop } from '../../../common/transit.interface';
 import { escapeHtml } from '../utils/html';
 import { authHeaders } from '../services/session';
-import { transitApiService } from '../services/transit-api.service';
 import { haversineMeters } from '../../../common/geo';
+import { approximate, findNearestStops } from '../utils/nearest-stops';
 import { getRiderShortcuts, type SavedStop } from '../utils/rider-shortcuts';
 import { getStartingPoint, type StartingPoint } from '../utils/starting-point';
 import {
@@ -151,11 +151,9 @@ export class TransitSearch extends HTMLElement {
     }, SEARCH_TIMEOUT_MS);
 
     try {
-      const { lat, lng } = getStartingPoint().position;
-      // About 100 m is precise enough to rank stops by distance.
-      const near = `lat=${lat.toFixed(3)}&lon=${lng.toFixed(3)}`;
+      const { lat, lng } = approximate(getStartingPoint().position);
       const res = await fetch(
-        `/search?q=${encodeURIComponent(query)}&${near}`,
+        `/search?q=${encodeURIComponent(query)}&lat=${lat}&lon=${lng}`,
         { headers: authHeaders(), signal: request.signal }
       );
       if (!res.ok) throw new Error(`Search failed (${res.status})`);
@@ -321,17 +319,15 @@ export class TransitSearch extends HTMLElement {
     const request = new AbortController();
     this.request = request;
     const { prt, cmu } = MapStateManager.getInstance().getState().selectedSystems;
-    const nearby = await transitApiService.getNearbyStops(
-      start.position.lat,
-      start.position.lng,
+    const nearest = await findNearestStops(
+      start.position,
+      NEARBY_RADIUS_METERS,
       prt && cmu ? undefined : cmu ? 'CMU' : 'PRT',
-      { radiusMeters: NEARBY_RADIUS_METERS, signal: request.signal }
+      request.signal
     );
     if (!this.isConnected || version !== this.requestVersion) return;
     this.request = null;
-    const stops = (nearby?.stops ?? [])
-      .slice(0, MAX_SUGGESTIONS)
-      .map((item) => item.stop);
+    const stops = nearest?.slice(0, MAX_SUGGESTIONS) ?? [];
     if (stops.length)
       this.renderSuggestions(
         start,

@@ -9,6 +9,7 @@ import { transitApiService } from '../services/transit-api.service';
 import { MapStateManager } from '../state/map-state';
 import { mapIcon } from '../utils/map-icon';
 import { minutesLabel, upcomingDepartures } from '../utils/nearby-departures';
+import { findNearestStops } from '../utils/nearest-stops';
 import { createRouteBadge } from '../utils/route-badge';
 import { getDestinationLabel } from '../utils/route-display';
 import { getStartingPoint } from '../utils/starting-point';
@@ -152,20 +153,17 @@ export class NextBusChip extends HTMLElement {
   }
 
   private async findStops(
-    { lat, lng }: ILatLng,
+    position: ILatLng,
     system: string,
     signal: AbortSignal
   ): Promise<IStop[] | null> {
-    const found = await transitApiService.getNearbyStops(
-      lat,
-      lng,
+    const nearest = await findNearestStops(
+      position,
+      RANGE_METERS,
       system === 'both' ? undefined : system,
-      { radiusMeters: RANGE_METERS, signal }
+      signal
     );
-    if (!Array.isArray(found?.stops)) return null;
-    const nearest = [...found.stops]
-      .sort((a, b) => a.distanceMeters - b.distanceMeters)
-      .map(({ stop }) => stop);
+    if (!nearest) return null;
     // Shuttle stops cluster on campus and must not crowd out the bus stops.
     return [false, true].flatMap((shuttle) =>
       nearest

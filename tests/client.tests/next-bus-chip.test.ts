@@ -111,11 +111,12 @@ describe('the next bus on the idle map', () => {
     expect(spoken()).toBe(
       'Next bus near you: 61D Waterfront 7 min · ~6 min walk from Forbes 7117. Show nearby stops'
     );
+    // It asks by itself, so only roughly where the rider is.
     expect(nearby).toHaveBeenCalledWith(
-      here.lat,
-      here.lng,
+      40.443,
+      -79.944,
       'PRT',
-      expect.objectContaining({ radiusMeters: 667 })
+      expect.objectContaining({ radiusMeters: 742 })
     );
   });
 

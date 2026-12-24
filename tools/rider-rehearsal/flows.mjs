@@ -38,6 +38,7 @@ export const suiteGroups = {
     'transit-search',
     'route-badge',
     'stop-label',
+    'nearest-stops',
     'map-focus',
     'transit-index.unit',
     'transit-names.unit'
@@ -46,6 +47,7 @@ export const suiteGroups = {
     'nearby-stops-panel',
     'nearby-stop-actions',
     'next-bus-chip',
+    'nearest-stops',
     'transit-api-errors'
   ],
   UC09: ['route-explorer', 'route-stop-actions'],
@@ -182,7 +184,7 @@ export const alternateFlows = {
     ],
     [
       'Suggestions before typing',
-      'suggest|empty search offers|gets the nearest stops'
+      'suggest|empty search offers|gets the nearest stops|rounded position|real position'
     ]
   ],
   UC08: [
@@ -194,7 +196,7 @@ export const alternateFlows = {
     ],
     [
       'Next bus on the idle map',
-      'soonest bus|counts down|stays away|checks nothing|campus area|after a real move|crowded shuttle|without live tracking|takes the focus back'
+      'soonest bus|counts down|stays away|checks nothing|campus area|after a real move|crowded shuttle|without live tracking|takes the focus back|rounded position|real position'
     ]
   ],
   UC09: [
