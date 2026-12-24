@@ -134,6 +134,8 @@
 .is-map-focused location-search,
 .is-map-focused map-controls,
 .is-map-focused .rider-tools,
+.is-map-focused next-bus-chip,
+.is-map-focused .tour-offer,
 .is-map-focused toggle-panel,
 .is-map-focused route-selector-panel {
   display: none !important;

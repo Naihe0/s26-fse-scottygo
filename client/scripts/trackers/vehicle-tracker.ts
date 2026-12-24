@@ -17,7 +17,7 @@ import type {
 } from '../../../common/transit.interface';
 import { MapStateManager } from '../state/map-state';
 import { createBusIcon, type BusPositionStatus } from '../utils/bus-icon';
-import { focusNearby } from '../utils/map-focus';
+import { centerVisible, focusNearby, revealPoint } from '../utils/map-focus';
 import { VehicleMotionEstimator } from '../services/vehicle-motion';
 import {
   transitApiService,
@@ -1453,7 +1453,7 @@ export class VehicleTracker {
       return;
     this.lastFollowTime = now;
     this.lastFollowPosition = { ...position };
-    this.mapProvider.setCenter(position);
+    centerVisible(this.mapProvider, position);
   }
 
   private startPopupUpdatedTicker(): void {
@@ -1656,6 +1656,9 @@ export class VehicleTracker {
     // Restart updated ticker
     this.startPopupUpdatedTicker();
     this.refreshOpenPopupUpdatedTime();
+    // The bus may have left the view, or driven under the card, meanwhile.
+    const position = this.displayedPositions.get(vid);
+    if (this.mapProvider && position) revealPoint(this.mapProvider, position);
   }
 
   private closeVehiclePopup(): void {

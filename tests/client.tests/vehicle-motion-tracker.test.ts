@@ -27,7 +27,12 @@ jest.mock('../../client/scripts/utils/bus-icon', () => ({
   })
 }));
 jest.mock('../../client/scripts/utils/map-focus', () => ({
-  focusNearby: jest.fn()
+  focusNearby: jest.fn(),
+  revealPoint: jest.fn(),
+  centerVisible: (
+    map: { setCenter: (position: unknown) => void },
+    position: unknown
+  ) => map.setCenter(position)
 }));
 
 describe('route motion through the real vehicle tracker', () => {

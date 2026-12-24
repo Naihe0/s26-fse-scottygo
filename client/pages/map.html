@@ -34,7 +34,8 @@
         <transit-search></transit-search>
         <location-search></location-search>
         <map-controls></map-controls>
-        <!-- Everything at the bottom edge: Explore, then one chip per selection. -->
+        <!-- Everything at the bottom edge: Explore, then the next bus nearby or
+             one chip per selection. -->
         <div class="map-dock">
           <explore-menu class="rider-tools">
             <button type="button" class="rider-tools__toggle" id="explore-btn">
@@ -46,6 +47,7 @@
               <route-explorer></route-explorer>
             </div>
           </explore-menu>
+          <next-bus-chip hidden></next-bus-chip>
         </div>
         <zoom-controls></zoom-controls>
         <toggle-panel id="direction-panel"></toggle-panel>

@@ -41,7 +41,13 @@ describe('Google Maps marker movement ownership', () => {
     'matchMedia'
   );
   const mapOptions: google.maps.MapOptions[] = [];
-  const nativeMap = { setMapTypeId: jest.fn(), setOptions: jest.fn(), addListener: jest.fn() };
+  const nativeMap = {
+    setMapTypeId: jest.fn(),
+    setOptions: jest.fn(),
+    addListener: jest.fn(),
+    setCenter: jest.fn(),
+    panTo: jest.fn()
+  };
   const polyline = { setMap: jest.fn() };
   const initial = { lat: 40.44, lng: -79.94 };
   const destination = { lat: 40.45, lng: -79.95 };
@@ -189,6 +195,22 @@ describe('Google Maps marker movement ownership', () => {
     )![1];
     drag();
     expect(callback).toHaveBeenCalledTimes(1);
+  });
+
+  test('slides to a place, or jumps when the rider prefers less motion', async () => {
+    await provider.initialize(document.createElement('div'), {
+      apiKey: 'test',
+      lat: 40.44,
+      lon: -79.94,
+      defaultZoom: 14
+    });
+    provider.panTo(destination);
+    expect(nativeMap.panTo).toHaveBeenCalledWith(destination);
+    expect(nativeMap.setCenter).not.toHaveBeenCalled();
+    reducedMotion = true;
+    provider.panTo(destination);
+    expect(nativeMap.panTo).toHaveBeenCalledTimes(1);
+    expect(nativeMap.setCenter).toHaveBeenCalledWith(destination);
   });
 
   test('a direct position update cancels interpolated movement', () => {

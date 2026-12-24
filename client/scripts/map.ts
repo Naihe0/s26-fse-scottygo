@@ -41,6 +41,7 @@ import type { ExploreMenu } from './components/explore-menu';
 import type { MapControls } from './components/map-controls';
 import './components/map-key';
 import './components/nearby-stops-panel';
+import './components/next-bus-chip';
 import './components/route-explorer';
 import './components/rider-shortcuts';
 import type { RiderShortcuts } from './components/rider-shortcuts';
@@ -74,7 +75,7 @@ import { synchronizeMapFilterControls } from './state/map-filter-controls';
 import { mapSignInPath } from './utils/map-auth-return';
 import {
   rememberTourSeen,
-  shouldStartTour,
+  shouldOfferTour,
   tourSeenOnDevice
 } from './utils/tour-state';
 import { FilterController } from './controllers/filter-controller';
@@ -91,6 +92,7 @@ import {
   shortRouteLabel
 } from './utils/route-display';
 import { focusNearby } from './utils/map-focus';
+import { PlaceInView } from './utils/place-in-view';
 import { CAMPUS_CENTER as CMU_CAMPUS_DEFAULT } from './utils/campus';
 import { getStartingPoint } from './utils/starting-point';
 import {
@@ -145,9 +147,11 @@ const mapNavigation = new MapNavigationCoordinator({
 const mapProvider = new GoogleMapProvider();
 let sharedStopNavigation: SharedStopNavigation | null = null;
 let sharedStopRevision = 0;
+let stopInView: PlaceInView | null = null;
 function cancelSharedStop(): void {
   sharedStopRevision++;
   sharedStopNavigation?.cancel();
+  stopInView?.forget();
   recenterOnNextFix = false;
   cancelPendingLocationHelp();
 }
@@ -355,6 +359,7 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
     });
 
     vehicleTracker.initialize(mapProvider);
+    stopInView = new PlaceInView(mapProvider);
     vehicleTracker.setSelectionCallback(() => {
       cancelSharedStop();
       urlSyncManager.setSelectedStop(null);
@@ -364,6 +369,7 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
     predictions.setWalkTimeProvider((lat, lng) => stopWalk.estimate(lat, lng));
     predictions.setSelectionCallback((stop) => {
       cancelSharedStop();
+      stopInView?.keep({ lat: stop.lat, lng: stop.lon });
       urlSyncManager.setSelectedStop(stop.stopId);
       mapNavigation.cancel();
       vehicleTracker.cancelFollow();
@@ -468,7 +474,7 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
     // Restore persisted planned location marker (if user set one previously)
     restorePlannedLocationMarker();
 
-    // First visit on this device, or an account that has not finished it.
+    // First visit on this device, or an account that has not answered yet.
     const tutorial = document.querySelector(
       'onboarding-tutorial'
     ) as IOnboardingTutorialElement | null;
@@ -480,22 +486,16 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
             { headers: authHeaders(), validateStatus: () => true }
           )
         : undefined;
-    // Finishing the tour in this browser or on the account covers the other,
-    // so neither signing in nor signing out shows it to the same rider again.
+    // An answer in this browser or on the account covers the other, so neither
+    // signing in nor signing out offers the tour to the same rider again.
     if (userAccount?.onboardingComplete) rememberTourSeen();
     else if (userAccount && tourSeenOnDevice()) void markAccountToured();
-    if (tutorial && shouldStartTour(userAccount, signedIn)) {
+    if (tutorial && shouldOfferTour(userAccount, signedIn)) {
       tutorial.addEventListener('tutorial-complete', () => {
         rememberTourSeen();
         void markAccountToured();
       });
-
-      // Wait for the map to fully render before starting the tutorial
-      google.maps.event.addListenerOnce(
-        mapProvider.getNativeMap(),
-        'tilesloaded',
-        () => tutorial.start()
-      );
+      tutorial.offer();
     }
   } else {
     console.error('Map could not be initialized: config unavailable');

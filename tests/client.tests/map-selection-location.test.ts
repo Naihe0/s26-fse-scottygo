@@ -24,6 +24,7 @@ jest.mock('../../client/scripts/components/live-notifications', () => ({}));
 jest.mock('../../client/scripts/components/bus-report-form', () => ({}));
 jest.mock('../../client/scripts/components/map-key', () => ({}));
 jest.mock('../../client/scripts/components/nearby-stops-panel', () => ({}));
+jest.mock('../../client/scripts/components/next-bus-chip', () => ({}));
 jest.mock('../../client/scripts/components/route-explorer', () => ({}));
 jest.mock('../../client/scripts/components/rider-shortcuts', () => ({}));
 jest.mock('../../client/scripts/components/location-search', () => ({}));
@@ -60,6 +61,8 @@ const mockMap = {
   setCenter: jest.fn(),
   setZoom: jest.fn(),
   getZoom: jest.fn(() => 14),
+  getCenter: jest.fn(() => ({ lat: 40.443, lng: -79.944 })),
+  panTo: jest.fn(),
   addMarker: jest.fn(() => ({
     setPosition: jest.fn(), setVisible: jest.fn(), remove: jest.fn(), onClick: jest.fn()
   }))
@@ -293,6 +296,25 @@ test.each(['recenter', 'locationReset'])('%s explicitly leaves a stop and ends f
   expect(mockTracker.cancelFollow).toHaveBeenCalledTimes(1);
   attempts.at(-1)!.success(fix());
   expect(mockMap.setCenter).toHaveBeenLastCalledWith(gpsCenter);
+});
+
+test('a chosen stop is moved clear of its card until the rider goes elsewhere', async () => {
+  await start();
+  const choose = mockPredictions.setSelectionCallback.mock.calls.at(-1)![0];
+  const cardChanged = () => document.dispatchEvent(new CustomEvent('mapCardChanged'));
+  // The rider is looking at another part of town.
+  mockMap.getCenter.mockReturnValue({ lat: 40.6, lng: -79.7 });
+  choose(stop);
+  document.querySelector('.map-container')!.insertAdjacentHTML(
+    'beforeend',
+    '<div id="map-popup"><section class="stop-arrival-board"></section></div>'
+  );
+  cardChanged();
+  expect(mockMap.panTo).toHaveBeenCalledTimes(1);
+  expect(mockMap.panTo).toHaveBeenCalledWith(stopCenter);
+  document.dispatchEvent(new Event('recenter'));
+  cardChanged();
+  expect(mockMap.panTo).toHaveBeenCalledTimes(1);
 });
 
 test('explicit recenter obtains a fresh fix and focuses the rider after selecting a stop', async () => {

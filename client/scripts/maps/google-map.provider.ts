@@ -140,6 +140,11 @@ export class GoogleMapProvider implements IMapProvider {
     this.map.setCenter(position);
   }
 
+  panTo(position: ILatLng): void {
+    if (this.prefersReducedMotion()) this.map.setCenter(position);
+    else this.map.panTo(position);
+  }
+
   setZoom(level: number): void {
     this.map.setZoom(level);
   }

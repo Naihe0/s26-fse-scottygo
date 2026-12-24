@@ -36,7 +36,12 @@ jest.mock('../../client/scripts/services/vehicle-motion', () => ({
   VehicleMotionEstimator: jest.fn(() => mockMotion)
 }));
 jest.mock('../../client/scripts/utils/map-focus', () => ({
-  focusNearby: jest.fn()
+  focusNearby: jest.fn(),
+  revealPoint: jest.fn(),
+  centerVisible: (
+    map: { setCenter: (position: unknown) => void },
+    position: unknown
+  ) => map.setCenter(position)
 }));
 
 const mockSetActiveVehicles = jest.fn();

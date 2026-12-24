@@ -1,4 +1,6 @@
 export interface IOnboardingTutorialElement extends HTMLElement {
+  /** Offer the tour beside a map that stays usable. */
+  offer(): void;
   start(opener?: HTMLElement): void;
 }
 
@@ -13,7 +15,7 @@ const topics: GuideTopic[] = [
     target: 'transit-search .search-bar',
     title: 'Find a route or stop',
     description:
-      'Search by name, route number or stop ID. Use the Routes and Stops buttons to narrow mixed results.'
+      'Tap here for the nearest stops and your recent places, or type a name, route number or stop ID.'
   },
   {
     target: '#map-menu-btn',
@@ -26,6 +28,12 @@ const topics: GuideTopic[] = [
     title: 'Find a place to board',
     description:
       'Explore opens Near me, your saved places and, with a route chosen, its stops and buses.'
+  },
+  {
+    target: '.next-bus',
+    title: 'Catch the next bus',
+    description:
+      'The next bus you can still walk to, with its time. Tap it for all the stops and buses near you.'
   },
   {
     target: '.map-popup-tab',
@@ -54,6 +62,9 @@ const topics: GuideTopic[] = [
 
 type VisibleTopic = GuideTopic & { element: HTMLElement };
 
+const riderIsBusy = () =>
+  !!document.querySelector('#map-popup, .map-popup-tab, #directions-panel');
+
 export class OnboardingTutorial
   extends HTMLElement
   implements IOnboardingTutorialElement
@@ -63,9 +74,50 @@ export class OnboardingTutorial
   private popup: HTMLDialogElement | null = null;
   private spotlight: HTMLElement | null = null;
   private returnTo: HTMLElement | null = null;
+  private invitation: HTMLElement | null = null;
+  /** A shared stop opens first; its card waits in front of the invitation. */
+  private invitationSeen = false;
+
+  /** Finding the way without the tour answers the offer as well as Close. */
+  offer(): void {
+    const map = document.querySelector('.map-container');
+    if (!map || this.invitation || this.popup) return;
+    this.invitation = document.createElement('section');
+    this.invitation.className = 'tour-offer';
+    this.invitation.setAttribute('aria-label', 'Map tour');
+    this.invitation.innerHTML = `
+      <p><strong>New here?</strong> Take a quick tour.</p>
+      <button type="button" data-tour-start>Start tour</button>
+      <button type="button" data-dismiss aria-label="No tour, thanks">&times;</button>`;
+    this.invitation
+      .querySelector('[data-tour-start]')!
+      .addEventListener('click', () => this.start());
+    this.invitation
+      .querySelector('[data-dismiss]')!
+      .addEventListener('click', () => {
+        // The tour stays in this menu.
+        this.returnTo = document.querySelector<HTMLElement>('#map-menu-btn');
+        this.finish();
+      });
+    map.append(this.invitation);
+    document.addEventListener('mapCardChanged', this.onCard);
+    this.onCard();
+  }
+
+  private readonly onCard = (): void => {
+    if (!riderIsBusy()) this.invitationSeen = true;
+    else if (this.invitationSeen) this.finish();
+  };
+
+  private withdrawInvitation(): void {
+    document.removeEventListener('mapCardChanged', this.onCard);
+    this.invitation?.remove();
+    this.invitation = null;
+  }
 
   start(opener?: HTMLElement): void {
     if (this.popup) return;
+    this.withdrawInvitation();
     this.steps = topics.flatMap((topic) => {
       const element = document.querySelector<HTMLElement>(topic.target);
       if (
@@ -168,6 +220,7 @@ export class OnboardingTutorial
   };
 
   private cleanup(): void {
+    this.withdrawInvitation();
     window.removeEventListener('resize', this.layout);
     window.visualViewport?.removeEventListener('resize', this.layout);
     this.popup?.close();

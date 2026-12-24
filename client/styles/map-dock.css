@@ -217,6 +217,7 @@ location-search:has(.location-search-dropdown:not([hidden])) {
   font-family: system-ui, sans-serif;
 }
 .rider-tools__toggle,
+.next-bus,
 .map-popup-tab {
   display: flex;
   align-items: center;
@@ -242,6 +243,7 @@ location-search:has(.location-search-dropdown:not([hidden])) {
 }
 .rider-tools__toggle:hover,
 .rider-tools__toggle[aria-expanded='true'],
+.next-bus:hover,
 .map-popup-tab:hover {
   background: #f3f4f7;
 }
@@ -267,6 +269,61 @@ location-search:has(.location-search-dropdown:not([hidden])) {
   font-size: 12px;
   font-weight: 400;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The next bus nearby, until the rider opens something of their own. */
+next-bus-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  animation: mapPopupSlideUp 0.2s ease-out;
+}
+.map-container:has(#map-popup, .map-popup-tab) next-bus-chip {
+  display: none;
+}
+.next-bus {
+  position: relative;
+  max-width: min(260px, 100%);
+  padding: 0 14px 0 9px;
+  text-align: left;
+}
+.next-bus > * {
+  pointer-events: none;
+}
+.next-bus .map-popup__route-badge {
+  flex: 0 0 auto;
+}
+.next-bus__text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+.next-bus__text > * {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+.next-bus__text small {
+  color: var(--app-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.next-bus__text time {
+  color: var(--app-text);
+  font-weight: 700;
+}
+.next-bus__text .map-icon {
+  margin-right: 1px;
+  font-size: 14px;
+  vertical-align: -2px;
+}
+/* Said by assistive technology; the map around the chip shows it already. */
+.next-bus__hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 
@@ -448,13 +505,19 @@ location-search:has(.location-search-dropdown:not([hidden])) {
   }
   /* Chips get the room; the compass keeps its name for assistive technology. */
   .map-container:has(.map-popup-tab) .rider-tools__toggle {
-    width: 48px;
     padding: 0 13px;
-    overflow: hidden;
-    gap: 24px;
   }
-  /* One thing at a time: browsing tools return when the card is put away. */
-  .map-container:has(#map-popup) .rider-tools__toggle {
+  .map-container:has(.map-popup-tab) .rider-tools__toggle > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* One thing at a time: browsing tools return when the card is put away. The
+     open card says what its buses are doing, so the pill leaves the map free. */
+  .map-container:has(#map-popup)
+    :is(.rider-tools__toggle, .live-tracking-status) {
     display: none;
   }
 }
@@ -525,7 +588,22 @@ location-search:has(.location-search-dropdown:not([hidden])) {
   }
 }
 
+/* The next bus gets the room; the compass stays beside it. */
+@media (max-width: 380px) {
+  .map-container:has(next-bus-chip:not([hidden])) .rider-tools__toggle {
+    padding: 0 13px;
+  }
+  .map-container:has(next-bus-chip:not([hidden])) .rider-tools__toggle > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  next-bus-chip,
   .map-popup,
   .map-popup-tab,
   .directions-panel {

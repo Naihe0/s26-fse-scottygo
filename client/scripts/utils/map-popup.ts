@@ -39,6 +39,10 @@ let activeParams: Omit<SlotState, 'html' | 'scrollTop'> | null = null;
 // Follows the open card while its content loads, expands or wraps
 let cardObserver: ResizeObserver | null = null;
 
+/** Told whenever a card opens, closes or changes its height. */
+const announceCard = () =>
+  document.dispatchEvent(new CustomEvent('mapCardChanged'));
+
 /** Reserve the open card's height for the controls that sit above it. */
 function trackCardSpace(): void {
   cardObserver?.disconnect();
@@ -48,6 +52,7 @@ function trackCardSpace(): void {
   if (!container) return;
   if (!card) {
     container.style.removeProperty('--map-card-space');
+    announceCard();
     return;
   }
   const title = card.querySelector<HTMLElement>('#map-stop-name');
@@ -67,13 +72,16 @@ function trackCardSpace(): void {
     // A closed card reports zero; its removal already cleared the space.
     if (!card.isConnected) return;
     if (title && toggle && toggle.getAttribute('aria-expanded') !== 'true') {
-      const fits = title.scrollHeight <= title.clientHeight + 1;
-      if (toggle.hidden !== fits) toggle.hidden = fits;
+      // The button takes room from the name, so measure without it. A focused
+      // one stays: hiding it would lose the keyboard's place.
+      if (document.activeElement !== toggle) toggle.hidden = true;
+      toggle.hidden = title.scrollHeight <= title.clientHeight + 1;
     }
     container.style.setProperty(
       '--map-card-space',
       `${card.offsetHeight + 8}px`
     );
+    announceCard();
   };
   measure();
   if (typeof ResizeObserver !== 'function') return;

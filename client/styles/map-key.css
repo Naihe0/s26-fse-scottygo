@@ -90,7 +90,69 @@ map-key {
 .rider-guide__jump { display: block; font-size: .85rem; font-weight: 600; color: #334155; }
 .rider-guide select { display: block; width: 100%; margin: 4px 0 12px; background: white; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 16px; }
 .map-key__guide { margin-top: 12px; width: 100%; font-weight: 600; }
+/* A first visit is offered the tour above the dock; the map stays usable. */
+.tour-offer {
+  position: absolute;
+  z-index: 100;
+  left: var(--map-left);
+  bottom: calc(var(--map-bottom) + 60px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  width: min(380px, calc(100% - var(--map-left) - var(--map-right)));
+  padding: 6px 4px 6px 16px;
+  border-radius: 16px;
+  background: var(--app-surface);
+  color: var(--app-text);
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 15%),
+    0 0 0 1px rgb(0 0 0 / 4%);
+  font-size: 14px;
+  line-height: 1.35;
+  animation: mapPopupSlideUp 0.2s ease-out;
+}
+/* The rider's own choice comes first; an open menu reads better alone. */
+.map-container:has(
+    #map-popup,
+    .map-popup-tab,
+    #directions-panel,
+    #explore-btn[aria-expanded='true']
+  )
+  .tour-offer {
+  display: none;
+}
+.tour-offer p {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+.tour-offer button {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--app-brand-strong);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tour-offer [data-tour-start] {
+  padding: 0 12px;
+  background: var(--app-brand-soft);
+}
+.tour-offer [data-dismiss] {
+  color: var(--app-muted);
+  font-size: 22px;
+  font-weight: 400;
+}
+.tour-offer button:hover {
+  background: #f3f4f7;
+}
 @media (prefers-reduced-motion: reduce) {
-  .rider-guide.tutorial-popup { animation: none; }
+  .rider-guide.tutorial-popup,
+  .tour-offer { animation: none; }
   .tutorial-spotlight { transition: none; }
 }

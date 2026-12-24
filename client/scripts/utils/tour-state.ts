@@ -1,5 +1,5 @@
-// The map tour runs once per browser and once per account (recorded on the
-// server). Finishing it in either place covers the other; map.ts syncs them.
+// The map tour is offered once per browser and once per account (recorded on the
+// server). Answering in either place covers the other; map.ts syncs them.
 
 const TOUR_KEY = 'scottygo:map-tour:v1';
 
@@ -15,15 +15,15 @@ export function rememberTourSeen(): void {
   try {
     localStorage.setItem(TOUR_KEY, 'done');
   } catch {
-    // Blocked storage only means a guest may see the tour again.
+    // Blocked storage only means a guest may be offered the tour again.
   }
 }
 
 /**
- * Whether to start the tour. Accounts follow their own record, except that a
- * tour already finished on this device is not shown again after sign-in.
+ * Whether to offer the tour. Accounts follow their own record, except that an
+ * offer already answered on this device is not repeated after sign-in.
  */
-export function shouldStartTour(
+export function shouldOfferTour(
   account: { onboardingComplete: boolean } | null,
   signedIn: boolean
 ): boolean {

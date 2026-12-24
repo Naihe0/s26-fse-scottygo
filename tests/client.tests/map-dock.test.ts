@@ -65,6 +65,25 @@ test('the open card reserves its height so nothing sits underneath it', () => {
   expect(container().style.getPropertyValue('--map-card-space')).toBe('');
 });
 
+test('the map hears when a card opens, grows or leaves', () => {
+  const heard: number[] = [];
+  const listen = () =>
+    heard.push(document.getElementById(MAP_POPUP_ID)?.offsetHeight ?? 0);
+  document.addEventListener('mapCardChanged', listen);
+  try {
+    openCard('stop', 'Forbes at Campus', 240);
+    expect(heard.at(-1)).toBe(240);
+    const count = heard.length;
+    // The next card replaces it: the map learns of both steps.
+    openCard('bus', 'Bus 4100', 180);
+    expect(heard.slice(count)).toEqual([0, 180]);
+    dismissPopup('bus');
+    expect(heard.at(-1)).toBe(0);
+  } finally {
+    document.removeEventListener('mapCardChanged', listen);
+  }
+});
+
 test('a docked selection opens its card only when the rider asks', () => {
   const open = jest.fn();
   dockPopup('route', 'McKeesport', open, '61C', '#1e7a4f');

@@ -77,6 +77,8 @@ export interface IMapPolyline {
 export interface IMapProvider {
   initialize(container: HTMLElement, config: IConfig): Promise<void>;
   setCenter(position: ILatLng): void;
+  /** Slide to a nearby place, or jump when the rider prefers less motion. */
+  panTo?(position: ILatLng): void;
   setZoom(level: number): void;
   getCenter(): ILatLng;
   getZoom(): number;
