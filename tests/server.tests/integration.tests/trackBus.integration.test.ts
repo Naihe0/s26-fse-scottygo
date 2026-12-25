@@ -183,6 +183,10 @@ jest.mock('../../../server/services/gtfs.service', () => ({
     getAllStops: jest.fn(),
     getTripDirection: jest.fn(),
     getTripShapeId: jest.fn((tripId: string) => `shape-${tripId}`),
+    getTripDestination: jest.fn((tripId: string) =>
+      tripId === 'trip-001' ? 'Downtown' : undefined
+    ),
+    getStopName: jest.fn(() => 'Swissvale Station'),
     filterRoutesByDate: jest.fn(),
     filterRoutesByDateTime: jest.fn()
   }
@@ -218,7 +222,11 @@ jest.mock('../../../server/services/trip-updates.service', () => ({
   default: {
     start: jest.fn(),
     stop: jest.fn(),
-    getNextStop: jest.fn(),
+    getNextStop: jest.fn((tripId: string) =>
+      tripId === 'trip-001'
+        ? { stopId: '20930', time: 1_800_000_000_000 }
+        : undefined
+    ),
     getPredictions: jest.fn().mockReturnValue([]),
     isHealthy: jest.fn().mockReturnValue(true),
     getLastFetched: jest.fn().mockReturnValue(new Date()),
@@ -459,6 +467,11 @@ describe('TUC 2: Track Bus in Real-Time — Integration Tests', () => {
     expect(v1!.shapeId).toBe('shape-trip-001');
     expect(mockGtfs.getTripDirection).toHaveBeenCalledWith('trip-001', 'P1');
     expect(mockGtfs.getTripShapeId).toHaveBeenCalledWith('trip-001', 'P1');
+    expect(v1!.destination).toBe('Downtown');
+    expect(v1!.nextStop).toMatchObject({
+      stopId: '20930',
+      stopName: 'Swissvale Station'
+    });
 
     // Verify second vehicle is flagged as detoured with delay
     const v2 = vehicles.find((v) => v.vid === '3302');
@@ -466,6 +479,8 @@ describe('TUC 2: Track Bus in Real-Time — Integration Tests', () => {
     expect(v2!.isDetoured).toBe(true);
     expect(v2!.delay).toBe(120);
     expect(v2!.shapeId).toBeUndefined();
+    expect(v2!.destination).toBeUndefined();
+    expect(v2!.nextStop).toBeUndefined();
   });
 
   // --------------------------------------------------------------------------

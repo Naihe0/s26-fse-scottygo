@@ -19,6 +19,7 @@ jest.mock('../../client/scripts/components/map-appearance-panel', () => {
 jest.mock('../../client/scripts/components/map-controls', () => ({}));
 jest.mock('../../client/scripts/components/zoom-controls', () => ({}));
 jest.mock('../../client/scripts/components/route-bell', () => ({}));
+jest.mock('../../client/scripts/components/route-departures', () => ({}));
 jest.mock('../../client/scripts/components/explore-menu', () => ({}));
 jest.mock('../../client/scripts/components/live-notifications', () => ({}));
 jest.mock('../../client/scripts/components/bus-report-form', () => ({}));
