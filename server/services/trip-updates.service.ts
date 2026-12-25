@@ -7,8 +7,10 @@
 
 import { transit_realtime } from 'gtfs-realtime-bindings';
 import { INextStop, IPrediction } from '../../common/transit.interface';
+import cancelledTripsService from './cancelled-trips.service';
 import gtfsService from './gtfs.service';
 import { PollingFeed } from './polling-feed';
+import vehiclePositionsService from './vehicle-positions.service';
 
 const GTFSRT_TRIPS_URL = 'https://truetime.portauthority.org/gtfsrt-bus/trips';
 
@@ -77,6 +79,19 @@ function decodePredictions(
   return byStop;
 }
 
+/** A bus on the trip is better evidence than a notice that it will not run. */
+function isNotRunning(prediction: TripPrediction): boolean {
+  const { tripId, routeId, vid, predictedArrivalTime } = prediction;
+  return (
+    !!tripId &&
+    !vid &&
+    cancelledTripsService.isCancelled(tripId, routeId, predictedArrivalTime) &&
+    !vehiclePositionsService
+      .getVehicles(routeId)
+      .some((vehicle) => vehicle.tripId === tripId)
+  );
+}
+
 /** The same predictions by trip. */
 function indexByTrip(
   byStop: Map<string, TripPrediction[]>
@@ -108,13 +123,15 @@ export class TripUpdatesService extends PollingFeed<
 
   /**
    * Upcoming arrivals at a stop, with minutes recomputed for the current time.
-   * Where a trip goes is read here: the schedule can load after this feed.
+   * Where a trip goes and whether it runs are read here: the schedule can load
+   * after this feed, and notices come and go on their own.
    */
   getPredictions(stopId: string): IPrediction[] {
     const now = Date.now();
     return (this.predictionsByStop.get(stopId) ?? [])
       .filter((prediction) => prediction.predictedArrivalTime >= now)
-      .map(({ tripId = '', ...prediction }) => {
+      .map((trip) => {
+        const { tripId = '', ...prediction } = trip;
         const { routeId } = prediction;
         const destination = gtfsService.getTripDestination(tripId, routeId);
         const direction = gtfsService.getTripDirection(tripId, routeId);
@@ -122,6 +139,7 @@ export class TripUpdatesService extends PollingFeed<
           ...prediction,
           ...(destination ? { destination } : {}),
           ...(direction ? { direction } : {}),
+          ...(isNotRunning(trip) ? { notRunning: true } : {}),
           minutes: Math.round((prediction.predictedArrivalTime - now) / 60_000)
         };
       });

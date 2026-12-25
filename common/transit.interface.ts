@@ -62,6 +62,8 @@ export interface IPrediction {
   /** INBOUND or OUTBOUND, known for the same trips. */
   direction?: string;
   vid?: string;
+  /** The agency's notices cancel this trip today, and no bus is on it (PRT). */
+  notRunning?: boolean;
   predictedArrivalTime: number;
   isDelayed: boolean;
   minutes: number;
