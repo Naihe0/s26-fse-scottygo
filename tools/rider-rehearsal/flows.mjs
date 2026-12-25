@@ -20,6 +20,7 @@ export const suiteGroups = {
   ],
   UC05: [
     'route-card',
+    'route-departures',
     'map-filter-controls',
     'route-control-interactions',
     'transit-startup-recovery',
@@ -67,6 +68,7 @@ export const suiteGroups = {
     'vehicle-motion-replay',
     'vehicle-motion-tracker',
     'vehicle-tracker',
+    'vehicle-stop',
     'map-focus'
   ],
   UC12: [
@@ -89,6 +91,7 @@ export const suiteGroups = {
   UC16: [
     'notification-rendering',
     'notification-inbox',
+    'service-notice',
     'saved-updates',
     'agency-window',
     'alert-content',
@@ -162,6 +165,10 @@ export const alternateFlows = {
     [
       'Startup or geometry failure',
       'failed|failure|unavailable|timeout|missing|retry'
+    ],
+    [
+      'Next departures from the route card',
+      'nearest stop of each direction|the walk leaves time for|both directions share|asks the map to open|claims to know the walk|gets the stop that is nearest now'
     ]
   ],
   UC06: [
@@ -319,6 +326,10 @@ export const alternateFlows = {
     [
       'Return to inbox filters, open notices and reading position',
       'return|restor|another account|slow'
+    ],
+    [
+      'Plain wording, own routes first and what is already over',
+      'reads as|reads the dates|named by where they go|own routes lead|saved routes come first|recently opened routes|moves to Earlier'
     ]
   ],
   UC17: [

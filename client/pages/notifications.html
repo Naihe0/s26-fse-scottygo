@@ -102,7 +102,7 @@
               <label>Update topic<select id="notif-topic"><option value="">All topics</option><optgroup label="Rider conditions"><option value="crowdedness">Crowding</option><option value="prioritySeating">Priority seating</option><option value="condition">Bus condition</option><option value="comment">Rider comment</option></optgroup><optgroup label="Agency effects" data-agency-effects></optgroup></select></label>
               <label
                 >Order<select id="notif-sort"
-                  ><option value="priority">Priority first</option
+                  ><option value="priority">Your routes first</option
                   ><option value="newest">Newest first</option></select
                 ></label
               >
@@ -155,9 +155,9 @@
         >Gathering transit updates…</p
       >
       <p class="notif-help"
-        >Agency shorthand: <abbr title="Inbound">IB</abbr> means inbound,
-        <abbr title="Outbound">OB</abbr> means outbound. Check the linked agency
-        notice for the full details.</p
+        >In the text PRT publishes, OS means out of service,
+        <abbr title="Inbound">IB</abbr> inbound and
+        <abbr title="Outbound">OB</abbr> outbound.</p
       >
     </main>
     <script type="module" src="../scripts/notification.ts"></script>

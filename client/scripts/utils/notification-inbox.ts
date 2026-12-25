@@ -5,11 +5,15 @@ import type {
 import { getToken } from '../services/session';
 import { safeHttpUrl } from './alert-content';
 import { notificationKey } from './notification-card';
+import { noticeRoutes, readNotice, type ServiceNotice } from './service-notice';
 
 export type InboxEntry =
   | { kind: 'service'; value: IServiceAlert }
   | { kind: 'live'; value: INotification };
 export type InboxSort = 'priority' | 'newest';
+/** In the order the list shows them. */
+const INBOX_PARTS = ['severe', 'yours', 'other', 'earlier'] as const;
+export type InboxPart = (typeof INBOX_PARTS)[number];
 export interface InboxGroup {
   key: string;
   routeIds: string[];
@@ -48,14 +52,14 @@ export function inboxKey(entry: InboxEntry): string {
     : `notification:${notificationKey(entry.value)}`;
 }
 
+const byRoute = new Intl.Collator(undefined, { numeric: true });
+
 export function inboxRoutes(entry: InboxEntry): string[] {
   const routes =
-    entry.kind === 'service' ? entry.value.routeIds : [entry.value.routeId];
-  return [
-    ...new Set(
-      (routes ?? []).filter((id) => typeof id === 'string' && id.trim())
-    )
-  ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    entry.kind === 'service'
+      ? noticeRoutes(entry.value)
+      : [entry.value.routeId].filter((id) => typeof id === 'string' && id);
+  return routes.sort(byRoute.compare);
 }
 
 export function inboxFingerprint(entry: InboxEntry): string {
@@ -123,17 +127,19 @@ export function inboxAccount(): string | null {
 /** Valid, unexpired receipts from browser storage, which is untrusted input. */
 function readReceipts(stored: unknown, now = Date.now()): ReadReceipt[] {
   if (!Array.isArray(stored)) return [];
-  return stored.slice(0, INBOX_READ_LIMIT).filter(
-    (item) =>
-      item &&
-      typeof item.key === 'string' &&
-      item.key.length <= 2000 &&
-      typeof item.fingerprint === 'string' &&
-      item.fingerprint.length <= 100 &&
-      Number.isFinite(item.readAt) &&
-      item.readAt >= now - READ_MAX_AGE &&
-      item.readAt <= now + 60_000
-  );
+  return stored
+    .slice(0, INBOX_READ_LIMIT)
+    .filter(
+      (item) =>
+        item &&
+        typeof item.key === 'string' &&
+        item.key.length <= 2000 &&
+        typeof item.fingerprint === 'string' &&
+        item.fingerprint.length <= 100 &&
+        Number.isFinite(item.readAt) &&
+        item.readAt >= now - READ_MAX_AGE &&
+        item.readAt <= now + 60_000
+    );
 }
 
 /** After sign-in, a guest's read marks on this device join the account's. */
@@ -269,20 +275,48 @@ function priority(entry: InboxEntry): number {
     : 0;
 }
 
+/** `personal` holds the rider's own route IDs in lower case. */
+export function inboxPart(
+  entry: InboxEntry,
+  personal: ReadonlySet<string>
+): InboxPart {
+  if (entry.kind === 'service') {
+    if (priority(entry) === 3) return 'severe';
+    if (readNotice(entry.value).over) return 'earlier';
+  }
+  return inboxRoutes(entry).some((id) => personal.has(id.toLowerCase()))
+    ? 'yours'
+    : 'other';
+}
+
 /** Unknown alert severity stays unranked; agency dates are alert-window starts. */
 export function sortInbox(
   entries: InboxEntry[],
-  order: InboxSort
+  order: InboxSort,
+  personal: ReadonlySet<string> = new Set()
 ): InboxEntry[] {
-  return entries
-    .map((entry, index) => ({ entry, index }))
-    .sort((a, b) => {
-      if (order === 'priority') {
-        const urgency = priority(b.entry) - priority(a.entry);
-        if (urgency) return urgency;
-      }
-      return entryTime(b.entry) - entryTime(a.entry) || a.index - b.index;
-    })
+  const ranked = entries.map((entry, index) => ({
+    entry,
+    index,
+    part: INBOX_PARTS.indexOf(inboxPart(entry, personal)),
+    urgency: priority(entry),
+    time: entryTime(entry),
+    // Missing trips matter today; most other notices stay for weeks.
+    trips: entry.kind === 'service' ? readNotice(entry.value).trips.length : 0,
+    // Without a route, a notice follows those a rider can look up.
+    route: inboxRoutes(entry)[0] ?? '\uffff'
+  }));
+  type Ranked = (typeof ranked)[number];
+  const byTime = (a: Ranked, b: Ranked) => b.time - a.time;
+  const byPriority = (a: Ranked, b: Ranked) =>
+    a.part - b.part ||
+    b.urgency - a.urgency ||
+    byTime(a, b) ||
+    Number(!!b.trips) - Number(!!a.trips) ||
+    byRoute.compare(a.route, b.route);
+  const compare = order === 'priority' ? byPriority : byTime;
+  return ranked
+    .sort((a, b) => compare(a, b) || a.index - b.index)
     .map(({ entry }) => entry);
 }
 
@@ -299,24 +333,39 @@ export function groupInbox(entries: InboxEntry[]): InboxGroup[] {
   return [...groups.values()];
 }
 
+const sharedAt = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York',
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit'
+});
+
+/** Trips by name and time, or the agency's text where that is all there is. */
+function shareBody(entry: InboxEntry, notice?: ServiceNotice): string {
+  if (entry.kind === 'live') return entry.value.message;
+  return notice?.trips.length
+    ? notice.brief.replaceAll(' · ', '\n')
+    : entry.value.descriptionText;
+}
+
 export function buildInboxShare(
   entry: InboxEntry,
   routeTitle: (id: string) => string,
-  origin = window.location.origin
+  origin = window.location.origin,
+  notice = entry.kind === 'service' ? readNotice(entry.value) : undefined
 ): InboxShareSummary {
   const title =
-    entry.kind === 'service'
-      ? entry.value.headerText || 'Service alert'
-      : `Rider update · ${routeTitle(entry.value.routeId)}`;
-  const body =
-    entry.kind === 'service'
-      ? entry.value.descriptionText
-      : entry.value.message;
+    notice?.title ??
+    `Rider update · ${routeTitle((entry.value as INotification).routeId)}`;
+  const body = shareBody(entry, notice);
   const routes = inboxRoutes(entry).map(routeTitle).join(', ');
   const text = [
     title.slice(0, 200),
     routes,
-    body ? body.slice(0, 700) + (body.length > 700 ? '…' : '') : ''
+    body ? body.slice(0, 700) + (body.length > 700 ? '…' : '') : '',
+    // "Today" and "no end date yet" are only true for a while.
+    `As of ${sharedAt.format(Date.now())} in Pittsburgh`
   ]
     .filter(Boolean)
     .join('\n');

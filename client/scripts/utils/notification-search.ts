@@ -3,6 +3,7 @@ import type {
   IServiceAlert
 } from '../../../common/transit.interface';
 import type { IRouteDisplay } from './route-display';
+import { noticeRoutes } from './service-notice';
 
 type RouteDisplayResolver = (routeId: string) => IRouteDisplay;
 type MessageFormatter = (message: string) => string;
@@ -53,10 +54,12 @@ export function matchesNotificationQuery(
 export function matchesAlertQuery(
   alert: IServiceAlert,
   query: string,
-  resolveRouteDisplay: RouteDisplayResolver
+  resolveRouteDisplay: RouteDisplayResolver,
+  /** How the page words this notice, which the agency may have abbreviated. */
+  wording = ''
 ): boolean {
   const tokens = getQueryTokens(query);
-  const routeFields = alert.routeIds.flatMap((routeId) => {
+  const routeFields = noticeRoutes(alert).flatMap((routeId) => {
     const display = resolveRouteDisplay(routeId);
     return [routeId, display.title];
   });
@@ -69,6 +72,7 @@ export function matchesAlertQuery(
   return matchesTokenizedQuery(query, [
     alert.headerText,
     stripUrls(alert.descriptionText),
+    wording,
     ...routeFields, ...stopFields
   ]);
 }

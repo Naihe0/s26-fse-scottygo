@@ -17,10 +17,16 @@ import type {
   IServiceAlert
 } from '../../common/transit.interface';
 
-const routeDisplay = (id: string) => ({
-  title: `Route ${id}`,
-  subtitle: 'PRT'
-});
+const context = {
+  routes: [
+    {
+      id: '71C',
+      name: 'Point Breeze',
+      color: '#1e7a4f',
+      destinations: { INBOUND: 'Oakland', OUTBOUND: 'Wilkinsburg' }
+    }
+  ]
+};
 const alert: IServiceAlert = {
   id: 'one',
   headerText: 'A service change',
@@ -133,17 +139,19 @@ describe('notification metadata and cards', () => {
         url: 'https://example.com/full',
         routeIds: ['71C', '71C', 'CMU-12']
       },
-      routeDisplay
+      context
     );
     expect(card.querySelector('.notif-severity')?.textContent).toBe('Warning');
     expect(card.querySelector('.notif-topics')?.textContent).toBe(
-      'Detour · Construction'
+      'Published by PRT · Detour · Construction'
     );
     expect(card.querySelectorAll('.notif-route')).toHaveLength(2);
     expect(card.querySelector('.notif-route')?.getAttribute('href')).toBe(
       '/#/map?r=71C'
     );
-    expect(card.querySelector('.notif-title a')?.getAttribute('href')).toBe(
+    // A link cannot sit inside the row, which is itself a control.
+    expect(card.querySelector('summary a')).toBeNull();
+    expect(card.querySelector('.notif-body a')?.getAttribute('href')).toBe(
       'https://example.com/title'
     );
     expect(card.querySelector('.notif-source')?.getAttribute('rel')).toBe(
@@ -154,10 +162,62 @@ describe('notification metadata and cards', () => {
   test('unknown severity and unsafe source links are not rendered', () => {
     const card = createServiceAlertCard(
       { ...alert, url: 'javascript:alert(1)' },
-      routeDisplay
+      context
     );
     expect(card.querySelector('.notif-severity')).toBeNull();
     expect(card.querySelector('.notif-source')).toBeNull();
+  });
+
+  test('a row says which trips do not run, and the opened card where they go', () => {
+    const card = createServiceAlertCard(
+      {
+        ...alert,
+        headerText: '71C OS',
+        descriptionText: 'IB:\n9:34p - 9:59p\n10:30p - 11p\n\nOB 9:59p - 10:33p'
+      },
+      context
+    );
+    const row = card.querySelector('summary')!;
+    expect(row.querySelector('.map-popup__route-badge')?.textContent).toBe(
+      '71C'
+    );
+    expect(row.querySelector('.notif-title')?.textContent).toBe(
+      '3 trips not running'
+    );
+    expect(
+      [...card.querySelectorAll('.notif-trips li')].map((li) => li.textContent)
+    ).toEqual([
+      'To Oakland 9:34 – 9:59 PM, 10:30 – 11:00 PM',
+      'To Wilkinsburg 9:59 – 10:33 PM'
+    ]);
+    // The agency's words stay available, on as few lines as they need.
+    expect(card.querySelector('.notif-body')?.textContent).toBe(
+      '71C OS · IB: 9:34p - 9:59p · 10:30p - 11p · OB 9:59p - 10:33p'
+    );
+  });
+
+  test('a notice without a title still says what it is', () => {
+    const card = createServiceAlertCard(
+      { ...alert, headerText: '', descriptionText: 'Use Fifth Avenue.' },
+      context
+    );
+    expect(card.querySelector('.notif-title')?.textContent).toBe(
+      'Service alert'
+    );
+    expect(card.querySelector('.notif-body')?.textContent).toBe(
+      'Use Fifth Avenue.'
+    );
+  });
+
+  test('badges count the routes that do not fit and lead with the rider’s own', () => {
+    const badges = (routeIds: string[], personal?: Set<string>) =>
+      createServiceAlertCard({ ...alert, routeIds }, { ...context, personal })
+        .querySelector('.notif-badges')!
+        .textContent!.trim();
+    expect(badges([])).toBe('PRT');
+    expect(badges(['61A', '61B'])).toBe('61A 61B');
+    expect(badges(['61A', '61B', '71C'])).toBe('61A +2');
+    expect(badges(['61A', '61B', '71C'], new Set(['71c']))).toBe('71C +2');
   });
 
   test('long descriptions and extra routes have native disclosures without losing content', () => {
@@ -169,7 +229,7 @@ describe('notification metadata and cards', () => {
         descriptionText: description,
         routeIds: Array.from({ length: 9 }, (_, index) => String(index))
       },
-      routeDisplay
+      context
     );
     expect(card.querySelector<HTMLDetailsElement>('.notif-details')?.open).toBe(
       false
@@ -194,7 +254,7 @@ describe('notification metadata and cards', () => {
           { start: 'bad', end: 'bad' }
         ]
       },
-      routeDisplay
+      context
     );
     expect(card.querySelector('.notif-window summary')?.textContent).toBe(
       'Alert window'
@@ -214,11 +274,7 @@ describe('notification metadata and cards', () => {
       reportId: 'report',
       createdAt: '2026-09-19T12:00:00Z'
     };
-    const card = createLiveUpdateCard(
-      notification,
-      routeDisplay,
-      (text) => text
-    );
+    const card = createLiveUpdateCard(notification, context, (text) => text);
     expect(card.querySelector('script, img')).toBeNull();
     expect(card.querySelector('.notif-body')?.textContent).toBe(
       notification.message
@@ -230,5 +286,25 @@ describe('notification metadata and cards', () => {
       notification.createdAt.replace('Z', '.000Z')
     );
     expect(card.querySelector('time')?.title).toBeTruthy();
+  });
+
+  test('a rider report’s row leaves out what its badge and title already say', () => {
+    const card = createLiveUpdateCard(
+      {
+        routeId: '71C',
+        vid: '3548',
+        message: 'Bus #3548 on Route 71C — Crowdedness changed to Full',
+        changedFields: ['crowdedness'],
+        reportId: 'report',
+        createdAt: new Date().toISOString()
+      },
+      context,
+      (text) => text
+    );
+    expect(card.querySelector('.notif-title')?.textContent).toBe('Bus #3548');
+    expect(card.querySelector('.notif-brief')?.textContent).toBe(
+      'Crowdedness changed to Full'
+    );
+    expect(card.querySelector('summary time')?.textContent).toBe('Just now');
   });
 });

@@ -3,13 +3,13 @@ import './components/live-notifications';
 import { io } from 'socket.io-client';
 import type {
   INotification,
+  IRoute,
   IServiceAlert
 } from '../../common/transit.interface';
 import {
   fetchRouteDisplayMap,
   formatNotificationMessage,
-  getRouteDisplay,
-  type IRouteDisplayMeta
+  getRouteDisplay
 } from './utils/route-display';
 import {
   matchesAlertQuery,
@@ -18,6 +18,8 @@ import {
 import {
   createLiveUpdateCard,
   createServiceAlertCard,
+  showReadState,
+  type CardContext,
   type NotificationCardActions
 } from './utils/notification-card';
 import {
@@ -26,6 +28,12 @@ import {
 } from './utils/alert-content';
 import { agencyWindowState } from './utils/agency-window';
 import { authHeaders, getToken, isSameSession } from './services/session';
+import { getRiderShortcuts } from './utils/rider-shortcuts';
+import {
+  noticeRoutes,
+  readNotice,
+  type ServiceNotice
+} from './utils/service-notice';
 import { showToast } from './utils/toast';
 import { SavedUpdateStore } from './utils/saved-updates';
 import {
@@ -35,10 +43,12 @@ import {
   groupInbox,
   inboxKey,
   inboxAccount,
+  inboxPart,
   inboxRoutes,
   shareInboxSummary,
   sortInbox,
   type InboxEntry,
+  type InboxPart,
   type InboxSort
 } from './utils/notification-inbox';
 
@@ -83,6 +93,8 @@ let sort: InboxSort = 'priority';
 let grouped = false;
 let shownUnread: InboxEntry[] = [];
 let lastBatch: InboxEntry[] = [];
+/** Opening an update marks it read; under Unread it stays until closed. */
+const openedUnread = new Set<string>();
 const routeSelect = document.querySelector<HTMLSelectElement>('#notif-route');
 const severitySelect =
   document.querySelector<HTMLSelectElement>('#notif-severity');
@@ -108,7 +120,7 @@ let notifications: Snapshot<INotification> = {
   loaded: false,
   failed: false
 };
-let routeDisplayById = new Map<string, IRouteDisplayMeta>();
+let routeDisplayById = new Map<string, IRoute>();
 let requestVersion = 0;
 let loading = false;
 let disposed = false;
@@ -121,6 +133,35 @@ const resolveRouteDisplay = (id: string) =>
   getRouteDisplay(id, routeDisplayById);
 const formatMessage = (message: string) =>
   formatNotificationMessage(message, routeDisplayById);
+
+/** The agency's notice in plain words, with the places its buses go to. */
+function noticeOf(alert: IServiceAlert): ServiceNotice {
+  const [routeId, ...others] = noticeRoutes(alert);
+  const route = others.length
+    ? undefined
+    : routeDisplayById.get(routeId?.toLowerCase());
+  return readNotice(alert, route);
+}
+
+/** Saved routes, and the ones opened on this device lately. */
+function personalRoutes(): Set<string> {
+  const recent = getRiderShortcuts().recent.flatMap((item) =>
+    item.kind === 'route' ? [item.routeId] : []
+  );
+  return new Set(
+    [...savedRoutes.items, ...recent].map((id) => id.toLowerCase())
+  );
+}
+
+const yoursNote = () =>
+  savedRoutes.items.length ? 'Saved or opened recently' : 'Opened recently';
+
+const partTitles: Record<InboxPart, string> = {
+  severe: 'Severe alerts',
+  yours: 'Your routes',
+  other: 'Other updates',
+  earlier: 'Earlier'
+};
 
 function feedEntries(): InboxEntry[] {
   return [
@@ -203,6 +244,8 @@ function loadReadingContext(): void {
   });
   const more = document.querySelector<HTMLDetailsElement>('#notif-more-options');
   if (more) more.open = state.moreOpen === true;
+  for (const item of state.expanded)
+    if (item.endsWith(':open')) openedUnread.add(item.slice(0, -5));
 }
 
 function restoreReadingContext(): void {
@@ -219,30 +262,184 @@ function restoreReadingContext(): void {
   }
 }
 
-function renderCards(entries: InboxEntry[]): void {
+function savedCopyNote(entry: InboxEntry): string | undefined {
+  if (!readingListOnly) return undefined;
+  const record = savedUpdates
+    .list()
+    .find((item) => item.key === inboxKey(entry));
+  if (record?.current === false)
+    return 'Saved copy · No longer in the current feed. Check the agency for current service.';
+  return record?.current === null
+    ? 'Saved copy · Current availability has not been verified.'
+    : undefined;
+}
+
+function toggleSaved(entry: InboxEntry): void {
+  const result = savedUpdates.toggle(entry);
+  savedUpdates.reconcile(
+    feedEntries(),
+    new Set([
+      ...(alerts.loaded && !alerts.failed ? ['service' as const] : []),
+      ...(notifications.loaded && !notifications.failed
+        ? ['live' as const]
+        : [])
+    ])
+  );
+  render();
+  if (inboxAnnouncement) inboxAnnouncement.textContent = result.message;
+}
+
+function cardActions(entry: InboxEntry): NotificationCardActions {
+  const key = inboxKey(entry);
+  return {
+    read: readStore.isRead(entry),
+    saved: savedUpdates.has(entry),
+    savedCopy: savedCopyNote(entry),
+    onSaveChange: () => toggleSaved(entry),
+    onToggle: (open) => {
+      if (open && !readStore.isRead(entry)) {
+        openedUnread.add(key);
+        readStore.setRead(entry, true);
+      } else if (open || !openedUnread.delete(key)) return;
+      render();
+    },
+    onReadChange: (read) => {
+      lastBatch = lastBatch.filter((item) => inboxKey(item) !== key);
+      readStore.setRead(entry, read);
+      render();
+      if (inboxAnnouncement)
+        inboxAnnouncement.textContent = read
+          ? 'Marked as read.'
+          : 'Marked unread.';
+    },
+    onShare: (trigger) =>
+      void shareInboxSummary(
+        buildInboxShare(
+          entry,
+          (id) => resolveRouteDisplay(id).title,
+          undefined,
+          entry.kind === 'service' ? noticeOf(entry.value) : undefined
+        ),
+        trigger,
+        showToast
+      )
+  };
+}
+
+function createSection(
+  className: string,
+  title: string,
+  cards: HTMLElement[],
+  note = ''
+): HTMLElement {
+  const section = document.createElement('li');
+  section.className = className;
+  const header = document.createElement('h2');
+  header.className = 'notif-group-heading';
+  header.textContent = `${title} · ${cards.length}`;
+  if (note) {
+    const small = document.createElement('small');
+    small.textContent = note;
+    header.append(' ', small);
+  }
+  const nested = document.createElement('ul');
+  nested.className = 'notif-group-list';
+  nested.setAttribute('aria-label', title);
+  nested.append(...cards);
+  section.append(header, nested);
+  return section;
+}
+
+type CardOf = (entry: InboxEntry) => HTMLElement[];
+
+function routeSections(entries: InboxEntry[], cardOf: CardOf): HTMLElement[] {
+  const savedIds = new Set(savedRoutes.items.map((id) => id.toLowerCase()));
+  return groupInbox(entries).map((group) => {
+    const headerRoutes = [...group.routeIds];
+    if (savedOnly) {
+      headerRoutes.sort(
+        (a, b) =>
+          Number(savedIds.has(b.toLowerCase())) -
+          Number(savedIds.has(a.toLowerCase()))
+      );
+    }
+    const titles = headerRoutes.map((id) => resolveRouteDisplay(id).title);
+    const title = titles.length
+      ? titles.slice(0, 2).join(' + ') +
+        (titles.length > 2 ? ` + ${titles.length - 2} more` : '')
+      : 'Network updates';
+    return createSection(
+      'notif-route-group',
+      title,
+      group.entries.flatMap(cardOf)
+    );
+  });
+}
+
+/** The rider's own routes under a heading, then the rest, then what is over. */
+function partSections(
+  entries: InboxEntry[],
+  cardOf: CardOf,
+  personal: ReadonlySet<string>
+): HTMLElement[] {
+  const parts = new Map<InboxPart, HTMLElement[]>();
+  for (const entry of entries) {
+    const part = inboxPart(entry, personal);
+    parts.set(part, [...(parts.get(part) ?? []), ...cardOf(entry)]);
+  }
+  // One heading over the whole list says nothing, unless it is all over.
+  if (parts.size === 1 && !parts.has('earlier'))
+    return [...parts.values()].flat();
+  return [...parts].map(([part, cards]) =>
+    createSection(
+      'notif-part',
+      partTitles[part],
+      cards,
+      part === 'yours' ? yoursNote() : ''
+    )
+  );
+}
+
+/** Times and read marks change without replacing what the rider is reading. */
+function updateCards(entries: InboxEntry[]): void {
+  list.querySelectorAll<HTMLTimeElement>('time[datetime]').forEach((time) => {
+    time.textContent = formatNotificationTime(time.dateTime);
+  });
+  const read = new Map(
+    entries.map((entry) => [inboxKey(entry), readStore.isRead(entry)])
+  );
+  list
+    .querySelectorAll<HTMLElement>('.notif-card')
+    .forEach((card) => showReadState(card, !!read.get(card.dataset.key!)));
+}
+
+function renderCards(
+  entries: InboxEntry[],
+  personal: ReadonlySet<string>
+): void {
   const signature = JSON.stringify([
     entries,
     [...routeDisplayById],
-    entries.map((entry) => readStore.isRead(entry)),
     savedUpdates.list(),
     entries.map((entry) =>
       entry.kind === 'service'
-        ? agencyWindowState(entry.value.activePeriods)
+        ? [agencyWindowState(entry.value.activePeriods), noticeOf(entry.value)]
         : ''
     ),
     grouped,
+    sort,
+    readingListOnly,
     savedOnly,
-    savedRoutes.items
+    savedRoutes.items,
+    [...personal]
   ]);
   if (signature === renderSignature) {
-    list.querySelectorAll<HTMLTimeElement>('time[datetime]').forEach((time) => {
-      time.textContent = formatNotificationTime(time.dateTime);
-    });
+    updateCards(entries);
     return;
   }
   renderSignature = signature;
   const anchor = currentReadingAnchor();
-  // Background refreshes preserve expanded descriptions and keyboard focus.
+  // Background refreshes preserve opened updates and keyboard focus.
   const expanded = new Set(
     [...list.querySelectorAll('details[open]')].map((details) => {
       const key = details.closest<HTMLElement>('[data-key]')?.dataset.key;
@@ -258,89 +455,30 @@ function renderCards(entries: InboxEntry[]): void {
   const focusedIndex = oldCards.findIndex(
     (card) => card.dataset.key === focusedKey
   );
-  const cards = entries.map((entry) => {
-    const actions: NotificationCardActions = {
-      read: readStore.isRead(entry),
-      saved: savedUpdates.has(entry),
-      savedCopy: (() => {
-        if (!readingListOnly) return undefined;
-        const record = savedUpdates.list().find((item) => item.key === inboxKey(entry));
-        return record?.current === false
-          ? 'Saved copy · No longer in the current feed. Check the agency for current service.'
-          : record?.current === null
-            ? 'Saved copy · Current availability has not been verified.'
-            : undefined;
-      })(),
-      onSaveChange: () => {
-        const result = savedUpdates.toggle(entry);
-        savedUpdates.reconcile(feedEntries(), new Set([
-          ...(alerts.loaded && !alerts.failed ? ['service' as const] : []),
-          ...(notifications.loaded && !notifications.failed ? ['live' as const] : [])
-        ]));
-        render();
-        if (inboxAnnouncement) inboxAnnouncement.textContent = result.message;
-      },
-      onReadChange: (read) => {
-        lastBatch = lastBatch.filter(
-          (item) => inboxKey(item) !== inboxKey(entry)
-        );
-        readStore.setRead(entry, read);
-        render();
-        if (inboxAnnouncement)
-          inboxAnnouncement.textContent = read
-            ? 'Marked as read.'
-            : 'Marked unread.';
-      },
-      onShare: (trigger) =>
-        void shareInboxSummary(
-          buildInboxShare(entry, (id) => resolveRouteDisplay(id).title),
-          trigger,
-          showToast
-        )
-    };
-    return entry.kind === 'service'
-      ? createServiceAlertCard(entry.value, resolveRouteDisplay, actions)
+  const context: CardContext = {
+    routes: [...routeDisplayById.values()],
+    personal
+  };
+  const cards = entries.map((entry) =>
+    entry.kind === 'service'
+      ? createServiceAlertCard(entry.value, context, cardActions(entry))
       : createLiveUpdateCard(
           entry.value,
-          resolveRouteDisplay,
+          context,
           formatMessage,
-          actions
-        );
-  });
-  if (grouped) {
-    const byKey = new Map(cards.map((card) => [card.dataset.key, card]));
-    const savedIds = new Set(savedRoutes.items.map((id) => id.toLowerCase()));
-    const sections = groupInbox(entries).map((group) => {
-      const section = document.createElement('li');
-      section.className = 'notif-route-group';
-      const header = document.createElement('h2');
-      header.className = 'notif-group-heading';
-      const headerRoutes = [...group.routeIds];
-      if (savedOnly) {
-        headerRoutes.sort(
-          (a, b) =>
-            Number(savedIds.has(b.toLowerCase())) -
-            Number(savedIds.has(a.toLowerCase()))
-        );
-      }
-      const titles = headerRoutes.map((id) => resolveRouteDisplay(id).title);
-      const title = titles.length
-        ? titles.slice(0, 2).join(' + ') +
-          (titles.length > 2 ? ` + ${titles.length - 2} more` : '')
-        : 'Network updates';
-      header.textContent = `${title} · ${group.entries.length}`;
-      const nested = document.createElement('ul');
-      nested.className = 'notif-group-list';
-      nested.setAttribute('aria-label', title);
-      group.entries.forEach((entry) => {
-        const card = byKey.get(inboxKey(entry));
-        if (card) nested.append(card);
-      });
-      section.append(header, nested);
-      return section;
-    });
-    list.replaceChildren(...sections);
-  } else list.replaceChildren(...cards);
+          cardActions(entry)
+        )
+  );
+  const byKey = new Map(cards.map((card) => [card.dataset.key, card]));
+  const cardOf: CardOf = (entry) => {
+    const card = byKey.get(inboxKey(entry));
+    return card ? [card] : [];
+  };
+  let content: HTMLElement[] = cards;
+  if (grouped) content = routeSections(entries, cardOf);
+  else if (sort === 'priority' && !readingListOnly)
+    content = partSections(entries, cardOf, personal);
+  list.replaceChildren(...content);
   for (const card of cards) {
     for (const details of card.querySelectorAll('details')) {
       const action =
@@ -356,7 +494,7 @@ function renderCards(entries: InboxEntry[]): void {
   if (focusedKey && !cards.some((card) => card.dataset.key === focusedKey)) {
     const next = cards[Math.max(0, Math.min(focusedIndex, cards.length - 1))];
     (
-      next?.querySelector<HTMLButtonElement>('[data-action="read"]') ??
+      next?.querySelector<HTMLElement>('[data-action="open"]') ??
       (readingListOnly ? readingListBtn : unreadOnlyBtn) ??
       searchInput
     )?.focus({ preventScroll: true });
@@ -367,7 +505,7 @@ function renderCards(entries: InboxEntry[]): void {
 function syncRouteChoices(): void {
   if (!routeSelect) return;
   const selection = routeSelect.value;
-  const ids = new Set(alerts.items.flatMap((item) => item.routeIds || []));
+  const ids = new Set(alerts.items.flatMap(noticeRoutes));
   notifications.items.forEach((item) => ids.add(item.routeId));
   if (readingListOnly) savedUpdates.list().forEach(({ entry }) => inboxRoutes(entry).forEach((id) => ids.add(id)));
   if (selection) ids.add(selection);
@@ -422,11 +560,17 @@ function render(): void {
   const sourceEntries = readingListOnly ? savedUpdates.list().map((record) => record.entry) : feedEntries();
   const visibleAlerts = sourceEntries.flatMap((entry) => entry.kind === 'service' ? [entry.value] : []).filter((alert) => {
     if (prefillContext?.route)
-      return alert.routeIds.some(
+      return noticeRoutes(alert).some(
         (id) => id.toLowerCase() === prefillContext!.route!.toLowerCase()
       );
     if (prefillContext?.bus) return false;
-    return matchesAlertQuery(alert, query, resolveRouteDisplay);
+    const { title, brief } = noticeOf(alert);
+    return matchesAlertQuery(
+      alert,
+      query,
+      resolveRouteDisplay,
+      `${title} ${brief}`
+    );
   });
   const visibleNotifications = sourceEntries.flatMap((entry) => entry.kind === 'live' ? [entry.value] : [])
     .filter((notification) => {
@@ -486,13 +630,20 @@ function render(): void {
       !inboxRoutes(entry).some((route) => saved.has(route.toLowerCase()))
     )
       continue;
-    if (unreadOnly && readStore.isRead(entry)) continue;
+    if (
+      unreadOnly &&
+      readStore.isRead(entry) &&
+      !openedUnread.has(inboxKey(entry))
+    )
+      continue;
     unique.set(inboxKey(entry), entry);
   }
   const scoped = [...unique.values()];
+  const personal = personalRoutes();
   const entries = sortInbox(
     scoped.filter((item) => view === 'all' || item.kind === view),
-    sort
+    sort,
+    personal
   );
   const counts = {
     all: scoped.length,
@@ -528,7 +679,7 @@ function render(): void {
       topicSelect?.value
     );
   if (undoRead) undoRead.hidden = !lastBatch.length;
-  renderCards(entries);
+  renderCards(entries, personal);
 
   const count = entries.length;
   shownUnread = entries.filter((entry) => !readStore.isRead(entry));
@@ -566,7 +717,7 @@ function render(): void {
   if (readingListOnly) {
     emptyEl.textContent = savedUpdates.list().length
       ? 'No saved updates match these filters. Clear filters to see all updates.'
-      : 'Your reading list is empty. Use Save update on a notice to keep a copy here.';
+      : 'Your reading list is empty. Open an update and choose Save to keep a copy here.';
   } else if (loading && relevant.every((source) => !source.loaded)) {
     emptyEl.textContent = 'Gathering transit updates…';
   } else if (allFailed) {
@@ -627,7 +778,7 @@ function render(): void {
       (notifications.failed && notifications.loaded);
     statusEl.textContent = `${failedNames.join(' and ')} could not refresh.${hasSnapshot ? ' Showing the last available updates.' : ''} Try Refresh.`;
   } else if (lastSuccessfulRefresh) {
-    statusEl.textContent = `Updated ${new Date(lastSuccessfulRefresh).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} · Auto-refresh on`;
+    statusEl.textContent = `Updated ${new Date(lastSuccessfulRefresh).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
   } else {
     statusEl.textContent = 'Updates have not loaded yet.';
   }
@@ -867,6 +1018,7 @@ function init(): void {
   });
   unreadOnlyBtn?.addEventListener('click', () => {
     unreadOnly = !unreadOnly;
+    openedUnread.clear();
     render();
   });
   readingListBtn?.addEventListener('click', () => {

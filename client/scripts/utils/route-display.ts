@@ -35,10 +35,10 @@ function getRouteMeta(
   return routeLookup.find((route) => normalizeRouteId(route.id) === target);
 }
 
-export function buildRouteDisplayMap(
-  routes: IRouteDisplayMeta[]
-): Map<string, IRouteDisplayMeta> {
-  const routeDisplayById = new Map<string, IRouteDisplayMeta>();
+export function buildRouteDisplayMap<T extends IRouteDisplayMeta>(
+  routes: T[]
+): Map<string, T> {
+  const routeDisplayById = new Map<string, T>();
   for (const route of routes) {
     routeDisplayById.set(normalizeRouteId(route.id), route);
   }
@@ -145,15 +145,14 @@ export function formatNotificationMessage(
 
 export async function fetchRouteDisplayMap(
   headers: Record<string, string>
-): Promise<Map<string, IRouteDisplayMeta>> {
+): Promise<Map<string, IRoute>> {
   try {
     const res = await fetch('/transit/routes', { headers });
-    if (!res.ok) return new Map<string, IRouteDisplayMeta>();
+    if (!res.ok) return new Map();
 
     const data = await res.json();
-    const routes: IRouteDisplayMeta[] = (data.payload ?? []) as IRoute[];
-    return buildRouteDisplayMap(routes);
+    return buildRouteDisplayMap((data.payload ?? []) as IRoute[]);
   } catch {
-    return new Map<string, IRouteDisplayMeta>();
+    return new Map();
   }
 }

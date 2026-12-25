@@ -815,11 +815,13 @@ try {
     await windowChoice.selectOption('');
     await topicChoice.selectOption('prioritySeating');
     await page
+      .locator('.notif-brief')
       .getByText('Priority seats available.', { exact: true })
       .waitFor();
     await topicChoice.selectOption('effect:STOP_MOVED');
     await page.locator('#notif-search-input').fill('7117');
     await page.getByText('Notice window open', { exact: true }).waitFor();
+    await click('.notif-card [data-action="open"]');
     const stopLink = page.getByRole('link', {
       name: 'View affected stop 7117 on map'
     });
@@ -829,6 +831,9 @@ try {
     );
     await click('.notif-window summary');
     await page.getByText(/Pittsburgh time\. These are the agency/).waitFor();
+    // Opening it was reading it; the rider can still keep it for later.
+    await click('.notif-card [data-action="read"]');
+    await click('.notif-card [data-action="open"]');
     await page.locator('#notif-route').selectOption('61C');
     await page.locator('#notif-severity').selectOption('elevated');
     await page

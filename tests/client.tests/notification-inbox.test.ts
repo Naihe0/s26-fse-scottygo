@@ -5,6 +5,7 @@ import {
   groupInbox,
   inboxAccount,
   inboxFingerprint,
+  inboxPart,
   moveGuestReadStateToAccount,
   shareInboxSummary,
   sortInbox,
@@ -200,6 +201,46 @@ describe('inbox ordering and route grouping', () => {
     ]);
   });
 
+  test('a rider’s own routes lead, then missing trips, then the rest by number', () => {
+    jest.useFakeTimers({ now: Date.parse('2026-12-24T18:00:00-05:00') });
+    const notice = (id: string, routeIds = [id], text = ''): InboxEntry => ({
+      kind: 'service',
+      value: {
+        id,
+        headerText: text ? `${id} OS` : 'Closure',
+        descriptionText: text,
+        routeIds,
+        activePeriods: []
+      }
+    });
+    const severe = service('severe', 'SEVERE');
+    const entries = [
+      notice('everyone', []),
+      notice('86', ['86'], 'IB 7:50a - 8:42a'),
+      notice('61C'),
+      notice('shared', ['71C', '6']),
+      notice('28X', ['28X'], 'IB 9p - 10p'),
+      severe,
+      notice('4')
+    ];
+    const mine = new Set(['71c', '86']);
+    expect(
+      sortInbox(entries, 'priority', mine).map((entry) => [
+        inboxPart(entry, mine),
+        (entry.value as { id: string }).id
+      ])
+    ).toEqual([
+      ['severe', 'severe'],
+      ['yours', 'shared'],
+      ['other', '28X'],
+      ['other', '4'],
+      ['other', '61C'],
+      ['other', 'everyone'],
+      ['earlier', '86']
+    ]);
+    jest.useRealTimers();
+  });
+
   test('newest order uses provided alert-window dates and stable ordering for missing dates', () => {
     const old = service('old');
     const recent = service('recent');
@@ -280,6 +321,35 @@ describe('explicit update sharing', () => {
     expect(buildInboxShare(entry, (id) => id, 'https://app.example').url).toBe(
       'https://app.example/notifications?route=61C&type=service'
     );
+  });
+
+  test('a shared notice reads like the page and says when that was true', () => {
+    jest.useFakeTimers({ now: Date.parse('2026-12-24T18:00:00-05:00') });
+    const { title, text } = buildInboxShare(
+      {
+        kind: 'service',
+        value: {
+          id: 'os',
+          headerText: '12/24 61C OS',
+          descriptionText: 'IB:\n9:34p - 9:59p\n\nOB:\n9:59p - 10:33p',
+          routeIds: ['61C'],
+          activePeriods: []
+        }
+      },
+      (id) => `Route ${id}`,
+      'https://app.example'
+    );
+    expect(title).toBe('2 trips not running today');
+    expect(text).toBe(
+      [
+        '2 trips not running today',
+        'Route 61C',
+        'Inbound 9:34 – 9:59 PM',
+        'Outbound 9:59 – 10:33 PM',
+        'As of Dec 24, 6:00 PM in Pittsburgh'
+      ].join('\n')
+    );
+    jest.useRealTimers();
   });
 
   test('native share is used only after calling the action and does not also copy', async () => {

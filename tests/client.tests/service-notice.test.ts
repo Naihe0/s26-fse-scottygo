@@ -1,4 +1,7 @@
-import { readNotice } from '../../client/scripts/utils/service-notice';
+import {
+  noticeRoutes,
+  readNotice
+} from '../../client/scripts/utils/service-notice';
 import type { IServiceAlert } from '../../common/transit.interface';
 
 const route = { destinations: { INBOUND: 'Downtown', OUTBOUND: 'McKeesport' } };
@@ -34,7 +37,6 @@ describe('trips the agency takes out of service', () => {
     );
     expect(notice).toEqual({
       title: '2 trips not running today',
-      routeId: '61C',
       brief: 'To Downtown 9:34 – 9:59 PM · To McKeesport 9:59 – 10:33 PM',
       trips: [
         { direction: 'INBOUND', times: ['9:34 – 9:59 PM'] },
@@ -99,10 +101,19 @@ describe('trips the agency takes out of service', () => {
       readNotice(alert(header, body), route, at(clock, day)).over;
     expect(over('18:05')).toBe(false);
     expect(over('18:06')).toBe(true);
-    // A half that nobody gave cannot be over, nor a night bus after midnight.
+    // Nobody said which half of the day, so it may still be to come.
     expect(over('23:00', '61C OS', 'IB 5:06-6:19')).toBe(false);
-    expect(over('09:00', '61C OS', 'IB 12:06a - 12:54a')).toBe(false);
-    expect(over('01:30', '61C OS', text)).toBe(false);
+  });
+
+  test('last night’s buses belong to the evening before', () => {
+    const over = (clock: string, body: string, day: number) =>
+      readNotice(alert('12/24 61C OS', body), route, at(clock, day)).over;
+    expect(over('09:00', 'IB 12:06a - 12:54a', 24)).toBe(false);
+    expect(over('00:30', 'IB 12:06a - 12:54a', 25)).toBe(false);
+    expect(over('01:30', 'IB 12:06a - 12:54a', 25)).toBe(true);
+    expect(over('00:30', 'IB 9:34p - 9:59p', 25)).toBe(true);
+    expect(over('01:30', 'IB 5:06-6:19', 25)).toBe(false);
+    expect(over('04:00', 'IB 5:06-6:19', 25)).toBe(true);
   });
 
   test('yesterday’s notice is over, a later day’s is not about today', () => {
@@ -112,7 +123,6 @@ describe('trips the agency takes out of service', () => {
       title: '1 trip not running',
       over: true
     });
-    expect(read('12/24 61C OS', '00:30', 25).over).toBe(false);
     expect(read('12/25 61C OS', '23:30', 24)).toMatchObject({
       title: '1 trip not running on a later day',
       over: false
@@ -147,6 +157,23 @@ describe('any other notice', () => {
     });
   });
 
+  test.each([
+    ['10/29 - TBA', 'From Oct 29, no end date yet'],
+    ['12/2 @ 7am - Unknown Date', 'From Dec 2, no end date yet'],
+    ['9/21 - unknown', 'From Sep 21, no end date yet'],
+    ['7/11: 6am - Until Further Notice', 'From Jul 11, until further notice'],
+    ['8/7: Until Further Notice', 'From Aug 7, until further notice'],
+    ['8/13-12/28', 'Aug 13 – Dec 28'],
+    ['12/23 - 12/31, 9a - 2p', 'Dec 23 – Dec 31, 9:00 AM – 2:00 PM'],
+    ['12/14 - 2/28 weekdays', 'Dec 14 – Feb 28, weekdays'],
+    ['13/1 - 14/2', '13/1 – 14/2'],
+    ['Starting Jan 1, 2027', 'Starting Jan 1, 2027']
+  ])('reads the dates %s as %s', (published, readable) => {
+    expect(readNotice(alert('Closure: 5th Ave', published)).brief).toBe(
+      readable
+    );
+  });
+
   test('spells out a shortened title and never loses an empty one', () => {
     expect(readNotice(alert('Stop Disc: Bedford & Logan', '')).title).toBe(
       'Stop discontinued: Bedford & Logan'
@@ -157,4 +184,15 @@ describe('any other notice', () => {
     });
     expect(readNotice(alert('Late buses OS area', '')).trips).toEqual([]);
   });
+});
+
+test('a notice that only names its route in the title still belongs to it', () => {
+  expect(noticeRoutes({ headerText: '83 OS', routeIds: [] })).toEqual(['83']);
+  expect(noticeRoutes({ headerText: '12/24  p71 O/S', routeIds: [] })).toEqual([
+    'P71'
+  ]);
+  expect(noticeRoutes({ headerText: 'Muliple OS', routeIds: [] })).toEqual([]);
+  expect(
+    noticeRoutes({ headerText: '83 OS', routeIds: ['61C', '61C', ' '] })
+  ).toEqual(['61C']);
 });

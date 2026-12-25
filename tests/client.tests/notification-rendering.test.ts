@@ -213,9 +213,7 @@ describe('notification center rendering and refresh ownership', () => {
     await import('../../client/scripts/notification');
     await flush();
     expect(document.querySelectorAll('.notif-card')).toHaveLength(1);
-    expect(document.querySelector('.notif-subtitle')?.textContent).toBe(
-      'Bus #12'
-    );
+    expect(document.querySelector('.notif-title')?.textContent).toBe('Bus #12');
   });
 
   test('keeps the last successful source snapshot when a refresh partially fails', async () => {
@@ -581,6 +579,146 @@ describe('notification center rendering and refresh ownership', () => {
     );
   });
 
+  test('opening an update marks it read, and it stays under Unread until closed', async () => {
+    useSnapshots([service('first'), service('second')], []);
+    await import('../../client/scripts/notification');
+    await flush();
+    document.getElementById('notif-unread-only')!.click();
+    const card = document.querySelector<HTMLElement>(
+      '[data-key="alert:first"]'
+    )!;
+    const row = card.querySelector<HTMLElement>('[data-action="open"]')!;
+    row.click();
+    // The same element opens: replacing it would close it again.
+    expect(document.querySelector('[data-key="alert:first"]')).toBe(card);
+    expect(card.querySelector('details')!.open).toBe(true);
+    expect(card.dataset.read).toBe('true');
+    expect(card.querySelector('.notif-read-state')!.textContent).toBe('Read');
+    expect(document.getElementById('notif-count')!.textContent).toContain(
+      '1 unread'
+    );
+    document.getElementById('notif-refresh')!.click();
+    await flush();
+    expect(document.querySelectorAll('.notif-card')).toHaveLength(2);
+    row.focus();
+    row.click();
+    expect(document.querySelectorAll('.notif-card')).toHaveLength(1);
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-key="alert:second"] summary')
+    );
+  });
+
+  test('turning Unread on leaves out an update that is open but read', async () => {
+    useSnapshots([service('first'), service('second')], []);
+    await import('../../client/scripts/notification');
+    await flush();
+    document.querySelector<HTMLElement>('[data-action="open"]')!.click();
+    document.getElementById('notif-unread-only')!.click();
+    expect(
+      [...document.querySelectorAll<HTMLElement>('.notif-card')].map(
+        (card) => card.dataset.key
+      )
+    ).toEqual(['alert:second']);
+  });
+
+  test('Mark unread keeps an opened update open', async () => {
+    useSnapshots([service()], []);
+    await import('../../client/scripts/notification');
+    await flush();
+    document.querySelector<HTMLElement>('[data-action="open"]')!.click();
+    const read = document.querySelector<HTMLElement>('[data-action="read"]')!;
+    expect(read.textContent).toBe('Mark unread');
+    read.click();
+    expect(read.textContent).toBe('Mark as read');
+    const card = document.querySelector<HTMLElement>('.notif-card')!;
+    expect(card.dataset.read).toBe('false');
+    expect(card.querySelector('details')!.open).toBe(true);
+  });
+
+  describe('whose update it is', () => {
+    const outOfService = (id: string, times: string, routeIds = [id]) => ({
+      ...service(id),
+      routeIds,
+      headerText: `12/24 ${id} OS`,
+      descriptionText: `${id} OS\n\nIB:\n${times}`
+    });
+    const parts = () =>
+      [...document.querySelectorAll('.notif-part')].map((part) => [
+        part.querySelector('h2')!.firstChild!.textContent!.trim(),
+        ...[...part.querySelectorAll<HTMLElement>('.notif-card')].map(
+          (card) => card.dataset.key!.split(':')[1]
+        )
+      ]);
+    beforeEach(() => {
+      jest.setSystemTime(new Date('2026-12-24T18:00:00-05:00'));
+    });
+
+    test('saved routes come first and trips that are over last', async () => {
+      useSnapshots(
+        [
+          outOfService('86', '7:50a - 8:42a'),
+          outOfService('28X', '9:34p - 9:59p'),
+          outOfService('83', '9:34p - 9:59p', []),
+          outOfService('4', '9:34p - 9:59p')
+        ],
+        [],
+        [{ routeId: '83' }]
+      );
+      await import('../../client/scripts/notification');
+      await flush();
+      expect(parts()).toEqual([
+        ['Your routes · 1', '83'],
+        ['Other updates · 2', '4', '28X'],
+        ['Earlier · 1', '86']
+      ]);
+      // Searching finds the words on the page, not only the agency's.
+      changeSearch('not running');
+      expect(document.querySelectorAll('.notif-card')).toHaveLength(4);
+    });
+
+    test('a guest’s recently opened routes count as theirs', async () => {
+      localStorage.clear();
+      const { recordRecentRoute } =
+        await import('../../client/scripts/utils/rider-shortcuts');
+      recordRecentRoute('71C');
+      useSnapshots([service('one', '61C'), service('two', '71C')], []);
+      await import('../../client/scripts/notification');
+      await flush();
+      expect(parts()).toEqual([
+        ['Your routes · 1', 'two'],
+        ['Other updates · 1', 'one']
+      ]);
+    });
+
+    test('nothing personal needs no heading, and newest order has none', async () => {
+      useSnapshots([service('one', '61C'), service('two', '71C')], []);
+      await import('../../client/scripts/notification');
+      await flush();
+      expect(document.querySelectorAll('.notif-card')).toHaveLength(2);
+      expect(parts()).toEqual([]);
+      useSnapshots([outOfService('86', '7:50a - 8:42a')], []);
+      document.getElementById('notif-refresh')!.click();
+      await flush();
+      expect(parts()).toEqual([['Earlier · 1', '86']]);
+      const sort = document.getElementById('notif-sort') as HTMLSelectElement;
+      sort.value = 'newest';
+      sort.dispatchEvent(new Event('change'));
+      expect(parts()).toEqual([]);
+    });
+
+    test('an update moves to Earlier once its trips have passed', async () => {
+      useSnapshots([outOfService('4', '5:30p - 6:10p'), service('one')], []);
+      await import('../../client/scripts/notification');
+      await flush();
+      expect(parts()).toEqual([]);
+      await jest.advanceTimersByTimeAsync(26 * 60_000);
+      expect(parts()).toEqual([
+        ['Other updates · 1', 'one'],
+        ['Earlier · 1', '4']
+      ]);
+    });
+  });
+
   test('changed alert content becomes unread while unchanged read state survives refresh', async () => {
     useSnapshots([service()], []);
     await import('../../client/scripts/notification');
@@ -759,7 +897,7 @@ describe('notification center rendering and refresh ownership', () => {
       [...document.querySelectorAll('.notif-card .notif-route')].map(
         (link) => link.textContent
       )
-    ).toEqual(['Route 28X', 'Route 58', 'Route 61C', 'Route 71C']);
+    ).toEqual(['Route 61C', 'Route 28X', 'Route 58', 'Route 71C']);
     expect(document.getElementById('notif-count')?.textContent).toContain(
       '1 update'
     );

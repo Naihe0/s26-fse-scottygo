@@ -9,6 +9,13 @@ export async function rehearseReadingList({ page, fixture }) {
   await card.waitFor();
   const top = (await card.boundingBox()).y;
   assert.ok(top < (await page.evaluate(() => innerHeight)) - 80, `First notice below usable first screen: ${top}`);
+  // One tap opens the notice where it is, and marks it as read.
+  const row = card.locator('[data-action="open"]');
+  assert.ok((await row.boundingBox()).height >= 44, 'A notice row is a full touch target');
+  assert.equal(await card.getAttribute('data-read'), 'false');
+  await row.click();
+  assert.notEqual(await card.locator('.notif-details').getAttribute('open'), null);
+  assert.equal(await card.getAttribute('data-read'), 'true');
   await card.getByRole('button', { name: 'Save update to reading list' }).click();
   await page.locator('#notif-reading-list').click();
   assert.equal(await page.locator('.notif-card').count(), 1);
