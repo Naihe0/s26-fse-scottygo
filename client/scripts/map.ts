@@ -95,7 +95,7 @@ import { focusNearby } from './utils/map-focus';
 import { trackCardSpace } from './utils/map-popup';
 import { PlaceInView } from './utils/place-in-view';
 import { CAMPUS_CENTER as CMU_CAMPUS_DEFAULT } from './utils/campus';
-import { getStartingPoint } from './utils/starting-point';
+import { getStartingPoint, startingPlaceName } from './utils/starting-point';
 import {
   GeolocationController,
   type LocationFailure
@@ -271,7 +271,7 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
     });
     document.querySelector<RouteExplorer>('route-explorer')?.configure({
       getOrigin: () => getStartingPoint().position,
-      getOriginLabel: () => getStartingPoint().label,
+      getOriginLabel: () => startingPlaceName(getStartingPoint()),
       onSelectStop: openStop,
       onSelectRoute: (id) => selectRoute(id, true)
     });

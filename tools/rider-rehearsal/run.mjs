@@ -382,7 +382,7 @@ try {
       const explorer = page.locator('route-explorer dialog[open]');
       await explorer.getByRole('tab', { name: /Buses/ }).click();
       await explorer.locator('[data-buses] button').first().waitFor();
-      await explorer.getByRole('tab', { name: /Stops/ }).click();
+      await explorer.getByRole('tab', { name: 'Stops to McKeesport' }).click();
       await explorer
         .getByRole('button', { name: 'Close route explorer' })
         .click();
@@ -656,9 +656,6 @@ try {
     await inExplore('.route-explorer__trigger');
     const explorer = page.locator('route-explorer dialog[open]');
     await rehearseRouteExplorer({ page, fixture, origin });
-    await explorer
-      .getByRole('combobox', { name: 'Order stops' })
-      .selectOption('distance');
     await explorer.getByRole('tab', { name: /Buses/ }).click();
     await explorer.locator('[data-vehicle-tools] summary').click();
     await explorer.getByLabel('Find bus or reported stop').fill('7117');
@@ -678,14 +675,14 @@ try {
     const busCard = page.locator('#map-popup');
     assert.match(
       await busCard.locator('.map-popup__subheader').innerText(),
-      /Inbound/
+      /To McKeesport/
     );
     assert.match(
       await busCard.locator('.bus-popup__route-name').innerText(),
       /McKeesport/
     );
     const next = busCard.locator('.bus-popup__next-stop');
-    assert.match(await next.innerText(), /Next stop · Forbes/);
+    assert.match(await next.innerText(), /Next stop · Forbes.* · [23] min/);
     assert.equal(
       new URL(await next.getAttribute('href'), origin).hash,
       '#/map?stop=7117'

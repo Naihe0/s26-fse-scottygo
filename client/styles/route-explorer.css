@@ -91,13 +91,6 @@ route-explorer[hidden] {
   border-bottom: 1px solid #e7ecf1;
   flex: 0 0 auto;
 }
-.route-explorer__header p {
-  margin: 0 0 3px;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #64748b;
-}
 .route-explorer__header h2 {
   margin: 0;
   font-size: 19px;
@@ -108,28 +101,138 @@ route-explorer[hidden] {
 .route-explorer__searchbar { position: sticky; top: -16px; z-index: 1; display: flex; gap: 6px; align-items: center; padding: 8px 0; background: #fff; }
 .route-explorer__searchbar .route-explorer__field { flex: 1; min-width: 0; margin: 0; }
 .route-explorer__body .route-explorer__searchbar button { padding: 8px; font-size: 12px; }
-.route-explorer__body .route-explorer__nearest { padding: 8px 10px; margin-top: 4px; border-radius: 12px; }
-.route-explorer__nearest h3 { display: none; }
-.route-explorer__nearest .route-explorer__note { margin: 0 0 4px; font-size: 11px; }
-.route-explorer__body .route-explorer__nearest button { padding: 5px 0; background: transparent; border: 0; font-size: 12px; line-height: 1.35; }
-.route-explorer__stop-options { margin: 6px 0; border-bottom: 1px solid #e3e9ef; }
-.route-explorer__stop-options > summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; font-weight: 600; }
-.route-explorer__stop-options > summary::after { content: '⌄'; }
-.route-explorer__stop-options [data-stop-options-summary] { margin-left: auto; font-size: 11px; font-weight: 400; color: #536276; }
-.route-explorer__stop-options[open] [data-stop-options-summary] { display: none; }
-.route-explorer__stop-options .route-explorer__field { margin-top: 8px; }
-.route-explorer__tools { display: flex; gap: 8px; margin: 8px 0 12px; }
-.route-explorer__tools button { flex: 1; font-size: 12px; }
-.route-explorer__body section:has(> [data-stops]) { margin-top: 6px; }
 .route-explorer__body [data-route-back] { width: 100%; margin-bottom: 4px; color: #8e1731; font-weight: 600; }
 .route-explorer__body [data-action-status]:empty { display: none; }
-.route-explorer__body [data-stops] > li { border: 1px solid #dce2e9; border-radius: 12px; overflow: hidden; }
-.route-explorer__body [data-stops] > li > button { border: 0; border-radius: 0; }
-.route-stop-actions { border-top: 1px solid #edf1f4; }
-.route-stop-actions > summary { min-height: 44px; padding: 8px 12px; box-sizing: border-box; cursor: pointer; color: #52627a; font-size: 12px; }
-.route-stop-actions[open] { padding-bottom: 8px; }
+/* A direction of the route as a line: --rail is where its stops sit. */
+.route-explorer__body [data-stops] {
+  --rail: 13px;
+  --stop-y: 21px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-anchor: none;
+}
+.route-explorer__body [data-stops] > li {
+  position: relative;
+  scroll-margin-top: 64px;
+}
+.route-explorer__body [data-stops] > li::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--rail) - 2px);
+  width: 4px;
+  background: var(--route-color);
+  content: '';
+}
+.route-explorer__body [data-stops] > li:first-child::before {
+  top: var(--stop-y);
+}
+.route-explorer__body [data-stops] > li:last-child::before {
+  bottom: auto;
+  height: var(--stop-y);
+}
+.route-explorer__body [data-stops][data-filtered] > li::before {
+  display: none;
+}
+.route-explorer__body [data-stop-id]::after {
+  position: absolute;
+  top: calc(var(--stop-y) - 7px);
+  left: calc(var(--rail) - 7px);
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--route-color);
+  border-radius: 50%;
+  background: #fff;
+  content: '';
+}
+.route-explorer__body [data-stops] > li > button {
+  min-height: 52px;
+  padding: 10px 44px 10px 32px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+}
+.route-explorer__body [data-stops] > li > button:hover {
+  background: #17203310;
+}
+.route-explorer__body [data-stops] strong {
+  font-size: 14px;
+  line-height: 1.35;
+}
+.route-explorer__body [data-stops] span {
+  font-size: 12px;
+  line-height: 1.4;
+}
+.route-explorer__body [data-stop-id][data-nearest] {
+  border-radius: 12px;
+  background: #e9f6f4;
+}
+.route-explorer__body [data-stop-id][data-nearest]::after {
+  background: var(--route-color);
+  box-shadow: 0 0 0 3px #fff;
+}
+.route-explorer__body [data-stops] .route-explorer__nearest {
+  color: #0f5f57;
+  font-weight: 600;
+}
+.route-explorer__body [data-stops] > .route-explorer__bus > button {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 8px 4px 32px;
+}
+.route-explorer__bus .map-icon {
+  position: absolute;
+  z-index: 1;
+  left: calc(var(--rail) - 13px);
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  padding: 4px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--route-color);
+  color: var(--route-ink);
+  box-shadow: 0 1px 4px #17203355;
+}
+.route-explorer__body [data-stops] > .route-explorer__bus strong {
+  flex: none;
+  margin-right: 6px;
+  font-size: 13px;
+}
+.route-explorer__body [data-stops] > .route-explorer__bus span {
+  margin: 0;
+}
+.route-explorer__body [data-stops] ~ [data-overview] {
+  width: 100%;
+  margin-top: 12px;
+  text-align: center;
+  font-weight: 600;
+}
+.route-stop-actions > summary {
+  position: absolute;
+  top: 4px;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  color: #52627a;
+  font-size: 18px;
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+}
+.route-stop-actions > summary::-webkit-details-marker { display: none; }
+.route-stop-actions > summary:hover,
+.route-stop-actions[open] > summary { background: #17203310; }
+.route-stop-actions[open] { padding: 0 0 10px 28px; }
+.route-stop-actions > p { margin: 8px 4px 0; color: #52627a; font-size: 12px; }
 .route-explorer__body .route-stop-actions button { width: auto; margin: 3px 4px; font-size: 12px; }
-.route-explorer__body .route-stop-actions [data-explore-transfer] { display: block; width: calc(100% - 16px); margin: 5px 8px; }
+.route-explorer__body .route-stop-actions [data-explore-transfer] { display: block; width: calc(100% - 8px); margin: 5px 4px; }
 .route-stop-actions [aria-pressed='true'] { color: #8e1731; background: #fff2f5; }
 .route-explorer__header [data-close] {
   min-width: 44px;
@@ -159,8 +262,10 @@ route-explorer[hidden] {
   background: #edf1f5;
 }
 .route-explorer__views button {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 44px;
+  padding: 4px;
   border: 0;
   border-radius: 11px;
   color: #465366;
@@ -170,13 +275,29 @@ route-explorer[hidden] {
   cursor: pointer;
   touch-action: manipulation;
 }
+.route-explorer__views [data-view='buses']:not(:only-child) {
+  flex: 0 0 auto;
+  padding-inline: 12px;
+}
+.route-explorer__views small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.route-explorer__views small + span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 13px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
 .route-explorer__views [aria-selected='true'] {
   background: white;
   color: #9c1028;
   box-shadow: 0 1px 5px #25304426;
-}
-.route-explorer__body section {
-  margin-top: 22px;
 }
 .route-explorer__body h3 {
   margin: 0 0 8px;
@@ -245,8 +366,9 @@ route-explorer[hidden] {
   background: #f8fafc;
   opacity: 1;
 }
-.route-explorer__search {
-  margin-top: 8px;
+/* The Clear button beside the field does this with a full-size target. */
+.route-explorer__search input::-webkit-search-cancel-button {
+  display: none;
 }
 .route-explorer__note,
 .route-explorer__body [data-status] {
@@ -254,16 +376,6 @@ route-explorer[hidden] {
   font-size: 12px;
   line-height: 1.5;
   margin: 6px 0 10px;
-}
-.route-explorer__nearest {
-  padding: 14px;
-  border-radius: 16px;
-  background: #f0f9f8;
-  border: 1px solid #cbe5e1;
-}
-.route-explorer__nearest button {
-  width: 100%;
-  font-weight: 600;
 }
 .route-explorer__body ul {
   list-style: none;
@@ -302,6 +414,7 @@ route-explorer[hidden] {
 .route-explorer__bus-heading h3 { margin: 0; }
 .route-explorer__body .route-explorer__bus-heading button { font-size: 12px; flex-shrink: 0; }
 route-explorer button:focus-visible,
+route-explorer summary:focus-visible,
 route-explorer input:focus-visible,
 route-explorer select:focus-visible {
   outline: 3px solid #2563eb;
@@ -338,5 +451,25 @@ route-explorer select:focus-visible {
   .route-explorer__trigger {
     padding: 0 12px;
     font-size: 12px;
+  }
+}
+@media (max-width: 359px) {
+  .route-explorer__views [data-view='buses']:not(:only-child) {
+    padding-inline: 8px;
+  }
+  .route-explorer__views small + span {
+    -webkit-line-clamp: 3;
+  }
+}
+/* A phone on its side: the stops need the height more than the title does. */
+@media (max-height: 430px) {
+  .route-explorer__header {
+    padding: 6px 16px;
+  }
+  .route-explorer__route-name {
+    display: none;
+  }
+  .route-explorer__views {
+    margin-top: 8px;
   }
 }

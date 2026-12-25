@@ -772,6 +772,31 @@ describe('live vehicle freshness and polling lifecycle', () => {
     expect(document.activeElement).toBe(details.querySelector('summary'));
   });
 
+  test('a PRT bus names the stop it reaches next from arrival estimates', async () => {
+    const bus = {
+      ...vehicle('estimated-stop'),
+      destination: 'McKeesport',
+      nextStop: {
+        stopId: '7117',
+        stopName: 'Forbes Ave at Morewood',
+        arrivalTime: Date.now() + 100_000
+      }
+    };
+    getVehicles.mockResolvedValue({ vehicles: [bus] });
+    tracker.startPolling('61C');
+    await tick();
+    jest.mocked(addMarker.mock.results[0].value.onClick).mock.calls[0][0]();
+    const next = document.querySelector('.bus-popup__next-stop')!;
+    expect(next.textContent).toBe('Next stop · Forbes Ave at Morewood · 2 min');
+    expect(next.getAttribute('href')).toBe('/#/map?stop=7117');
+    expect(document.querySelector('.bus-reported-stop')?.textContent).toBe(
+      'Forbes Ave at Morewood · estimated'
+    );
+    expect(
+      document.querySelector('.map-popup__subheader')?.textContent
+    ).toMatch(/ · To McKeesport$/);
+  });
+
   test('bus cards omit missing stop details from their compact view', async () => {
     getVehicles.mockResolvedValue({ vehicles: [vehicle('unknown-stop')] });
     tracker.startPolling('61C');

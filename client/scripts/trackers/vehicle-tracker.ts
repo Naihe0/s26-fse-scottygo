@@ -40,6 +40,8 @@ import { getToken } from '../services/session';
 import { haversineMeters, METERS_PER_MILE } from '../../../common/geo';
 import { publicStopPath } from '../utils/public-stop-path';
 import { stopNumberLabel } from '../utils/stop-label';
+import { minutesLabel } from '../utils/nearby-departures';
+import { getVehicleDirection, getVehicleStop } from '../utils/vehicle-stop';
 import { routeMapUrl } from '../utils/alert-content';
 
 // Read the shared server cache frequently; this does not poll the agency per rider.
@@ -1488,14 +1490,11 @@ export class VehicleTracker {
     const route = this.stateManager
       .getState()
       .availableRoutes?.find((item) => item.id === vehicle.routeId);
-    const direction = (
-      { INBOUND: 'Inbound', OUTBOUND: 'Outbound' } as Record<string, string>
-    )[vehicle.direction ?? ''];
     const subheader = popup.querySelector('.map-popup__subheader');
     if (subheader)
       subheader.textContent = [
         this.getRouteSubheaderText(vehicle.routeId),
-        direction
+        getVehicleDirection(vehicle, route)
       ]
         .filter(Boolean)
         .join(' · ');
@@ -1510,9 +1509,6 @@ export class VehicleTracker {
         name === this.getRouteSubheaderText(vehicle.routeId);
       routeName.textContent = name ?? '';
     }
-    const reportedStop = this.routeStops
-      .get(vehicle.routeId)
-      ?.find((stop) => stop.stopId === vehicle.currentStopId);
     const routeLink = popup.querySelector<HTMLAnchorElement>(
       '.bus-popup__route-link'
     );
@@ -1558,27 +1554,32 @@ export class VehicleTracker {
       if (estimated && !fresh)
         explanation.textContent += ' Reporting needs a fresher GPS update.';
     }
-    const stopLabel =
-      vehicle.currentStopId &&
-      (reportedStop?.stopName || stopNumberLabel(vehicle.currentStopId));
+    const stop = getVehicleStop(vehicle);
+    const stopName =
+      stop &&
+      (stop.stopName ||
+        this.routeStops
+          .get(vehicle.routeId)
+          ?.find(({ stopId }) => stopId === stop.stopId)?.stopName ||
+        stopNumberLabel(stop.stopId));
     const nextStop = popup.querySelector<HTMLAnchorElement>(
       '.bus-popup__next-stop'
     );
     if (nextStop) {
-      nextStop.hidden = !vehicle.currentStopId;
-      const prefix =
-        vehicle.currentStatus === 'STOPPED_AT'
-          ? 'At stop'
-          : vehicle.currentStatus === 'INCOMING_AT'
-            ? 'Approaching stop'
-            : vehicle.currentStatus === 'IN_TRANSIT_TO'
-              ? 'Next stop'
-              : 'Reported stop';
-      nextStop.textContent = stopLabel ? `${prefix} · ${stopLabel}` : '';
-      const link = publicStopPath(vehicle.currentStopId ?? '');
+      nextStop.hidden = !stop;
+      nextStop.textContent = stop
+        ? [
+            stop.relation,
+            stopName,
+            stop.arrivalTime && minutesLabel(stop.arrivalTime)
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : '';
+      const link = publicStopPath(stop?.stopId ?? '');
       if (link) nextStop.href = link;
       else nextStop.removeAttribute('href');
-      nextStop.title = 'Open the reported platform on the map';
+      nextStop.title = 'Open this stop on the map';
     }
     const report = popup.querySelector<HTMLButtonElement>(
       '.map-popup__action-btn--report'
@@ -1616,7 +1617,9 @@ export class VehicleTracker {
         vehicle.speed >= 0
           ? `${(vehicle.speed * (this.speedUnit === 'mph' ? 2.23694 : 3.6)).toFixed(1)} ${this.speedUnit}`
           : 'Not reported',
-      '.bus-reported-stop': stopLabel || 'Not reported',
+      '.bus-reported-stop': stop
+        ? `${stopName}${stop.arrivalTime ? ' · estimated' : ''}`
+        : 'Not reported',
       '.bus-gps-clock':
         sourceTime === null ? 'Not reported' : gpsClock.format(sourceTime),
       '.bus-relative-distance':

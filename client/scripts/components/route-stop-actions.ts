@@ -27,7 +27,7 @@ export function createRouteStopActions(
   const details = document.createElement('details');
   details.className = 'route-stop-actions';
   const summary = document.createElement('summary');
-  summary.textContent = 'More';
+  summary.textContent = '⋯';
   summary.setAttribute('aria-label', `More actions for ${stop.stopName}`);
   const actions = document.createElement('div');
   actions.className = 'route-stop-actions__buttons';

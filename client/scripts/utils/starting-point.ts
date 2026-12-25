@@ -10,6 +10,12 @@ export interface StartingPoint {
   source: 'planned' | 'gps' | 'campus';
 }
 
+/** Completes "Nearest to …" without ever calling the campus "you". */
+export function startingPlaceName({ source, label }: StartingPoint): string {
+  if (source === 'gps') return 'you';
+  return source === 'campus' ? 'CMU Campus' : label;
+}
+
 /** A place the rider chose, then GPS, then the campus this app is for. */
 export function getStartingPoint(): StartingPoint {
   const manager = MapStateManager.getInstance();

@@ -2592,5 +2592,6 @@ location-search {
   display: flex; align-items: center; min-height: 44px; color: #8a1934;
   font-weight: 600; font-size: 13px; line-height: 1.4; text-underline-offset: 3px;
 }
+.bus-popup__next-stop[href] { text-wrap: balance; }
 .bus-popup__units { display: flex; justify-content: space-between; align-items: center; min-height: 44px; gap: 8px; }
 .bus-popup__units select { min-height: 44px; font: inherit; font-size: 16px; border: 1px solid #b4c1cf; border-radius: 8px; background: #fff; color: #17283c; }

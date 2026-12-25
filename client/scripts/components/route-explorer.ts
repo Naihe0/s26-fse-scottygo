@@ -7,19 +7,21 @@ import type {
 } from '../../../common/transit.interface';
 import { MapStateManager, type IMapState } from '../state/map-state';
 import { transitApiService } from '../services/transit-api.service';
-import { getRouteTitle } from '../utils/route-display';
+import { routeBadgeColors } from '../utils/route-badge';
+import { getDirectionLabel, getRouteTitle } from '../utils/route-display';
 import { haversineMeters } from '../../../common/geo';
-import {
-  createRouteStopActions,
-  refreshRouteStopActions
-} from './route-stop-actions';
+import { refreshRouteStopActions } from './route-stop-actions';
+import { createStopRow, markNearestStop, placeBuses } from './route-stop-list';
 import { focusInMenu } from '../utils/map-menu';
-import { stopNumberLabel } from '../utils/stop-label';
+import { stopDistanceLabel, stopNumberLabel } from '../utils/stop-label';
 import { subscribeRiderShortcuts } from '../utils/rider-shortcuts';
+import { minutesLabel } from '../utils/nearby-departures';
+import { getVehicleDirection, getVehicleStop } from '../utils/vehicle-stop';
 
 export interface RouteExplorerConfiguration {
   getOrigin: () => ILatLng | null;
   onSelectStop: (stop: IStop) => void;
+  /** Completes "Nearest to …": "you", or the name of a place. */
   getOriginLabel?: () => string;
   onSelectRoute?: (routeId: string) => void;
 }
@@ -28,15 +30,28 @@ interface ExplorerVisit {
   routeId: string;
   direction: string;
   query: string;
-  order: string;
   scroll: number;
-  optionsOpen: boolean;
   stopId: string;
 }
+
+/** Closer than about a minute's walk, a distance says nothing. */
+const WALK_WORTH_NAMING_M = 40;
 
 /** Great-circle distance is a comparison aid, not a walking-route estimate. */
 function distanceMeters(a: ILatLng, stop: IStop): number {
   return haversineMeters(a, { lat: stop.lat, lng: stop.lon });
+}
+
+/** A clock time; the date only when it was not today. */
+function reportTime(time: number): string {
+  const captured = new Date(time);
+  const today = captured.toDateString() === new Date().toDateString();
+  return captured.toLocaleString([], {
+    ...(today ? {} : { month: 'short', day: 'numeric' }),
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit'
+  });
 }
 
 function validStop(stop: IStop): boolean {
@@ -51,7 +66,7 @@ function validStop(stop: IStop): boolean {
   );
 }
 
-/** Browse actual stop sets and reported buses without inventing a trip sequence. */
+/** A route's stops in the order its buses reach them, and where the buses are. */
 export class RouteExplorer extends HTMLElement {
   private static nextId = 0;
   private readonly panelId = `route-explorer-${++RouteExplorer.nextId}`;
@@ -72,14 +87,13 @@ export class RouteExplorer extends HTMLElement {
   private routeCatalog: IRoute[] | null = null;
   private selectedRoute: string | null = null;
   private direction = '';
-  private directionOptionsKey = '';
+  private view: 'stops' | 'buses' = 'stops';
+  private directionTabsKey = '';
   private stops: IStop[] = [];
   private request = 0;
   private requestTimer: ReturnType<typeof setTimeout> | null = null;
   private stopRequest: AbortController | null = null;
   private resolveCancelledRequest: (() => void) | null = null;
-  private nearestKey = '';
-  private stopListOrigin = '';
   private isLoading = false;
   private hasError = false;
   private loaded = false;
@@ -87,7 +101,7 @@ export class RouteExplorer extends HTMLElement {
 
   configure(configuration: RouteExplorerConfiguration): void {
     this.configuration = configuration;
-    if (this.isConnected) this.renderNearestStop();
+    if (this.isConnected) this.updateNearestStop();
   }
 
   connectedCallback(): void {
@@ -127,8 +141,9 @@ export class RouteExplorer extends HTMLElement {
     this.trigger.setAttribute('aria-expanded', 'true');
     this.querySelector<HTMLButtonElement>('[data-close]')!.focus();
     this.renderVehicles(this.stateManager.getState().activeVehicles);
-    this.renderNearestStop();
+    this.updateNearestStop();
     if (!this.loaded && !this.isLoading) void this.loadStops();
+    else if (!this.query) this.scrollToNearestStop();
   }
 
   close(restoreFocus = true): void {
@@ -147,6 +162,18 @@ export class RouteExplorer extends HTMLElement {
     this.opener = null;
   }
 
+  private get body(): HTMLElement {
+    return this.querySelector<HTMLElement>('.route-explorer__body')!;
+  }
+
+  private get stopList(): HTMLElement {
+    return this.querySelector<HTMLElement>('[data-stops]')!;
+  }
+
+  private get query(): string {
+    return this.querySelector('input')!.value.trim();
+  }
+
   private get trigger(): HTMLButtonElement {
     return this.querySelector<HTMLButtonElement>('.route-explorer__trigger')!;
   }
@@ -159,33 +186,23 @@ export class RouteExplorer extends HTMLElement {
       </button>
       <dialog id="${this.panelId}" class="route-explorer__dialog" aria-labelledby="${this.panelId}-title">
         <header class="route-explorer__header">
-          <div><p>Explore route</p><h2 id="${this.panelId}-title"></h2><span data-route-name class="route-explorer__route-name"></span></div>
+          <div><h2 id="${this.panelId}-title"></h2><span data-route-name class="route-explorer__route-name"></span></div>
           <button type="button" data-close aria-label="Close route explorer">×</button>
         </header>
         <div class="route-explorer__views" role="tablist" aria-label="Route details">
-          <button type="button" role="tab" data-view="stops" id="${this.panelId}-stops-tab" aria-controls="${this.panelId}-stops-view" aria-selected="true">Stops</button>
           <button type="button" role="tab" data-view="buses" id="${this.panelId}-buses-tab" aria-controls="${this.panelId}-buses-view" aria-selected="false" tabindex="-1">Buses <span data-bus-count></span></button>
         </div>
         <div class="route-explorer__body">
-          <div role="tabpanel" id="${this.panelId}-stops-view" aria-labelledby="${this.panelId}-stops-tab">
+          <div role="tabpanel" id="${this.panelId}-stops-view">
           <button type="button" data-route-back hidden></button>
           <p data-connection-context class="route-explorer__note" hidden></p>
           <div class="route-explorer__searchbar"><label class="route-explorer__field route-explorer__search"><span class="route-explorer__sr-only">Search route stops</span><input type="search" placeholder="Street, stop number or transfer route" aria-label="Search route stops" autocomplete="off" /></label><button type="button" data-clear-stops aria-label="Clear stop search" hidden>Clear</button></div>
-          <section class="route-explorer__nearest" aria-label="Nearest boarding stop"></section>
-          <details data-stop-options class="route-explorer__stop-options"><summary>Stop options <span data-stop-options-summary></span></summary>
-            <label class="route-explorer__field">Stop direction<select aria-label="Route direction"></select></label>
-            <label class="route-explorer__field" data-stop-sort>Order stops<select aria-label="Order stops"><option value="name">Stop name (A–Z)</option><option value="distance">Nearest first</option></select></label>
-            <p class="route-explorer__note" data-order-note></p>
-            <div class="route-explorer__tools"><button type="button" data-overview>Show full route</button><button type="button" data-refresh-stops>Refresh stops</button></div>
-          </details>
-          <section aria-labelledby="${this.panelId}-stops">
-            <h3 id="${this.panelId}-stops" class="route-explorer__sr-only">Stops</h3>
-            <p data-status role="status"></p>
-            <p data-action-status role="status" class="route-explorer__note"></p>
-            <button type="button" data-retry hidden>Retry loading stops</button>
-            <button type="button" data-refresh-empty hidden>Refresh stops</button>
-            <ul data-stops></ul>
-          </section>
+          <p data-status role="status"></p>
+          <p data-action-status role="status" class="route-explorer__note"></p>
+          <button type="button" data-retry hidden>Retry loading stops</button>
+          <button type="button" data-refresh-empty hidden>Refresh stops</button>
+          <ol data-stops aria-label="Stops"></ol>
+          <button type="button" data-overview>Show full route on the map</button>
           </div>
           <div role="tabpanel" id="${this.panelId}-buses-view" aria-labelledby="${this.panelId}-buses-tab" hidden>
             <section class="route-explorer__vehicles" aria-labelledby="${this.panelId}-buses">
@@ -204,33 +221,27 @@ export class RouteExplorer extends HTMLElement {
           </div>
         </div>
       </dialog>`;
-    const tabs = [...this.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    const selectTab = (active: HTMLButtonElement) => {
-      for (const tab of tabs) {
-        const selected = tab === active;
-        tab.setAttribute('aria-selected', String(selected));
-        tab.tabIndex = selected ? 0 : -1;
-        this.querySelector<HTMLElement>(
-          `#${tab.getAttribute('aria-controls')}`
-        )!.hidden = !selected;
-      }
-      this.querySelector<HTMLElement>('.route-explorer__body')!.scrollTop = 0;
-    };
-    tabs.forEach((tab, index) => {
-      tab.addEventListener('click', () => selectTab(tab));
-      tab.addEventListener('keydown', (event) => {
-        const keys: Record<string, number> = {
-          ArrowLeft: 1 - index,
-          ArrowRight: 1 - index,
-          Home: 0,
-          End: 1
-        };
-        const target = tabs[keys[event.key]];
-        if (!target) return;
-        event.preventDefault();
-        selectTab(target);
-        target.focus();
-      });
+    const tabList = this.querySelector<HTMLElement>('[role="tablist"]')!;
+    tabList.addEventListener('click', (event) => {
+      const tab = (event.target as Element).closest<HTMLElement>(
+        '[role="tab"]'
+      );
+      if (tab) this.openTab(tab);
+    });
+    tabList.addEventListener('keydown', (event) => {
+      const tabs = [...tabList.querySelectorAll<HTMLElement>('[role="tab"]')];
+      const index = tabs.indexOf(event.target as HTMLElement);
+      const keys: Record<string, number> = {
+        ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        ArrowRight: (index + 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1
+      };
+      const target = tabs[keys[event.key]];
+      if (!target) return;
+      event.preventDefault();
+      this.openTab(target);
+      target.focus();
     });
     this.trigger.addEventListener('click', () => this.open());
     this.querySelector('[data-close]')!.addEventListener('click', () =>
@@ -261,41 +272,26 @@ export class RouteExplorer extends HTMLElement {
     this.querySelectorAll('[data-overview]').forEach((button) =>
       button.addEventListener('click', showOverview)
     );
-    this.querySelector('select')!.addEventListener('change', () => {
-      this.restoreAfterLoad = undefined;
-      this.direction = this.querySelector('select')!.value;
-      this.renderVehicles(this.stateManager.getState().activeVehicles);
-      void this.loadStops();
-    });
-    this.querySelector('input')!.addEventListener('input', () => {
+    const search = () => {
       this.restoreAfterLoad = undefined;
       this.querySelector('[data-action-status]')!.textContent = '';
       this.renderStops();
-      this.renderNearestStop();
-    });
+      if (this.query) this.body.scrollTop = 0;
+      else this.scrollToNearestStop();
+    };
+    this.querySelector('input')!.addEventListener('input', search);
     this.querySelector('[data-clear-stops]')!.addEventListener('click', () => {
-      this.restoreAfterLoad = undefined;
-      this.querySelector('[data-action-status]')!.textContent = '';
       this.querySelector('input')!.value = '';
-      this.renderStops();
-      this.renderNearestStop();
-      this.querySelector<HTMLElement>('.route-explorer__body')!.scrollTop = 0;
-      this.querySelector('input')!.focus();
+      search();
+      this.querySelector('input')!.focus({ preventScroll: true });
     });
     this.querySelector('[data-route-back]')!.addEventListener('click', () =>
       this.goBack()
     );
-    for (const button of this.querySelectorAll<HTMLButtonElement>(
-      '[data-refresh-stops], [data-refresh-empty]'
-    ))
-      button.addEventListener('click', () => {
-        if (!this.isLoading) void this.loadStops(true);
-      });
-    this.querySelector('[data-stop-sort] select')!.addEventListener(
-      'change',
+    this.querySelector('[data-refresh-empty]')!.addEventListener(
+      'click',
       () => {
-        this.restoreAfterLoad = undefined;
-        this.renderStops();
+        if (!this.isLoading) void this.loadStops();
       }
     );
     this.querySelector('[data-bus-filter] select')!.addEventListener(
@@ -327,6 +323,77 @@ export class RouteExplorer extends HTMLElement {
     );
   }
 
+  private openTab(tab: HTMLElement): void {
+    const { direction } = tab.dataset;
+    this.view = direction ? 'stops' : 'buses';
+    const turned = !!direction && direction !== this.direction;
+    if (turned) this.direction = direction;
+    this.syncTabs();
+    if (turned) {
+      this.restoreAfterLoad = undefined;
+      void this.loadStops();
+    } else if (direction && !this.query) this.scrollToNearestStop();
+    else this.body.scrollTop = 0;
+  }
+
+  private syncTabs(): void {
+    for (const tab of this.querySelectorAll<HTMLElement>('[role="tab"]')) {
+      const selected =
+        this.view === 'buses'
+          ? !tab.dataset.direction
+          : tab.dataset.direction === this.direction;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      if (selected)
+        this.querySelector(
+          `#${tab.getAttribute('aria-controls')}`
+        )!.setAttribute('aria-labelledby', tab.id);
+    }
+    for (const view of ['stops', 'buses'])
+      this.querySelector<HTMLElement>(`#${this.panelId}-${view}-view`)!.hidden =
+        view !== this.view;
+  }
+
+  /** One tab per way the route runs, named by where its buses go. */
+  private renderDirectionTabs(
+    directions: string[],
+    route: IRoute | undefined
+  ): void {
+    const tabList = this.querySelector<HTMLElement>('[role="tablist"]')!;
+    const focused = tabList.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement).dataset.direction
+      : undefined;
+    tabList
+      .querySelectorAll('[data-direction]')
+      .forEach((previous) => previous.remove());
+    const tabs = directions.map((direction) => {
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.id = `${this.panelId}-${direction.toLowerCase()}-tab`;
+      tab.dataset.view = 'stops';
+      tab.dataset.direction = direction;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', `${this.panelId}-stops-view`);
+      if (directions.length === 1) tab.textContent = 'Stops';
+      else {
+        const destination = route?.destinations?.[direction];
+        const caption = document.createElement('small');
+        caption.textContent = destination ? 'Stops to' : 'Stops';
+        const name = document.createElement('span');
+        name.textContent = destination ?? getDirectionLabel(direction);
+        tab.append(caption, ' ', name);
+        tab.title = tab.textContent!;
+      }
+      return tab;
+    });
+    tabList.prepend(...tabs);
+    if (focused) tabs.find((tab) => tab.dataset.direction === focused)?.focus();
+    const filter = this.querySelector('[data-bus-filter] select')!;
+    for (const option of filter.querySelectorAll('option'))
+      if (option.value === 'INBOUND' || option.value === 'OUTBOUND')
+        option.textContent = getDirectionLabel(option.value, route);
+  }
+
   private updateState(state: Readonly<IMapState>): void {
     const catalogChanged = this.routeCatalog !== state.availableRoutes;
     this.routeCatalog = state.availableRoutes;
@@ -346,6 +413,7 @@ export class RouteExplorer extends HTMLElement {
       this.stops = [];
       this.loaded = false;
       this.hasError = false;
+      this.view = 'stops';
       this.querySelector('input')!.value = '';
       const context = this.querySelector<HTMLElement>(
         '[data-connection-context]'
@@ -370,10 +438,10 @@ export class RouteExplorer extends HTMLElement {
         route?.directions?.length ? route.directions : ['INBOUND', 'OUTBOUND']
       )
     ];
-    const directionOptionsKey = JSON.stringify(directions);
+    const directionTabsKey = JSON.stringify([directions, route?.destinations]);
     const previousDirection = this.direction;
-    if (routeChanged || directionOptionsKey !== this.directionOptionsKey) {
-      this.directionOptionsKey = directionOptionsKey;
+    if (routeChanged || directionTabsKey !== this.directionTabsKey) {
+      this.directionTabsKey = directionTabsKey;
       this.direction =
         !routeChanged && directions.includes(this.direction)
           ? this.direction
@@ -382,33 +450,19 @@ export class RouteExplorer extends HTMLElement {
                 (state.selectedDirections.inbound && value === 'INBOUND') ||
                 (state.selectedDirections.outbound && value === 'OUTBOUND')
             ) ?? directions[0]);
-      const select = this.querySelector('select')!;
-      select.replaceChildren(
-        ...directions.map((direction) => {
-          const option = document.createElement('option');
-          option.value = direction;
-          option.textContent =
-            direction.charAt(0).toUpperCase() +
-            direction.slice(1).toLowerCase();
-          return option;
-        })
-      );
-      select.value = this.direction;
-      select.disabled = directions.length === 1;
+      this.renderDirectionTabs(directions, route);
     }
     if (navigation) {
       const restore = navigation.restore;
-      if (restore && directions.includes(restore.direction)) {
+      if (restore && directions.includes(restore.direction))
         this.direction = restore.direction;
-        this.querySelector('select')!.value = this.direction;
-      }
       this.querySelector('input')!.value =
         restore?.query ?? navigation.stop?.stopId ?? '';
-      this.querySelector<HTMLSelectElement>('[data-stop-sort] select')!.value =
-        restore?.order ?? 'name';
-      this.querySelector<HTMLDetailsElement>('[data-stop-options]')!.open =
-        restore?.optionsOpen ?? false;
     }
+    this.syncTabs();
+    const colors = routeBadgeColors(route?.color);
+    this.stopList.style.setProperty('--route-color', colors.backgroundColor);
+    this.stopList.style.setProperty('--route-ink', colors.color);
     this.updateBackAction();
     if (
       this.querySelector('dialog')!.open &&
@@ -430,7 +484,7 @@ export class RouteExplorer extends HTMLElement {
     if (this.querySelector('dialog')!.open) {
       if (catalogChanged && !this.isLoading) this.renderStops();
       this.renderVehicles(state.activeVehicles);
-      this.renderNearestStop();
+      this.updateNearestStop();
     }
   }
 
@@ -445,7 +499,7 @@ export class RouteExplorer extends HTMLElement {
     this.isLoading = false;
   }
 
-  private async loadStops(retain = false): Promise<void> {
+  private async loadStops(): Promise<void> {
     if (!this.selectedRoute) return;
     this.cancelRequest();
     const request = this.request;
@@ -456,9 +510,8 @@ export class RouteExplorer extends HTMLElement {
     this.isLoading = true;
     this.loaded = false;
     this.hasError = false;
-    if (!retain) this.stops = [];
+    this.stops = [];
     this.renderStops();
-    this.renderNearestStop();
     try {
       const timeout = new Promise<null>((resolve) => {
         this.resolveCancelledRequest = () => resolve(null);
@@ -470,14 +523,12 @@ export class RouteExplorer extends HTMLElement {
       ]);
       if (request !== this.request || !this.isConnected) return;
       this.hasError = result === null;
-      const unique = new Map<string, IStop>();
-      for (const stop of result ?? [])
-        if (validStop(stop))
-          unique.set(`${stop.stopId}:${stop.lat}:${stop.lon}`, stop);
-      if (result !== null)
-        this.stops = [...unique.values()].sort((a, b) =>
-          a.stopName.localeCompare(b.stopName, undefined, { numeric: true })
-        );
+      // The server lists stops in travel order; that order is the answer.
+      const seen = new Set<string>();
+      this.stops = (result ?? []).filter(
+        (stop) =>
+          validStop(stop) && !seen.has(stop.stopId) && seen.add(stop.stopId)
+      );
       this.loaded = !this.hasError;
     } catch {
       if (request !== this.request || !this.isConnected) return;
@@ -492,13 +543,11 @@ export class RouteExplorer extends HTMLElement {
         this.isLoading = false;
         this.renderStops();
         this.renderVehicles(this.stateManager.getState().activeVehicles);
-        this.renderNearestStop();
         const restore = this.restoreAfterLoad;
-        if (restore && restore.routeId === this.selectedRoute) {
+        if (!restore) {
+          if (this.view === 'stops' && !this.query) this.scrollToNearestStop();
+        } else if (restore.routeId === this.selectedRoute) {
           this.restoreAfterLoad = undefined;
-          const body = this.querySelector<HTMLElement>(
-            '.route-explorer__body'
-          )!;
           const item = [
             ...this.querySelectorAll<HTMLElement>('[data-explorer-stop]')
           ]
@@ -511,7 +560,7 @@ export class RouteExplorer extends HTMLElement {
           item
             ?.querySelector<HTMLElement>('summary')
             ?.focus({ preventScroll: true });
-          body.scrollTop = restore.scroll;
+          this.body.scrollTop = restore.scroll;
         }
       }
     }
@@ -523,7 +572,7 @@ export class RouteExplorer extends HTMLElement {
   }
 
   private matchingStops(): IStop[] {
-    const query = this.querySelector('input')!.value.trim().toLocaleLowerCase();
+    const query = this.query.toLocaleLowerCase();
     return this.stops.filter((stop) =>
       [stop.stopName, stop.stopId, ...(stop.routes ?? [])].some((text) =>
         text.toLowerCase().includes(query)
@@ -537,13 +586,7 @@ export class RouteExplorer extends HTMLElement {
       routeId: this.selectedRoute,
       direction: this.direction,
       query: this.querySelector('input')!.value,
-      order: this.querySelector<HTMLSelectElement>('[data-stop-sort] select')!
-        .value,
-      scroll: this.querySelector<HTMLElement>('.route-explorer__body')!
-        .scrollTop,
-      optionsOpen: this.querySelector<HTMLDetailsElement>(
-        '[data-stop-options]'
-      )!.open,
+      scroll: this.body.scrollTop,
       stopId: stop.stopId
     });
     this.visits = this.visits.slice(-8);
@@ -577,211 +620,152 @@ export class RouteExplorer extends HTMLElement {
   }
 
   private renderStops(): void {
-    const query = this.querySelector('input')!.value.trim().toLocaleLowerCase();
-    const origin = this.configuration.getOrigin();
-    const canRank =
-      !!origin &&
-      Number.isFinite(origin.lat) &&
-      Math.abs(origin.lat) <= 90 &&
-      Number.isFinite(origin.lng) &&
-      Math.abs(origin.lng) <= 180;
-    const sort = this.querySelector<HTMLSelectElement>(
-      '[data-stop-sort] select'
-    )!;
-    this.querySelector<HTMLElement>('[data-stop-sort]')!.hidden =
-      !canRank || !this.stops.length;
-    const byDistance = canRank && sort.value === 'distance';
-    this.stopListOrigin = origin ? `${origin.lat},${origin.lng}` : '';
-    const note = byDistance
-      ? 'Straight-line distance from your starting point.'
-      : 'Stops are listed alphabetically, not in travel order.';
-    this.querySelector('[data-order-note]')!.textContent = this.stops.some(
-      (stop) => !stop.routes?.length
-    )
-      ? note + ' Transfer listings are incomplete.'
-      : note;
+    const { query } = this;
     this.querySelector<HTMLElement>('[data-clear-stops]')!.hidden = !query;
-    this.querySelector('[data-stop-options-summary]')!.textContent =
-      `${this.direction.charAt(0).toUpperCase() + this.direction.slice(1).toLowerCase()} · ${byDistance ? 'Nearest first' : 'A–Z'}`;
-    const visible = this.matchingStops().map((stop) => ({
-      stop,
-      meters: byDistance ? distanceMeters(origin, stop) : 0
-    }));
-    if (byDistance) visible.sort((a, b) => a.meters - b.meters);
-    const status = this.querySelector<HTMLElement>('[data-status]')!;
-    status.textContent = this.isLoading
+    const visible = this.matchingStops();
+    const count = `${visible.length} ${visible.length === 1 ? 'stop' : 'stops'}`;
+    this.querySelector<HTMLElement>('[data-status]')!.textContent = this
+      .isLoading
       ? 'Loading stops…'
       : this.hasError
-        ? this.stops.length
-          ? 'Refresh failed. Showing the last loaded stops.'
-          : 'Stops could not be loaded. Please retry.'
-        : !visible.length
-          ? query
+        ? 'Stops could not be loaded. Please retry.'
+        : visible.length
+          ? count + (query ? '' : ' in travel order')
+          : query
             ? 'No stops match your search.'
-            : 'No stops available in this direction.'
-          : `${visible.length} ${visible.length === 1 ? 'stop' : 'stops'}`;
+            : 'No stops available in this direction.';
     this.querySelector<HTMLButtonElement>('[data-retry]')!.hidden =
       !this.hasError;
     this.querySelector<HTMLButtonElement>('[data-refresh-empty]')!.hidden =
-      this.isLoading ||
-      this.hasError ||
-      Boolean(this.stops.length) ||
-      !this.loaded;
-    for (const button of this.querySelectorAll<HTMLButtonElement>(
-      '[data-refresh-stops], [data-refresh-empty]'
-    ))
-      button.disabled = this.isLoading;
-    const list = this.querySelector<HTMLElement>('[data-stops]')!;
+      this.isLoading || this.hasError || this.stops.length > 0 || !this.loaded;
+    this.querySelector<HTMLElement>('[data-stops] ~ [data-overview]')!.hidden =
+      !visible.length;
+    const list = this.stopList;
     const openActions = new Set(
       [...list.querySelectorAll<HTMLDetailsElement>('details[open]')].map(
         (details) => details.closest('li')?.dataset.stopId
       )
     );
-    const focusedStop = (
-      document.activeElement as HTMLElement | null
-    )?.closest<HTMLElement>('li[data-stop-id]')?.dataset.stopId;
-    const activeAction = document.activeElement as HTMLElement | null;
-    const focusedTransfer = activeAction?.dataset.exploreTransfer;
-    const focusedAction = (
-      document.activeElement as HTMLElement | null
-    )?.hasAttribute('data-explorer-save')
-      ? '[data-explorer-save]'
-      : activeAction?.hasAttribute('data-explorer-share')
-        ? '[data-explorer-share]'
-        : focusedTransfer
-          ? '[data-explore-transfer]'
-          : document.activeElement?.tagName === 'SUMMARY'
-            ? 'summary'
-            : '[data-explorer-stop]';
+    const restoreFocus = this.rememberStopFocus();
     list.setAttribute('aria-busy', String(this.isLoading));
+    // Matches are not next to each other on the route; do not join them.
+    list.toggleAttribute('data-filtered', !!query);
     list.replaceChildren(
-      ...visible.map(({ stop, meters }) => {
-        const item = document.createElement('li');
-        item.dataset.stopId = stop.stopId;
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.dataset.explorerStop = stop.stopId;
-        const name = document.createElement('strong');
-        name.textContent = stop.stopName;
-        const id = document.createElement('span');
-        id.textContent = stopNumberLabel(stop.stopId);
-        if (byDistance)
-          id.textContent +=
-            meters < 1000
-              ? ' · ' + Math.round(meters) + ' m'
-              : ' · ' + (meters / 1000).toFixed(1) + ' km';
-        button.append(name, id);
-        const transfers = [...new Set(stop.routes ?? [])].filter(
-          (route) => route !== this.selectedRoute
-        );
-        if (transfers.length) {
-          const connections = document.createElement('span');
-          connections.textContent = 'Transfer to ' + transfers.join(' · ');
-          button.append(connections);
-        }
-        button.addEventListener('click', () => this.selectStop(stop));
-        item.appendChild(button);
-        const actions = createRouteStopActions(
-          stop,
-          this.selectedRoute!,
-          this.stateManager.getState().availableRoutes,
-          (routeId, platform) => this.exploreConnection(routeId, platform),
-          (message) => {
-            if (item.isConnected)
-              this.querySelector('[data-action-status]')!.textContent = message;
+      ...visible.map((stop) => {
+        const row = createStopRow(stop, {
+          routeId: this.selectedRoute!,
+          routes: this.stateManager.getState().availableRoutes,
+          onSelect: (chosen) => this.selectStop(chosen),
+          onExploreRoute: (id, platform) =>
+            this.exploreConnection(id, platform),
+          announce: (message) => {
+            this.querySelector('[data-action-status]')!.textContent = message;
           }
-        );
-        if (
-          openActions.has(stop.stopId) &&
-          actions instanceof HTMLDetailsElement
-        )
-          actions.open = true;
-        item.append(actions);
-        return item;
+        });
+        if (openActions.has(stop.stopId))
+          row.querySelector('details')!.open = true;
+        return row;
       })
     );
-    if (focusedStop) {
-      const item = [...list.querySelectorAll<HTMLElement>('li')].find(
-        (row) => row.dataset.stopId === focusedStop
-      );
-      const action = focusedTransfer
-        ? [
-            ...(item?.querySelectorAll<HTMLElement>(
-              '[data-explore-transfer]'
-            ) ?? [])
-          ].find((button) => button.dataset.exploreTransfer === focusedTransfer)
-        : item?.querySelector<HTMLElement>(focusedAction);
-      action?.focus({ preventScroll: true });
-    }
+    restoreFocus();
+    this.updateNearestStop();
+    this.placeBuses(this.stateManager.getState().activeVehicles);
   }
 
-  private renderNearestStop(): void {
-    const container = this.querySelector<HTMLElement>(
-      '.route-explorer__nearest'
-    );
-    if (!container) return;
+  /** The same control on the same stop, once its row has been rebuilt. */
+  private rememberStopFocus(): () => void {
+    const active = document.activeElement as HTMLElement | null;
+    const stopId =
+      active?.closest<HTMLElement>('li[data-stop-id]')?.dataset.stopId;
+    if (!active || !stopId) return () => undefined;
+    const transfer = active.dataset.exploreTransfer;
+    const selector = active.hasAttribute('data-explorer-save')
+      ? '[data-explorer-save]'
+      : active.hasAttribute('data-explorer-share')
+        ? '[data-explorer-share]'
+        : transfer
+          ? '[data-explore-transfer]'
+          : active.tagName === 'SUMMARY'
+            ? 'summary'
+            : '[data-explorer-stop]';
+    return () => {
+      const row = [
+        ...this.stopList.querySelectorAll<HTMLElement>('[data-stop-id]')
+      ].find((item) => item.dataset.stopId === stopId);
+      [...(row?.querySelectorAll<HTMLElement>(selector) ?? [])]
+        .find((control) => control.dataset.exploreTransfer === transfer)
+        ?.focus({ preventScroll: true });
+    };
+  }
+
+  private updateNearestStop(): void {
     const origin = this.configuration.getOrigin();
-    if ((origin ? `${origin.lat},${origin.lng}` : '') !== this.stopListOrigin) {
-      const focused =
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement.dataset.explorerStop
-          : undefined;
-      this.renderStops();
-      if (focused)
-        [...this.querySelectorAll<HTMLButtonElement>('[data-explorer-stop]')]
-          .find((button) => button.dataset.explorerStop === focused)
-          ?.focus({ preventScroll: true });
-    }
-    if (
-      !origin ||
-      !Number.isFinite(origin.lat) ||
-      Math.abs(origin.lat) > 90 ||
-      !Number.isFinite(origin.lng) ||
-      Math.abs(origin.lng) > 180 ||
-      !this.matchingStops().length ||
-      this.isLoading ||
-      this.hasError
-    ) {
-      container.hidden = true;
-      container.replaceChildren();
-      this.nearestKey = '';
-      return;
-    }
-    container.hidden = false;
-    const ranked = this.matchingStops()
-      .map((stop) => ({ stop, distance: distanceMeters(origin, stop) }))
-      .sort((a, b) => a.distance - b.distance);
-    const nearest = ranked[0];
-    const state = this.stateManager.getState();
-    const context =
-      this.configuration.getOriginLabel?.() ||
-      (state.plannedLocationLabel &&
-      state.plannedLocationLabel !== 'Current Location'
-        ? state.plannedLocationLabel
-        : 'your starting point');
-    const heading = document.createElement('h3');
-    const query = this.querySelector('input')!.value.trim();
-    heading.textContent = query
-      ? 'Nearest matching stop'
-      : 'Nearest boarding stop';
-    container.setAttribute('aria-label', heading.textContent);
-    const note = document.createElement('p');
-    note.className = 'route-explorer__note';
-    const distance =
-      nearest.distance < 1000
-        ? `${Math.round(nearest.distance / 10) * 10} m`
-        : `${(nearest.distance / 1000).toFixed(1)} km`;
-    const nearestKey = `${nearest.stop.stopId}:${nearest.stop.lat}:${nearest.stop.lon}:${nearest.stop.stopName}:${distance}:${context}:${query}`;
-    if (nearestKey === this.nearestKey) return;
-    this.nearestKey = nearestKey;
-    const restoreFocus = container.contains(document.activeElement);
-    note.textContent = `${query ? 'Nearest match' : 'Nearest'} · ${distance} from ${context} · straight-line distance`;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = nearest.stop.stopName;
-    button.addEventListener('click', () => this.selectStop(nearest.stop));
-    container.replaceChildren(heading, note, button);
-    if (restoreFocus) button.focus();
+    const usable =
+      origin &&
+      Number.isFinite(origin.lat) &&
+      Math.abs(origin.lat) <= 90 &&
+      Number.isFinite(origin.lng) &&
+      Math.abs(origin.lng) <= 180;
+    const nearest = usable
+      ? this.matchingStops()
+          .map((stop) => ({ stop, meters: distanceMeters(origin, stop) }))
+          .sort((a, b) => a.meters - b.meters)[0]
+      : undefined;
+    const place = this.configuration.getOriginLabel?.() ?? 'your start';
+    markNearestStop(
+      this.stopList,
+      nearest?.stop.stopId,
+      nearest
+        ? [
+            `Nearest to ${place}`,
+            nearest.meters >= WALK_WORTH_NAMING_M &&
+              stopDistanceLabel(nearest.meters)
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : ''
+    );
+  }
+
+  /** Start where the rider is; the stops before that are one scroll away. */
+  private scrollToNearestStop(): void {
+    const { body } = this;
+    const row = this.stopList.querySelector('[data-nearest]');
+    body.scrollTop = row
+      ? body.scrollTop +
+        row.getBoundingClientRect().top -
+        body.getBoundingClientRect().top -
+        body.clientHeight / 3
+      : 0;
+  }
+
+  /** Only on the whole list, and only for buses going this way. */
+  private placeBuses(vehicles: IVehicle[]): void {
+    const oneWay =
+      this.querySelectorAll('[role="tab"][data-direction]').length === 1;
+    placeBuses(
+      this.stopList,
+      this.body,
+      this.query
+        ? []
+        : vehicles.filter(
+            ({ routeId, direction }) =>
+              routeId === this.selectedRoute &&
+              (direction ? direction === this.direction : oneWay)
+          ),
+      (vid) => this.selectBus(vid)
+    );
+  }
+
+  private selectBus(vid: string): void {
+    this.close(false);
+    this.dispatchEvent(
+      new CustomEvent('selectBus', {
+        detail: { vid, routeId: this.selectedRoute },
+        bubbles: true,
+        composed: true
+      })
+    );
   }
 
   private resetBusTools(): void {
@@ -793,8 +777,11 @@ export class RouteExplorer extends HTMLElement {
   }
 
   private renderVehicles(vehicles: IVehicle[]): void {
+    this.placeBuses(vehicles);
     const list = this.querySelector<HTMLElement>('[data-buses]')!;
-    const directions = this.stateManager.getState().selectedDirections;
+    const { selectedDirections: directions, availableRoutes } =
+      this.stateManager.getState();
+    const route = availableRoutes.find(({ id }) => id === this.selectedRoute);
     const focused = list.contains(document.activeElement)
       ? (document.activeElement as HTMLElement)
       : null;
@@ -850,9 +837,13 @@ export class RouteExplorer extends HTMLElement {
     if (!canRank && order.value === 'near') order.value = 'feed';
     const freshOnly =
       this.querySelector<HTMLInputElement>('[data-recent-gps]')!.checked;
-    const stopNames = new Map(
+    const listed = new Map(
       this.stops.map((stop) => [stop.stopId, stop.stopName])
     );
+    const stopName = (stopId = '') =>
+      listed.get(stopId) ??
+      onMap.find(({ nextStop }) => nextStop?.stopId === stopId)?.nextStop
+        ?.stopName;
     const now = Date.now();
     const relevant = onMap.filter((v) => {
       const age = now - Date.parse(v.lastUpdate);
@@ -860,9 +851,11 @@ export class RouteExplorer extends HTMLElement {
         (!busDirection.value || group(v) === busDirection.value) &&
         (!freshOnly || (v.source === 'live' && age >= 0 && age <= 90000)) &&
         (!query ||
-          [v.vid, v.currentStopId, stopNames.get(v.currentStopId ?? '')].some(
-            (text) => text?.toLowerCase().includes(query)
-          ))
+          [
+            v.vid,
+            getVehicleStop(v)?.stopId,
+            stopName(getVehicleStop(v)?.stopId)
+          ].some((text) => text?.toLowerCase().includes(query)))
       );
     });
     if (order.value === 'near')
@@ -891,26 +884,16 @@ export class RouteExplorer extends HTMLElement {
         item.dataset.vid = vehicle.vid;
         const button = document.createElement('button');
         button.type = 'button';
-        button.addEventListener('click', () => {
-          this.close(false);
-          this.dispatchEvent(
-            new CustomEvent('selectBus', {
-              detail: { vid: vehicle.vid, routeId: this.selectedRoute },
-              bubbles: true,
-              composed: true
-            })
-          );
-        });
+        const { vid } = vehicle;
+        button.addEventListener('click', () => this.selectBus(vid));
         item.appendChild(button);
       }
-      const captured = new Date(vehicle.lastUpdate);
-      const timestamp = Number.isFinite(captured.getTime())
-        ? `${vehicle.source === 'static' ? 'Cached report' : 'Reported'} ${captured.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })}${Date.now() - captured.getTime() > 90_000 ? ' · delayed' : ''}`
+      const captured = Date.parse(vehicle.lastUpdate);
+      const timestamp = Number.isFinite(captured)
+        ? `${vehicle.source === 'static' ? 'Cached report' : 'Reported'} ${reportTime(captured)}${now - captured > 90_000 ? ' · delayed' : ''}`
         : 'Report time unavailable';
-      const direction = vehicle.direction
-        ? vehicle.direction.charAt(0).toUpperCase() +
-          vehicle.direction.slice(1).toLowerCase()
-        : 'Direction unavailable';
+      const direction =
+        getVehicleDirection(vehicle, route) || 'Direction unavailable';
       const status = {
         STOPPED_AT: 'Stopped at a stop',
         INCOMING_AT: 'Approaching a stop',
@@ -925,11 +908,13 @@ export class RouteExplorer extends HTMLElement {
         .filter(Boolean)
         .join(' · ');
       const meters = distances.get(vehicle.vid)!;
+      const stop = getVehicleStop(vehicle);
       const platform =
-        vehicle.currentStopId &&
+        stop &&
         [
-          stopNames.get(vehicle.currentStopId),
-          stopNumberLabel(vehicle.currentStopId)
+          stop.relation,
+          stopName(stop.stopId) ?? stopNumberLabel(stop.stopId),
+          stop.arrivalTime && minutesLabel(stop.arrivalTime)
         ]
           .filter(Boolean)
           .join(' · ');
@@ -938,16 +923,22 @@ export class RouteExplorer extends HTMLElement {
         (meters < 1000
           ? Math.round(meters) + ' m'
           : (meters / 1000).toFixed(1) + ' km') + ' from start';
-      const detail = [platform, distance, timestamp]
-        .filter(Boolean)
-        .join(' · ');
+      const lines = [
+        platform,
+        [distance, timestamp].filter(Boolean).join(' · ')
+      ].filter((line): line is string => !!line);
       const button = item.querySelector('button')!;
-      if (button.textContent !== title + detail) {
+      if (button.textContent !== title + lines.join('')) {
         const primary = document.createElement('strong');
         primary.textContent = title;
-        const secondary = document.createElement('span');
-        secondary.textContent = detail;
-        button.replaceChildren(primary, secondary);
+        button.replaceChildren(
+          primary,
+          ...lines.map((line) => {
+            const detail = document.createElement('span');
+            detail.textContent = line;
+            return detail;
+          })
+        );
       }
       if (list.children[index] !== item)
         list.insertBefore(item, list.children[index] ?? null);

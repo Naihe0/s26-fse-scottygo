@@ -89,6 +89,17 @@ export function shortRouteLabels(
   return [...new Set(routeIds.map((id) => shortRouteLabel(id, routeLookup)))];
 }
 
+/** "To McKeesport", or "Outbound" when nothing says where that goes. */
+export function getDirectionLabel(
+  direction: string,
+  route?: Pick<IRoute, 'destinations'>
+): string {
+  const destination = route?.destinations?.[direction];
+  return destination
+    ? `To ${destination}`
+    : direction.charAt(0).toUpperCase() + direction.slice(1).toLowerCase();
+}
+
 /** What a rider calls a route: its number, or a shuttle's public name. */
 export function getRouteName(
   routeId: string,

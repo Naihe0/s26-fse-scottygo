@@ -6,9 +6,31 @@ export async function rehearseRouteExplorer({ page, fixture, origin }) {
   const search = explorer.getByRole('searchbox', {
     name: 'Search route stops'
   });
-  const options = explorer.locator('[data-stop-options]');
+  const names = () =>
+    explorer
+      .locator('[data-stops] > li')
+      .evaluateAll((rows) =>
+        rows.map((row) => row.querySelector('strong').textContent)
+      );
+  const nearest = explorer.locator('[data-stops] [data-nearest]');
+  const towards = (place) =>
+    explorer.getByRole('tab', { name: 'Stops to ' + place, exact: true });
   await explorer.locator('[data-explorer-stop]').first().waitFor();
-  assert.equal(await options.getAttribute('open'), null);
+  assert.equal(
+    await towards('McKeesport').getAttribute('aria-selected'),
+    'true'
+  );
+  // Travel order, not A to Z, with the bus where it is between its stops.
+  await explorer.locator('[data-bus="4100"]').waitFor();
+  assert.deepEqual(await names(), [
+    'Bus 4100',
+    'Forbes at Campus',
+    'Fifth Avenue'
+  ]);
+  assert.match(
+    await explorer.locator('[data-bus="4100"]').innerText(),
+    /[23] min from the next stop/
+  );
   assert.match(
     await explorer.locator('[data-route-name]').innerText(),
     /McKeesport/
@@ -17,26 +39,14 @@ export async function rehearseRouteExplorer({ page, fixture, origin }) {
   await explorer
     .getByText('No stops match your search.', { exact: true })
     .waitFor();
-  assert.equal(
-    await explorer.locator('.route-explorer__nearest').isVisible(),
-    false
-  );
+  assert.equal(await nearest.count(), 0);
   await explorer.locator('[data-clear-stops]').click();
   assert.equal(await search.inputValue(), '');
   await search.fill('Forbes');
-  assert.match(
-    await explorer.locator('.route-explorer__nearest').innerText(),
-    /Forbes/
-  );
+  assert.match(await nearest.innerText(), /Forbes[\s\S]*Nearest to/);
 
-  await options.locator('summary').click();
-  await explorer
-    .getByRole('combobox', { name: 'Route direction' })
-    .selectOption('OUTBOUND');
+  await towards('Downtown').click();
   await explorer.locator('[data-explorer-stop="7117"]').waitFor();
-  await explorer
-    .getByRole('combobox', { name: 'Order stops' })
-    .selectOption('distance');
   const row = explorer
     .locator('[data-stops] > li')
     .filter({ has: page.locator('[data-explorer-stop="7117"]') });
@@ -83,17 +93,7 @@ export async function rehearseRouteExplorer({ page, fixture, origin }) {
     .waitFor();
   await explorer.locator('[data-explorer-stop="7117"]').waitFor();
   assert.equal(await search.inputValue(), 'Forbes');
-  assert.equal(
-    await explorer
-      .getByRole('combobox', { name: 'Route direction' })
-      .inputValue(),
-    'OUTBOUND'
-  );
-  assert.equal(
-    await explorer.getByRole('combobox', { name: 'Order stops' }).inputValue(),
-    'distance'
-  );
-  assert.notEqual(await options.getAttribute('open'), null);
+  assert.equal(await towards('Downtown').getAttribute('aria-selected'), 'true');
   assert.notEqual(await more.getAttribute('open'), null);
   assert.equal(
     await more
@@ -115,8 +115,13 @@ export async function rehearseRouteExplorer({ page, fixture, origin }) {
 
   // A successful empty response still needs a way to recover on a warm feed.
   await explorer.locator('[data-clear-stops]').click();
+  assert.deepEqual(
+    await names(),
+    ['Forbes at Campus', 'Fifth Avenue'],
+    'A bus going the other way does not belong on this line'
+  );
   fixture.events.emptyStopRoute = '61C';
-  await explorer.locator('[data-refresh-stops]').click();
+  await towards('McKeesport').click();
   await explorer
     .getByText('No stops available in this direction.', { exact: true })
     .waitFor();
@@ -131,5 +136,5 @@ export async function rehearseRouteExplorer({ page, fixture, origin }) {
     .locator('[data-explore-route]:visible, .route-explorer__trigger:visible')
     .first()
     .click();
-  await explorer.getByRole('tab', { name: 'Stops', exact: true }).click();
+  await towards('McKeesport').click();
 }

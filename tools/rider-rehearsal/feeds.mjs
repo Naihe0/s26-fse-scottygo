@@ -3,12 +3,14 @@ const route = {
   name: 'McKeesport',
   system: 'PRT',
   directions: ['INBOUND', 'OUTBOUND'],
+  destinations: { INBOUND: 'McKeesport', OUTBOUND: 'Downtown' },
   color: '#00ffff',
   activeStatus: true,
   operatingDays: [0, 1, 2, 3, 4, 5, 6]
 };
 const shuttle = {
   ...route,
+  destinations: undefined,
   id: 'CMU-1',
   color: '#86142b',
   name: 'Campus Shuttle',
@@ -179,8 +181,13 @@ export function apiFixture() {
                 heading: 0,
                 speed: 2,
                 direction: 'INBOUND',
-                currentStopId: stop.stopId,
-                currentStatus: 'IN_TRANSIT_TO'
+                destination: 'McKeesport',
+                // PRT buses never report a stop; estimates tell the next one.
+                nextStop: {
+                  stopId: stop.stopId,
+                  stopName: stop.stopName,
+                  arrivalTime: Date.now() + 170_000
+                }
               }
             ]
           : []

@@ -89,11 +89,36 @@ async function open() {
   explorer.open();
   await flush();
 }
-function direction(value: string) {
-  const select = explorer.querySelector('select')!;
-  select.value = value;
-  select.dispatchEvent(new Event('change', { bubbles: true }));
+const tab = (value: string) =>
+  explorer.querySelector<HTMLButtonElement>(
+    `[role="tab"][data-direction="${value}"]`
+  )!;
+const direction = (value: string) => tab(value).click();
+const tabNames = () =>
+  [...explorer.querySelectorAll('[role="tab"]')].map((item) =>
+    item.textContent!.trim()
+  );
+const listed = () =>
+  [...explorer.querySelectorAll('[data-stops] > li')].map(
+    (item) => item.querySelector('strong')!.textContent
+  );
+const nearest = () =>
+  explorer.querySelector<HTMLElement>('[data-stops] [data-nearest]');
+function search(text: string) {
+  const input = explorer.querySelector('input')!;
+  input.value = text;
+  input.dispatchEvent(new Event('input'));
 }
+/** A bus on its way to one of the listed stops. */
+const busTo = (
+  vid: string,
+  stopId: string,
+  seconds: number,
+  way: string | undefined = 'INBOUND'
+): IVehicle => ({
+  ...vehicle(vid, way),
+  nextStop: { stopId, arrivalTime: Date.now() + seconds * 1000 }
+});
 
 test('only exposes the trigger for a selected route and loads stops on demand', async () => {
   expect(explorer.hidden).toBe(true);
@@ -117,7 +142,7 @@ test('only exposes the trigger for a selected route and loads stops on demand', 
   expect(explorer.querySelector('h2')!.textContent).toBe('Route 61C');
 });
 
-test('deduplicates stop sets and sorts alphabetically without claiming a travel sequence', async () => {
+test('lists each stop once, in the order its buses reach them', async () => {
   getStops.mockResolvedValue([
     stop('s2', 'Zeta'),
     stop('s1', 'Alpha'),
@@ -125,13 +150,74 @@ test('deduplicates stop sets and sorts alphabetically without claiming a travel 
     stop('bad', 'Invalid', NaN)
   ]);
   await open();
+  expect(listed()).toEqual(['Zeta', 'Alpha']);
+  expect(explorer.querySelector('[data-stops]')!.tagName).toBe('OL');
+  expect(explorer.querySelector('[data-status]')!.textContent).toBe(
+    '2 stops in travel order'
+  );
+  search('Zeta');
+  expect(explorer.querySelector('[data-status]')!.textContent).toBe('1 stop');
   expect(
-    [...explorer.querySelectorAll('[data-stops] strong')].map(
-      (item) => item.textContent
+    explorer.querySelector('[data-stops]')!.hasAttribute('data-filtered')
+  ).toBe(true);
+});
+
+test('each direction is named by where its buses go, a loop is just its stops', async () => {
+  await open();
+  expect(tabNames()).toEqual(['Stops Inbound', 'Stops Outbound', 'Buses (0)']);
+  tab('OUTBOUND').focus();
+  state.setAvailableRoutes([
+    {
+      ...route(),
+      destinations: { INBOUND: 'Downtown', OUTBOUND: 'McKeesport' }
+    },
+    route('CMU-1', ['OUTBOUND'])
+  ]);
+  expect(tabNames()).toEqual([
+    'Stops to Downtown',
+    'Stops to McKeesport',
+    'Buses (0)'
+  ]);
+  expect(document.activeElement).toBe(tab('OUTBOUND'));
+  expect(
+    [...explorer.querySelectorAll('[data-bus-filter] option')].map(
+      (option) => option.textContent
     )
-  ).toEqual(['Alpha', 'Zeta']);
-  expect(explorer.textContent).toContain('not in travel order');
-  expect(explorer.querySelector('[data-status]')!.textContent).toBe('2 stops');
+  ).toEqual([
+    'All directions',
+    'To Downtown',
+    'To McKeesport',
+    'Other or unreported'
+  ]);
+  chooseRoute('CMU-1');
+  expect(tabNames()).toEqual(['Stops', 'Buses (0)']);
+});
+
+test('arrow keys, Home and End move through every tab', async () => {
+  await open();
+  const key = (name: string) =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: name, bubbles: true })
+    );
+  const selected = () =>
+    explorer.querySelector('[role="tab"][aria-selected="true"]');
+  const buses = explorer.querySelector('[data-view="buses"]');
+  tab('INBOUND').focus();
+  key('ArrowRight');
+  expect(selected()).toBe(tab('OUTBOUND'));
+  key('ArrowRight');
+  expect(selected()).toBe(buses);
+  key('ArrowRight');
+  expect(selected()).toBe(tab('INBOUND'));
+  key('End');
+  expect(selected()).toBe(buses);
+  key('Home');
+  expect(document.activeElement).toBe(tab('INBOUND'));
+  expect(
+    document
+      .getElementById(tab('INBOUND').getAttribute('aria-controls')!)!
+      .getAttribute('aria-labelledby')
+  ).toBe(tab('INBOUND').id);
 });
 
 test('searches by stop name and ID while maintaining input focus', async () => {
@@ -159,27 +245,20 @@ test('selecting a stop closes the explorer and calls the configured map action',
   explorer
     .querySelector<HTMLButtonElement>('[data-stops] [data-explorer-stop]')!
     .click();
-  expect(selectedStop).toHaveBeenCalledWith(stop('s1', 'Alpha', 40.441));
+  expect(selectedStop).toHaveBeenCalledWith(stop('s2', 'Zeta'));
   expect(explorer.querySelector('dialog')!.open).toBe(false);
 });
 
 test('switches between stops and buses without losing a typed stop or refetching', async () => {
   await open();
-  const stops = explorer.querySelector<HTMLButtonElement>(
-    '[data-view="stops"]'
-  )!;
   const buses = explorer.querySelector<HTMLButtonElement>(
     '[data-view="buses"]'
   )!;
-  const stopPanel = document.getElementById(
-    stops.getAttribute('aria-controls')!
-  )!;
-  const busPanel = document.getElementById(
-    buses.getAttribute('aria-controls')!
-  )!;
+  const [stopPanel, busPanel] = [tab('INBOUND'), buses].map(
+    (item) => document.getElementById(item.getAttribute('aria-controls')!)!
+  );
   const input = explorer.querySelector('input')!;
-  input.value = 'Zeta';
-  input.dispatchEvent(new Event('input'));
+  search('Zeta');
   expect(stopPanel.hidden).toBe(false);
   expect(busPanel.hidden).toBe(true);
   buses.click();
@@ -189,31 +268,147 @@ test('switches between stops and buses without losing a typed stop or refetching
   state.setActiveVehicles([vehicle()]);
   expect(buses.textContent).toContain('(1)');
   expect(busPanel.textContent).toContain('Bus 6001 · Inbound');
-  buses.dispatchEvent(
-    new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })
-  );
-  expect(document.activeElement).toBe(stops);
-  expect(stops.tabIndex).toBe(0);
+  direction('INBOUND');
+  expect(tab('INBOUND').tabIndex).toBe(0);
   expect(buses.tabIndex).toBe(-1);
+  expect(stopPanel.hidden).toBe(false);
   expect(input.value).toBe('Zeta');
-  expect(stopPanel.querySelectorAll('[data-stops] li')).toHaveLength(1);
+  expect(listed()).toEqual(['Zeta']);
   expect(getStops).toHaveBeenCalledTimes(1);
 });
 
-test('nearest boarding stop uses the selected direction and labels straight-line distance', async () => {
-  state.updateFilter('plannedLocationLabel', 'CMU Campus');
+test('marks the stop nearest to the rider where it is on the route', async () => {
   await open();
-  const nearest = explorer.querySelector<HTMLElement>(
-    '.route-explorer__nearest'
-  )!;
-  expect(nearest.hidden).toBe(false);
-  expect(nearest.textContent).toContain(
-    '0 m from CMU Campus · straight-line distance'
-  );
-  nearest.querySelector('button')!.click();
-  expect(selectedStop).toHaveBeenCalledWith(stop('s2', 'Zeta'));
+  expect(nearest()!.dataset.stopId).toBe('s2');
+  // Standing at the stop, a walking time would only add noise.
+  expect(nearest()!.textContent).toContain('Nearest to your start');
+  expect(nearest()!.textContent).not.toContain('min walk');
+  explorer.configure({
+    getOrigin: () => ({ lat: 40.445, lng: -79.94 }),
+    getOriginLabel: () => 'you',
+    onSelectStop: selectedStop
+  });
+  expect(explorer.querySelectorAll('[data-nearest]')).toHaveLength(1);
+  expect(nearest()!.dataset.stopId).toBe('s1');
+  expect(nearest()!.textContent).toContain('Nearest to you · ~7 min walk');
+  expect(listed()).toEqual(['Zeta', 'Alpha']);
+  nearest()!.querySelector('button')!.click();
+  expect(selectedStop).toHaveBeenCalledWith(stop('s1', 'Alpha', 40.441));
   explorer.configure({ getOrigin: () => null, onSelectStop: selectedStop });
-  expect(nearest.hidden).toBe(true);
+  expect(nearest()).toBeNull();
+  expect(explorer.querySelector('.route-explorer__nearest')).toBeNull();
+});
+
+test('opens where the rider is, with the stops before that a scroll away', async () => {
+  const place = (top: number) => ({ top, bottom: top + 60 }) as DOMRect;
+  const rects = jest
+    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockImplementation(function (this: HTMLElement) {
+      if (this.matches('.route-explorer__body')) return place(100);
+      return place(this.hasAttribute('data-nearest') ? 900 : 0);
+    });
+  try {
+    const body = explorer.querySelector<HTMLElement>('.route-explorer__body')!;
+    Object.defineProperty(body, 'clientHeight', { value: 300 });
+    await open();
+    expect(body.scrollTop).toBe(700);
+    // A moving rider changes the mark, never what the reader is looking at.
+    body.scrollTop = 40;
+    state.setActiveVehicles([]);
+    expect(body.scrollTop).toBe(40);
+    search('Alpha');
+    expect(body.scrollTop).toBe(0);
+  } finally {
+    rects.mockRestore();
+  }
+});
+
+test('puts each bus on the line, just before the stop it reaches next', async () => {
+  getStops.mockResolvedValue([
+    stop('a', 'First'),
+    stop('b', 'Second'),
+    stop('c', 'Third')
+  ]);
+  await open();
+  state.setActiveVehicles([
+    busTo('far', 'b', 170),
+    busTo('near', 'b', 50),
+    busTo('due', 'c', -10),
+    busTo('gone', 'c', -90),
+    busTo('other-way', 'a', 50, 'OUTBOUND'),
+    busTo('elsewhere', 'z', 50),
+    vehicle('silent')
+  ]);
+  expect(listed()).toEqual([
+    'First',
+    'Bus far',
+    'Bus near',
+    'Second',
+    'Bus due',
+    'Third'
+  ]);
+  const row = (vid: string) =>
+    explorer.querySelector<HTMLElement>(`[data-bus="${vid}"]`)!;
+  expect(row('near').textContent).toBe('Bus near 1 min from the next stop');
+  expect(row('due').textContent).toBe('Bus due now at the next stop');
+
+  // The same bus moves on: its row, and the focus on it, go along.
+  const button = row('near').querySelector('button')!;
+  button.focus();
+  state.setActiveVehicles([busTo('near', 'c', 100)]);
+  expect(listed()).toEqual(['First', 'Second', 'Bus near', 'Third']);
+  expect(row('near').querySelector('button')).toBe(button);
+  expect(document.activeElement).toBe(button);
+  // Once it has left the route, the stop it was heading for takes over.
+  state.setActiveVehicles([]);
+  expect(document.activeElement).toBe(
+    explorer.querySelector('[data-explorer-stop="c"]')
+  );
+
+  state.setActiveVehicles([busTo('near', 'c', 100)]);
+  search('Second');
+  expect(listed()).toEqual(['Second']);
+  search('');
+  const selected = jest.fn();
+  explorer.addEventListener('selectBus', selected);
+  row('near').querySelector('button')!.click();
+  expect(selected.mock.calls[0][0].detail).toEqual({
+    vid: 'near',
+    routeId: '61C'
+  });
+  expect(explorer.querySelector('dialog')!.open).toBe(false);
+});
+
+test('a bus that appears above does not push the stop being read away', async () => {
+  await open();
+  const body = explorer.querySelector<HTMLElement>('.route-explorer__body')!;
+  body.scrollTop = 80;
+  const rects = jest
+    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockImplementation(function (this: HTMLElement) {
+      if (this.matches('.route-explorer__body')) return { top: 0 } as DOMRect;
+      const rows = [...explorer.querySelectorAll('[data-stops] > li')];
+      const top = rows.indexOf(this) * 50 - 60;
+      return { top, bottom: top + 50 } as DOMRect;
+    });
+  try {
+    state.setActiveVehicles([busTo('6001', 's2', 90)]);
+    expect(listed()).toEqual(['Bus 6001', 'Zeta', 'Alpha']);
+    expect(body.scrollTop).toBe(130);
+  } finally {
+    rects.mockRestore();
+  }
+});
+
+test('a shuttle loop shows its buses although they report no direction', async () => {
+  chooseRoute('CMU-1');
+  explorer.open();
+  await flush();
+  const shuttle = busTo('S-7', 's1', 60, undefined);
+  state.setActiveVehicles([
+    { ...shuttle, routeId: 'CMU-1', direction: undefined }
+  ]);
+  expect(listed()).toEqual(['Zeta', 'Bus S-7', 'Alpha']);
 });
 
 test('stop direction changes refetch stop sets while bus lists continue to respect map visibility', async () => {
@@ -256,7 +451,7 @@ test('single-direction loop routes avoid a meaningless direction switch', async 
   chooseRoute('CMU-1');
   explorer.open();
   await flush();
-  expect(explorer.querySelector('select')!.disabled).toBe(true);
+  expect(explorer.querySelectorAll('[data-direction]')).toHaveLength(1);
   expect(getStops).toHaveBeenCalledWith(
     'CMU-1',
     'OUTBOUND',
@@ -270,20 +465,20 @@ test('late route metadata repairs restored loop direction and title without reop
   explorer.open();
   await flush();
   expect(explorer.querySelector('h2')!.textContent).toBe('CMU-1');
-  expect(explorer.querySelector('select')!.value).toBe('INBOUND');
+  expect(tab('INBOUND').getAttribute('aria-selected')).toBe('true');
   state.setAvailableRoutes([
     { ...route('CMU-1', ['OUTBOUND']), system: 'CMU', name: 'West Loop' }
   ]);
   await flush();
   expect(explorer.querySelector('h2')!.textContent).toBe('West Loop');
-  expect(explorer.querySelector('select')!.value).toBe('OUTBOUND');
-  expect(explorer.querySelector('select')!.disabled).toBe(true);
+  expect(tab('INBOUND')).toBeNull();
+  expect(tab('OUTBOUND').getAttribute('aria-selected')).toBe('true');
   expect(getStops).toHaveBeenLastCalledWith(
     'CMU-1',
     'OUTBOUND',
     expect.any(AbortSignal)
   );
-  const option = explorer.querySelector('option');
+  const only = tab('OUTBOUND');
   const calls = getStops.mock.calls.length;
   state.setActiveVehicles([]);
   state.setAvailableRoutes([
@@ -293,7 +488,7 @@ test('late route metadata repairs restored loop direction and title without reop
       name: 'Updated West Loop'
     }
   ]);
-  expect(explorer.querySelector('option')).toBe(option);
+  expect(tab('OUTBOUND')).toBe(only);
   expect(explorer.querySelector('h2')!.textContent).toBe('Updated West Loop');
   expect(getStops).toHaveBeenCalledTimes(calls);
 });
@@ -307,7 +502,7 @@ test('metadata updates retain a valid rider-selected stop direction and input fo
   input.value = 'Alpha';
   input.focus();
   state.setAvailableRoutes([route('61C', ['OUTBOUND', 'INBOUND'])]);
-  expect(explorer.querySelector('select')!.value).toBe('OUTBOUND');
+  expect(tab('OUTBOUND').getAttribute('aria-selected')).toBe('true');
   expect(document.activeElement).toBe(input);
   expect(input.value).toBe('Alpha');
   expect(getStops).toHaveBeenCalledTimes(calls);
@@ -391,24 +586,21 @@ test('bus rows use reported timestamps, keep delayed buses, and dispatch the sel
   expect(explorer.querySelector('dialog')!.open).toBe(false);
 });
 
-test('finds a transfer on the correct platform and ranks stops by distance', async () => {
+test('names the transfers of each stop and finds a stop by one of them', async () => {
+  const ids = ['P1', '71A', '61C', '28X', '61A', '61B', '69'];
   getStops.mockResolvedValue([
     { ...stop('far', 'Alpha', 40.442), routes: ['61C'] },
-    { ...stop('near', 'Zulu'), routes: ['61C', '71A'] }
+    { ...stop('near', 'Zulu'), routes: ids }
   ]);
   await open();
-  const sort = explorer.querySelector<HTMLSelectElement>(
-    '[data-stop-sort] select'
-  )!;
-  sort.value = 'distance';
-  sort.dispatchEvent(new Event('change'));
-  expect(
-    explorer.querySelector('[data-stops] [data-explorer-stop]')?.textContent
-  ).toContain('ZuluStop near · 0 mTransfer to 71A');
-  const input = explorer.querySelector('input')!;
-  input.value = '71a';
-  input.dispatchEvent(new Event('input'));
-  expect(explorer.querySelectorAll('[data-stops] li')).toHaveLength(1);
+  const detail = (id: string) =>
+    explorer.querySelector(`[data-explorer-stop="${id}"] span`)!.textContent;
+  expect(detail('far')).toBe('Stop far');
+  expect(detail('near')).toBe(
+    'Stop near · Transfer to 28X, 61A, 61B, 69\u00a0+2'
+  );
+  search('71a');
+  expect(listed()).toEqual(['Zulu']);
   explorer
     .querySelector<HTMLButtonElement>('[data-stops] [data-explorer-stop]')!
     .click();
@@ -486,14 +678,12 @@ test('vehicle refresh preserves a focused bus row and uses the current route aft
   });
 });
 
-test('regular bus refresh keeps keyboard focus on the nearest boarding action', async () => {
+test('regular bus refresh keeps keyboard focus on the nearest stop', async () => {
   await open();
-  const nearestButton = explorer.querySelector<HTMLButtonElement>(
-    '.route-explorer__nearest button'
-  )!;
-  nearestButton.focus();
-  state.setActiveVehicles([vehicle()]);
-  expect(document.activeElement).toBe(nearestButton);
+  const button = nearest()!.querySelector('button')!;
+  button.focus();
+  state.setActiveVehicles([busTo('6001', 's2', 90)]);
+  expect(document.activeElement).toBe(button);
 });
 
 test('Escape closes and returns focus, while clearing a route dismisses without hidden focus', async () => {
@@ -539,19 +729,15 @@ test('detaching cancels pending renders and disconnects state listeners', async 
   expect(explorer.querySelector('h2')!.textContent).toBe('Route 61C');
 });
 
-test('stop search is immediately available while secondary options start collapsed and the published route name is shown', async () => {
+test('the published route name is shown under the title', async () => {
   state.setAvailableRoutes([{ ...route(), name: 'MCKEESPORT-HOMESTEAD' }]);
   await open();
-  const options = explorer.querySelector<HTMLDetailsElement>(
-    '[data-stop-options]'
-  )!;
-  expect(options.open).toBe(false);
-  expect(options.contains(explorer.querySelector('input'))).toBe(false);
-  expect(options.contains(explorer.querySelector('[data-refresh-stops]'))).toBe(
-    true
-  );
-  expect(explorer.querySelector('[data-route-name]')!.textContent).toContain(
+  expect(explorer.querySelector('[data-route-name]')!.textContent).toBe(
     'MCKEESPORT-HOMESTEAD'
+  );
+  state.setAvailableRoutes([{ ...route(), name: '' }]);
+  expect(explorer.querySelector<HTMLElement>('[data-route-name]')!.hidden).toBe(
+    true
   );
 });
 
@@ -560,34 +746,30 @@ test('nearest matching stop follows search and Clear restores all stops with sea
   const input = explorer.querySelector<HTMLInputElement>(
     '[aria-label="Search route stops"]'
   )!;
-  const nearest = explorer.querySelector<HTMLElement>(
-    '.route-explorer__nearest'
-  )!;
-  input.value = 'Alpha';
-  input.dispatchEvent(new Event('input'));
-  expect(nearest.textContent).toContain('Nearest matching stop');
-  expect(nearest.querySelector('button')!.textContent).toContain('Alpha');
-  expect(nearest.textContent).not.toContain('Zeta');
-  input.value = 'No matching platform';
-  input.dispatchEvent(new Event('input'));
-  expect(nearest.hidden).toBe(true);
+  search('Alpha');
+  expect(nearest()!.textContent).toContain('Alpha');
+  search('No matching platform');
+  expect(nearest()).toBeNull();
+  expect(
+    explorer.querySelector<HTMLElement>('[data-stops] ~ [data-overview]')!
+      .hidden
+  ).toBe(true);
   explorer.querySelector<HTMLButtonElement>('[data-clear-stops]')!.click();
   expect(input.value).toBe('');
   expect(document.activeElement).toBe(input);
   expect(explorer.querySelectorAll('[data-explorer-stop]')).toHaveLength(2);
-  expect(nearest.hidden).toBe(false);
+  expect(nearest()!.textContent).toContain('Zeta');
 });
 
-test('nearest boarding uses the supplied default-area label rather than claiming GPS', async () => {
+test('nearest boarding uses the supplied place rather than claiming GPS', async () => {
   explorer.configure({
     getOrigin: () => ({ lat: 40.44, lng: -79.94 }),
-    getOriginLabel: () => 'CMU Campus · default area',
+    getOriginLabel: () => 'CMU Campus',
     onSelectStop: selectedStop
   });
   await open();
-  const text = explorer.querySelector('.route-explorer__nearest')!.textContent;
-  expect(text).toContain('CMU Campus · default area');
-  expect(text).not.toContain('your location');
+  expect(nearest()!.textContent).toContain('Nearest to CMU Campus');
+  expect(nearest()!.textContent).not.toContain('you');
 });
 
 test('a healthy empty single-direction route can be refreshed when stops become available', async () => {
@@ -598,7 +780,6 @@ test('a healthy empty single-direction route can be refreshed when stops become 
   explorer.open();
   await flush();
   expect(explorer.querySelectorAll('[data-explorer-stop]')).toHaveLength(0);
-  expect(explorer.querySelector('select')!.disabled).toBe(true);
   const refresh = explorer.querySelector<HTMLButtonElement>(
     '[data-refresh-empty]'
   )!;
@@ -633,14 +814,14 @@ test('platform More actions save and share in place without opening its arrivals
   expect(document.activeElement).toBe(save);
   details.querySelector<HTMLButtonElement>('[data-explorer-share]')!.click();
   await flush();
-  expect(writeText).toHaveBeenCalledWith('http://localhost/#/map?stop=s1');
+  expect(writeText).toHaveBeenCalledWith('http://localhost/#/map?stop=s2');
   expect(selectedStop).not.toHaveBeenCalled();
   expect(explorer.querySelector('dialog')!.open).toBe(true);
   save.click();
   expect(save.getAttribute('aria-pressed')).toBe('false');
 });
 
-test('exploring a connecting route and Back restore the original query, direction, order and scroll', async () => {
+test('exploring a connecting route and Back restore the original query, direction and scroll', async () => {
   const platform = {
     ...stop('transfer', 'Alpha junction'),
     routes: ['61C', '61D']
@@ -654,15 +835,6 @@ test('exploring a connecting route and Back restore the original query, directio
   )!;
   input.value = 'Alpha';
   input.dispatchEvent(new Event('input'));
-  const options = explorer.querySelector<HTMLDetailsElement>(
-    '[data-stop-options]'
-  )!;
-  options.open = true;
-  const order = explorer.querySelector<HTMLSelectElement>(
-    '[data-stop-sort] select'
-  )!;
-  order.value = 'distance';
-  order.dispatchEvent(new Event('change'));
   const body = explorer.querySelector<HTMLElement>('.route-explorer__body')!;
   body.scrollTop = 137;
   explorer
@@ -678,9 +850,7 @@ test('exploring a connecting route and Back restore the original query, directio
   await flush();
   expect(state.getState().selectedRouteId).toBe('61C');
   expect(input.value).toBe('Alpha');
-  expect(explorer.querySelector('select')!.value).toBe('OUTBOUND');
-  expect(order.value).toBe('distance');
-  expect(options.open).toBe(true);
+  expect(tab('OUTBOUND').getAttribute('aria-selected')).toBe('true');
   expect(body.scrollTop).toBe(137);
   expect(selectedStop).not.toHaveBeenCalled();
   expect(explorer.querySelector('dialog')!.open).toBe(true);
