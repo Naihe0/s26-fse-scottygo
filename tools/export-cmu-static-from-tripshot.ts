@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join, resolve } from 'path';
 import { parse } from 'csv-parse/sync';
+import { decodePolyline } from '../common/polyline';
 import {
-  decodePolyline,
   isTsViaStop,
   TRIPSHOT_BASE_URL,
   type TripshotRouteResponse
