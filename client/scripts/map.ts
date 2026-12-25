@@ -206,14 +206,22 @@ async function getMapConfig(): Promise<IConfig | null> {
 // Document-ready event handler
 document.addEventListener('DOMContentLoaded', async function (e: Event) {
   e.preventDefault();
+  // On a slow connection every wait counts: start what needs no answer from
+  // another request at once.
+  const loadingConfig = getMapConfig();
+  filterController.preload();
+  const savedName = getToken() ? getUsername() : null;
   // The map is public. An ended session continues as a guest; account
   // actions offer sign-in when a rider reaches them.
-  const session = await authService.checkSession();
+  const [session, account] = await Promise.all([
+    authService.checkSession(),
+    savedName ? authService.getCurrentUserAccount(savedName) : null
+  ]);
   const signedIn = session === 'signedIn';
   if (session === 'ended')
     showToast('Your session ended. Sign in again to use saved routes and reports.');
 
-  const username = signedIn ? getUsername() : null;
+  const userAccount = signedIn ? account : null;
   const pageAccountId = getSessionUserId(getToken());
   window.addEventListener('storage', (event) => {
     if ((event.key === 'token' || event.key === null) &&
@@ -223,20 +231,18 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
       window.location.reload();
     }
   });
-  const userAccount = username
-    ? await authService.getCurrentUserAccount(username)
-    : null;
   const isAdminUser = userAccount?.privilegeLevel === 'Administrator';
 
   // Initialize map via provider abstraction
-  const config = await getMapConfig();
+  const config = await loadingConfig;
+  const container = document.getElementById('map') as HTMLElement;
   if (config) {
-    const container = document.getElementById('map') as HTMLElement;
 
     try {
       await mapProvider.initialize(container, config);
     } catch (error) {
       console.error('Failed to initialize Google Maps:', error);
+      container.classList.add('map-unavailable');
       showModal(
         'Map Unavailable',
         'Unable to load Google Maps. Please check your internet connection and try again.'
@@ -446,11 +452,11 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
       }
     });
 
-    // Initialize filter controller (fetches and renders routes)
-    await filterController.initialize(false);
-
-    // Sync subscription state from server so bell icons are accurate
-    await authService.syncSubscriptionsFromServer();
+    await Promise.all([
+      filterController.initialize(false),
+      // Bells show which routes the rider saved.
+      authService.syncSubscriptionsFromServer()
+    ]);
 
     // Setup event listeners for filter panels
     setupMapEventListeners();
@@ -499,6 +505,7 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
     }
   } else {
     console.error('Map could not be initialized: config unavailable');
+    container.classList.add('map-unavailable');
     showModal(
       'Map Configuration Error',
       'Map configuration is unavailable. Please check your internet connection and try again.'

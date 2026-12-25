@@ -69,6 +69,7 @@ const mockMap = {
 };
 let mockSelectedStop = false;
 const mockFilter = {
+  preload: jest.fn(),
   initialize: jest.fn(async () => undefined),
   setRouteSelectorCallback: jest.fn(),
   setUserLocation: jest.fn(),

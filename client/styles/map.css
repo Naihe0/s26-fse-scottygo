@@ -92,6 +92,34 @@ app-header {
   touch-action: none;
 }
 
+/* On a slow connection the map takes seconds to arrive. */
+#map:not(.map-ready) {
+  background: #e8e6e1;
+}
+
+#map:not(.map-ready)::after {
+  content: 'Loading the map…';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  color: #5b5f66;
+  font-size: 15px;
+  pointer-events: none;
+  animation: map-loading 0.3s 0.6s both;
+}
+
+#map.map-unavailable::after {
+  content: 'The map could not be loaded.';
+}
+
+@keyframes map-loading {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Hide Google Maps native controls — all are disabled via API options but the
    rotate control can still inject itself via gm-control-active */
 #map .gm-control-active {

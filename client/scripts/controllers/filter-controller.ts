@@ -12,6 +12,7 @@ import type {
   IRoute,
   IStop,
   IPattern,
+  IBulkTransitData,
   INearbyStop,
   IRouteSchedule
 } from '../../../common/transit.interface';
@@ -66,6 +67,7 @@ export class FilterController {
   private stopCache = new Map<string, IStop[]>();
   /** Whether bulk data has been loaded */
   private bulkLoaded = false;
+  private earlyBulk?: Promise<IBulkTransitData | null>;
   private allRoutesCache = new Map<string, IRoute>();
   private viewRevision = 0;
   private viewRendering = false;
@@ -201,6 +203,11 @@ export class FilterController {
     this.routeSelectorUpdateCallback(routeOptions);
   }
 
+  /** Start the large download early, while the map itself still loads. */
+  preload(): void {
+    this.earlyBulk ??= transitApiService.getBulkData();
+  }
+
   /**
    * Initialize - load all transit data from the bulk endpoint in one call
    */
@@ -286,7 +293,9 @@ export class FilterController {
     isCurrent: () => boolean = () => true,
     signal?: AbortSignal
   ): Promise<IRoute[]> {
-    const bulk = await transitApiService.getBulkData(signal);
+    const download = this.earlyBulk ?? transitApiService.getBulkData(signal);
+    this.earlyBulk = undefined;
+    const bulk = await download;
     if (!isCurrent()) return [];
     if (!bulk) {
       console.warn('Bulk endpoint failed, falling back to /transit/routes');
@@ -1620,11 +1629,23 @@ export class FilterController {
       if (state.selectedTime) return await this.applyDateTimeFilter(isCurrent);
       if (state.selectedRouteId)
         return await this.applyRouteFilter(state.selectedRouteId, isCurrent);
-      const rendered = await this.renderFilteredRoutes(isCurrent);
-      return (await this.showNearbyStops(position, isCurrent)) && rendered;
+      return await this.renderNearbyView(position, isCurrent);
     } finally {
       if (revision === this.viewRevision) this.viewRendering = false;
     }
+  }
+
+  /**
+   * The view without a selected route: the routes that stop near `position`,
+   * or all routes when none does or the lookup failed.
+   */
+  private async renderNearbyView(
+    position: ILatLng,
+    isCurrent: () => boolean
+  ): Promise<boolean> {
+    const found = await this.showNearbyStops(position, isCurrent);
+    if (this.nearbyStopsActive || !isCurrent()) return found;
+    return (await this.renderFilteredRoutes(isCurrent)) && found;
   }
 
   /**
@@ -1840,9 +1861,7 @@ export class FilterController {
           isCurrent
         );
       } else if (position) {
-        const routesRendered = await this.renderFilteredRoutes(isCurrent);
-        restored =
-          (await this.showNearbyStops(position, isCurrent)) && routesRendered;
+        restored = await this.renderNearbyView(position, isCurrent);
       }
     }
     if (isCurrent() && restored) this.transitRecoveryPending = false;

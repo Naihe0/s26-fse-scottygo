@@ -122,6 +122,8 @@ export class GoogleMapProvider implements IMapProvider {
         position: google.maps.ControlPosition.RIGHT_BOTTOM
       }
     });
+    // The page says that the map is loading until it can be used.
+    this.map.addListener('idle', () => container.classList.add('map-ready'));
     this.map.addListener('click', (event: google.maps.MapMouseEvent) => {
       if (!event.latLng) return;
       const position = { lat: event.latLng.lat(), lng: event.latLng.lng() };
@@ -538,7 +540,8 @@ export class GoogleMapProvider implements IMapProvider {
         return;
       }
       const script = document.createElement('script');
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=places`;
+      // Place search and walking directions load their libraries when used.
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}`;
       script.async = true;
       script.onload = () => resolve();
       script.onerror = () =>

@@ -258,6 +258,40 @@ describe('Transit readiness recovery', () => {
     expect(api.getBulkData).toHaveBeenCalledTimes(2);
   });
 
+  test('starts the download early and does not repeat it', async () => {
+    api.getBulkData.mockReset().mockResolvedValue(warmBulk);
+    controller.preload();
+    controller.preload();
+    expect(api.getBulkData).toHaveBeenCalledTimes(1);
+    await controller.initialize(false);
+    expect(api.getBulkData).toHaveBeenCalledTimes(1);
+    expect(mockState.availableRoutes).toEqual([route]);
+  });
+
+  test('draws only the routes with a stop near the rider, or all when none is', async () => {
+    const far = { ...route, id: '19L', name: 'Route 19L' };
+    api.getBulkData.mockReset().mockResolvedValue({
+      ...warmBulk,
+      routes: [route, far],
+      patterns: { [route.id]: geometry, [far.id]: geometry }
+    });
+    await controller.initialize(false);
+    const drawn = () =>
+      mockRenderer.renderRouteGeometry.mock.calls.map(([id]) => id);
+    expect(await controller.restoreView(position, () => true)).toBe(true);
+    expect(drawn()).toEqual([route.id]);
+
+    mockRenderer.renderRouteGeometry.mockClear();
+    api.getNearbyStops.mockResolvedValue({ ...nearby, stops: [] });
+    expect(await controller.restoreView(position, () => true)).toBe(true);
+    expect(drawn()).toEqual([route.id, far.id]);
+
+    mockRenderer.renderRouteGeometry.mockClear();
+    api.getNearbyStops.mockResolvedValue(null);
+    expect(await controller.restoreView(position, () => true)).toBe(false);
+    expect(drawn()).toEqual([route.id, far.id]);
+  });
+
   test('keeps the warming banner through unsuccessful bulk retries', async () => {
     api.getBulkData.mockResolvedValue(coldBulk);
     await coldStart();
