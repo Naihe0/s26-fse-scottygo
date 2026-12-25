@@ -1,4 +1,18 @@
-import { describeRiderTime } from '../../client/scripts/utils/rider-time';
+import {
+  clockLabel,
+  describeRiderTime
+} from '../../client/scripts/utils/rider-time';
+
+test.each([
+  ['03:58', '3:58 AM'],
+  ['12:05', '12:05 PM'],
+  ['00:35', '12:35 AM'],
+  ['23:30', '11:30 PM'],
+  ['25:49', '1:49 AM'],
+  ['Varies', 'Varies']
+])('reads the timetable time %s as %s', (time, label) => {
+  expect(clockLabel(time)).toBe(label);
+});
 
 const now = Date.parse('2026-11-06T12:00:00Z');
 test.each([

@@ -24,6 +24,13 @@ const exactTime = new Intl.DateTimeFormat('en-US', {
   timeZoneName: 'short'
 });
 
+/** A timetable's "15:05" as riders read every other time here: "3:05 PM". */
+export function clockLabel(time: string): string {
+  const [, hour, minute] = /^(\d{1,2}):(\d{2})$/.exec(time) ?? [];
+  if (!hour) return time;
+  return `${Number(hour) % 12 || 12}:${minute} ${Number(hour) % 24 < 12 ? 'AM' : 'PM'}`;
+}
+
 /** Short recent ages and calendar dates for older events; exact times use the transit system's zone. */
 export function describeRiderTime(
   timestamp: string,

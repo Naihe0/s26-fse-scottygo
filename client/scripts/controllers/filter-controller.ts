@@ -37,7 +37,8 @@ import '../components/route-bell';
 import type { IRouteBellElement } from '../components/route-bell';
 import type { RouteDepartures } from '../components/route-departures';
 import { TRACKING_SUMMARY } from '../components/live-tracking-status';
-import { shortRouteLabel } from '../utils/route-display';
+import { clockLabel } from '../utils/rider-time';
+import { getDirectionLabel, shortRouteLabel } from '../utils/route-display';
 import { readNotice } from '../utils/service-notice';
 import { VehicleTracker } from '../trackers/vehicle-tracker';
 import { DirectionsController } from './directions-controller';
@@ -1280,14 +1281,22 @@ export class FilterController {
    * Build service-hour section for each route direction.
    */
   private buildRouteInfoHoursSection(schedule: IRouteSchedule): string {
+    const route = this.findAvailableRoute(
+      schedule.routeId,
+      this.getCurrentState()
+    );
     const hoursMarkup = schedule.directions
       .map((directionSchedule) => {
-        const direction = escapeHtml(directionSchedule.direction);
-        const firstTrip = escapeHtml(directionSchedule.firstTrip);
-        const lastTrip = escapeHtml(directionSchedule.lastTrip);
-        const headsign = directionSchedule.headsign
-          ? `<span class="route-info__headsign">${escapeHtml(directionSchedule.headsign)}</span>`
-          : '';
+        const direction = escapeHtml(
+          getDirectionLabel(directionSchedule.direction, route)
+        );
+        const firstTrip = escapeHtml(clockLabel(directionSchedule.firstTrip));
+        const lastTrip = escapeHtml(clockLabel(directionSchedule.lastTrip));
+        const named = route?.destinations?.[directionSchedule.direction];
+        const headsign =
+          directionSchedule.headsign && !named
+            ? `<span class="route-info__headsign">${escapeHtml(directionSchedule.headsign)}</span>`
+            : '';
         return [
           '<div class="route-info__hours">',
           `<div class="route-info__dir-row"><span class="route-info__dir">${direction}</span>${headsign}</div>`,

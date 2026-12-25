@@ -197,3 +197,56 @@ test('switching routes: a card opened before the selection syncs stays open', as
   );
   expect(chip()).toBeNull();
 });
+
+test('notices and service hours use the names riders see on the buses', async () => {
+  mockState = {
+    ...mockState,
+    availableRoutes: [
+      {
+        ...route,
+        destinations: { INBOUND: 'Downtown', OUTBOUND: 'McKeesport' }
+      }
+    ]
+  };
+  jest.mocked(transitApiService.getRouteSchedule).mockResolvedValue({
+    routeId: '61C',
+    routeName: 'McKeesport',
+    system: 'PRT',
+    operatingDays: [1, 2, 3, 4, 5],
+    directions: [
+      {
+        direction: 'INBOUND',
+        firstTrip: '03:58',
+        lastTrip: '01:49',
+        headsign: 'Downtown'
+      }
+    ],
+    alerts: [
+      {
+        id: 'os',
+        headerText: '61C OS',
+        descriptionText: 'IB:\n9:34p - 9:59p',
+        routeIds: ['61C'],
+        activePeriods: []
+      },
+      {
+        id: 'markup',
+        headerText: '<img src=x>',
+        descriptionText: '',
+        routeIds: ['61C'],
+        activePeriods: []
+      }
+    ],
+    detours: []
+  });
+  await controller.showRouteInfoPopup(route.id);
+  const alerts = [...card()!.querySelectorAll('.route-info__alert')];
+  expect(alerts.map((alert) => alert.textContent)).toEqual([
+    '1 trip not running To Downtown 9:34 – 9:59 PM',
+    '<img src=x>'
+  ]);
+  expect(card()!.querySelector('img')).toBeNull();
+  expect(card()!.querySelector('.route-info__hours')!.textContent).toBe(
+    'To Downtown3:58 AM – 1:49 AM'
+  );
+});
