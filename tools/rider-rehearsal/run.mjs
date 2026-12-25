@@ -27,6 +27,7 @@ import { openFromMenu, zoomMap } from './map-menus.mjs';
 import { rehearseDepartureWatch } from './departure-watch.mjs';
 import { rehearsePopupPreferences } from './subscriptions.mjs';
 import { rehearseRouteExplorer } from './route-explorer.mjs';
+import { rehearseRouteCard } from './route-card.mjs';
 import { recordEvidence } from './evidence.mjs';
 
 const require = createRequire(import.meta.url);
@@ -651,6 +652,10 @@ try {
       /Forbes/
     );
   });
+  await step('UC05-A5 See when a route next leaves near here', async () => {
+    await go('/#/map');
+    await rehearseRouteCard({ page });
+  });
   await step('UC09 Explore route stops and choose a matching bus', async () => {
     await go('/#/map?r=61C');
     await inExplore('.route-explorer__trigger');
@@ -803,6 +808,20 @@ try {
     await click('#sheet-close');
     assert.equal(await page.locator('.card-bell').count(), 2);
     await rehearsePopupPreferences({ page, context, origin, socket });
+  });
+  await step('UC16-A7 Find the alerts that concern the rider', async () => {
+    await go('/notifications');
+    const parts = page.locator('.notif-part');
+    await parts.nth(1).waitFor();
+    assert.match(
+      await parts.first().innerText(),
+      /^Your routes[\s\S]*Forbes stop relocated/
+    );
+    // "28X OS / IB: 5:06-6:19" in the agency's own words.
+    assert.match(
+      await parts.nth(1).innerText(),
+      /^Other updates[\s\S]*28X[\s\S]*1 trip not running[\s\S]*Inbound 5:06 – 6:19/
+    );
   });
   await step('UC16 Filter and read a service alert', async () => {
     await go('/notifications');

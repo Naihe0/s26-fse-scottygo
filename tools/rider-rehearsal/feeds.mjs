@@ -289,6 +289,13 @@ export function apiFixture() {
           routeIds: ['CMU-1'],
           effect: 'DETOUR',
           activePeriods: [{ start: iso(120), end: '' }]
+        },
+        {
+          id: 'missing-trip',
+          headerText: '28X OS',
+          descriptionText: '28X OS\n\nIB:\n5:06-6:19',
+          routeIds: ['28X'],
+          activePeriods: []
         }
       ]);
     if (p === '/notifications/notifications')

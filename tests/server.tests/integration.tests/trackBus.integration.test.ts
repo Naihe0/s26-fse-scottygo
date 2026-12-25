@@ -224,7 +224,7 @@ jest.mock('../../../server/services/trip-updates.service', () => ({
     stop: jest.fn(),
     getNextStop: jest.fn((tripId: string) =>
       tripId === 'trip-001'
-        ? { stopId: '20930', time: 1_800_000_000_000 }
+        ? { stopId: '20930', arrivalTime: 1_800_000_000_000 }
         : undefined
     ),
     getPredictions: jest.fn().mockReturnValue([]),
