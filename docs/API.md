@@ -102,13 +102,13 @@ Transit and diagnostic endpoints are currently public. They read cached provider
 
 | Method and path | Parameters / body | Success name and payload |
 | --- | --- | --- |
-| `GET /transit/bulk` | None | `BulkDataRetrieved`: `{routes, patterns, stops}`. Patterns keyed by route ID; stops keyed by `routeId:DIRECTION`. |
+| `GET /transit/bulk` | Optional `format=compact` | `BulkDataRetrieved`: `{routes, patterns, stops}`. Patterns keyed by route ID; stops keyed by `routeId:DIRECTION`, in travel order. The map asks for the [compact form](#static-map-delivery). |
 | `GET /transit/routes` | Optional `system=PRT` or `CMU`; omitted means both | `RoutesRetrieved`: `IRoute[]`. |
 | `POST /transit/routes/available` | `{date: "YYYY-MM-DD", time?: "HH:MM"}` | `RoutesRetrieved`: scheduled PRT routes from GTFS. This endpoint does not add CMU routes. |
 | `GET /transit/routes/:id` | Route ID | `PathGenerated`: `IPattern[]`. |
 | `GET /transit/routes/:routeId/schedule` | Route ID | `RouteScheduleRetrieved`: `IRouteSchedule`. |
 | `GET /transit/vehicles/:routeId` | Route ID | `VehiclesLocated`: measured `IVehicle[]`, with top-level `feed` health; an inactive/unknown route can return an empty list. |
-| `GET /transit/stops/:routeId` | Required `dir=INBOUND` or `OUTBOUND`, case-normalized | `StopsRetrieved`: `IStop[]`. PRT stops resolved from the loaded GTFS index include the IDs of routes serving that exact stop in `routes`. Clients accept omitted connection data. |
+| `GET /transit/stops/:routeId` | Required `dir=INBOUND` or `OUTBOUND`, case-normalized | `StopsRetrieved`: `IStop[]` in travel order. PRT stops resolved from the loaded GTFS index include the IDs of routes serving that exact stop in `routes`. Clients accept omitted connection data. |
 | `GET /transit/stops/nearbystops` | See nearby-stop parameters below | `NearbyStopsRetrieved`: `INearbyStopsPayload`. |
 | `GET /transit/stops/:stopId/predictions` | Optional exact `routeId` filter | `PredictionsRetrieved`: `IPrediction[]`. The same response includes `metadata.provider` (PRT or CMU), `metadata.state` (ready, warming or unavailable) and nullable `metadata.lastFetched` (ISO timestamp). During an outage, the array can contain cached estimates. |
 | `GET /transit/detours/:routeId` | Route ID | `DetoursRetrieved`: `IDetour[]`. |
@@ -118,7 +118,15 @@ Missing route geometry/schedule returns 404 `RouteNotFound`; no stops for a requ
 
 ### Static map delivery
 
-`GET /transit/bulk` supports gzip and uncompressed JSON. Both carry the same weak `ETag` and `Vary: Accept-Encoding`. A populated response uses `Cache-Control: public, no-cache`, so caches can store it and must revalidate before reuse. A matching `If-None-Match` can return 304 with no body. Browsers normally handle this exchange and return the saved 200 representation to application code. A changed route color, pattern or stop changes the validator. An empty warming response uses `no-store`. Excluding both supported encodings returns 406.
+`GET /transit/bulk?format=compact` returns the same map data in the form the map downloads: `{routes, patterns, stops, routeStops}`.
+
+- A pattern has `line` instead of `path`: the same points as an [encoded polyline](https://developers.google.com/maps/documentation/utilities/polylinealgorithm) with five decimals.
+- `stops` holds every stop once, without `routes`, `dtradd` and `dtrrem`.
+- `routeStops` lists the stop IDs of each `routeId:DIRECTION` in travel order.
+
+`unpackTransitData` in `common/compact-transit.ts` restores the full form. On December 25, 2026 the compact response was 0.3 MB with gzip and the full one 0.7 MB. Any other `format` value returns the full form. PRT paths leave out published points that lie within 1 meter of the line.
+
+`GET /transit/bulk` supports gzip and uncompressed JSON. For one form, both carry the same weak `ETag` and `Vary: Accept-Encoding`. A populated response uses `Cache-Control: public, no-cache`, so caches can store it and must revalidate before reuse. A matching `If-None-Match` can return 304 with no body. Browsers normally handle this exchange and return the saved 200 representation to application code. A changed route color, pattern or stop changes the validator. An empty warming response uses `no-store`. Excluding both supported encodings returns 406.
 
 ### Vehicle freshness and delivery
 
@@ -193,17 +201,17 @@ The authoritative TypeScript definitions are in `common/transit.interface.ts`.
 
 | Type | Fields and units |
 | --- | --- |
-| `IRoute` | `id`, `name`, `system`, hex `color`, `directions[]`, `activeStatus`, `operatingDays[]` (0 Sunday through 6 Saturday). |
+| `IRoute` | `id`, `name`, `system`, hex `color`, `directions[]`, `activeStatus`, `operatingDays[]` (0 Sunday through 6 Saturday), optional `destinations` (PRT: where each direction goes, such as `{"INBOUND": "Downtown"}`; two ends in regular use read `A or B`). |
 | `IPattern` | `direction`, ordered `path: {lat, lng}[]`, optional exact `shapeId`. |
 | `IStop` | `stopId`, `stopName`, `lat`, `lon`, optional `routes[]`, optional `destinations[]` (PRT: up to three places its buses go on to, most frequent first), added/removed detour references `dtradd[]`, `dtrrem[]`. |
-| `IVehicle` | `vid`, `routeId`, `lat`, `lon`, `source: "live" \| "static"`, `lastUpdate`, `isDetoured`; optional `heading` (compass degrees), `speed` (m/s), `delay`, `tripId`, `shapeId`, `direction`, `currentStatus`, `currentStopSequence`, `currentStopId`. |
-| `IPrediction` | `stopId`, `routeId`, optional `vid`, `predictedArrivalTime` (Unix milliseconds), `minutes`, `isDelayed`. Optional `destination` says where this bus goes: the trip's headsign for PRT, the route's public name for CMU. It is absent when the trip is not in the loaded schedule. Optional opaque `occurrenceId` identifies this visit on a trip when the provider supplies its identity. A vehicle can visit one platform more than once. |
+| `IVehicle` | `vid`, `routeId`, `lat`, `lon`, `source: "live" \| "static"`, `lastUpdate`, `isDetoured`; optional `heading` (compass degrees), `speed` (m/s), `delay`, `tripId`, `shapeId`, `direction`, `currentStatus`, `currentStopSequence`, `currentStopId`, `destination` (PRT: where its trip goes), `nextStop` with `stopId`, optional `stopName` and `arrivalTime` (Unix milliseconds). |
+| `IPrediction` | `stopId`, `routeId`, optional `vid`, `predictedArrivalTime` (Unix milliseconds), `minutes`, `isDelayed`. Optional `destination` says where this bus goes: the trip's headsign for PRT, the route's public name for CMU. It is absent when the trip is not in the loaded schedule. Optional `direction`, `INBOUND` or `OUTBOUND`, is known for the same PRT trips; a stop can serve both. Optional opaque `occurrenceId` identifies this visit on a trip when the provider supplies its identity. A vehicle can visit one platform more than once. |
 | `IDetour` | `id`, `description`, `startdt`, `enddt`, optional `routeIds[]`, `geometry[]`; each geometry has `detourId`, `direction`, `detourPath[]`, optional `originalPath[]`, using `{lat, lng}`. |
-| `IRouteSchedule` | `routeId`, `routeName`, `system`, `operatingDays[]`, `directions[]` with `direction`, `firstTrip`, `lastTrip`, optional `headsign` (the destination most trips in that direction show); plus `alerts[]`, `detours[]`. |
+| `IRouteSchedule` | `routeId`, `routeName`, `system`, `operatingDays[]`, `directions[]` with `direction`, `firstTrip`, `lastTrip`, optional `headsign` (where that direction goes, as in `IRoute.destinations`); plus `alerts[]`, `detours[]`. |
 
 PRT publishes route names, stop names and headsigns in capitals. The API returns them in readable form: `FORBES AVE + MURRAY AVE FS` becomes `Forbes Ave at Murray Ave, far side`. IDs are never changed.
 
-`IVehicle.lastUpdate` is the measurement's ISO timestamp, **not HTTP receipt time**; an empty string means unknown/invalid observation time. Optional speed, bearing, or status must not be treated as zero or inferred from protobuf defaults. Status, when present, is `INCOMING_AT`, `STOPPED_AT`, or `IN_TRANSIT_TO`. PRT `shapeId` and direction come from the scheduled trip only when its static route ID matches the live vehicle's route ID. Unknown or reused trip IDs with a different route leave both fields absent, preventing incorrect direction filtering and shape matching. A repeated observation can be older than the latest successful feed fetch. The API returns measurements; client movement estimates never overwrite this payload.
+`IVehicle.lastUpdate` is the measurement's ISO timestamp, **not HTTP receipt time**; an empty string means unknown/invalid observation time. Optional speed, bearing, or status must not be treated as zero or inferred from protobuf defaults. Status, when present, is `INCOMING_AT`, `STOPPED_AT`, or `IN_TRANSIT_TO`. PRT `shapeId`, `direction` and `destination` come from the scheduled trip only when its static route ID matches the live vehicle's route ID. Unknown or reused trip IDs with a different route leave them absent, preventing incorrect direction filtering and shape matching. A repeated observation can be older than the latest successful feed fetch. The API returns measurements; client movement estimates never overwrite this payload. `nextStop` is the exception: it is the agency's arrival estimate, because PRT's vehicle feed names no stop. It is absent when the arrivals feed has paused or lists no later stop for the trip.
 
 ## Subscriptions, reports, and alerts
 
