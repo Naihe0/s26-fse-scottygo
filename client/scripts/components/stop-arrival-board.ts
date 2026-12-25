@@ -6,6 +6,7 @@ import { routeBadgeColors } from '../utils/route-badge';
 import {
   getDestinationLabel,
   getRouteName,
+  NOT_RUNNING_LABEL,
   shortRouteLabel
 } from '../utils/route-display';
 import { destinationList, walkLabel } from '../utils/stop-label';
@@ -13,6 +14,7 @@ import { MapStateManager } from '../state/map-state';
 
 const PAGE_SIZE = 8;
 const routes = () => MapStateManager.getInstance().getState().availableRoutes;
+const runs = (row: IPrediction): boolean => !row.notRunning;
 const localClock = new Intl.DateTimeFormat('en-US', {
   hour: 'numeric',
   minute: '2-digit',
@@ -190,18 +192,20 @@ export class StopArrivalBoard {
     );
     this.predictions = validArrivals(predictions);
     this.keys = keyArrivalRows(this.predictions);
-    const present = new Set(this.keys.values());
+    const offered = new Set(
+      this.predictions.filter(runs).map((p) => this.keys.get(p))
+    );
     this.adjustments.clear();
     for (const p of this.predictions) {
       const key = this.keys.get(p)!;
       const oldTime = previous.get(key);
-      if (oldTime === undefined) continue;
+      if (oldTime === undefined || !runs(p)) continue;
       const delta = p.predictedArrivalTime - oldTime;
       if (Math.abs(delta) >= 120_000)
         this.adjustments.set(key, Math.round(delta / 60_000));
     }
     this.selected.forEach((k) => {
-      if (!present.has(k)) this.selected.delete(k);
+      if (!offered.has(k)) this.selected.delete(k);
     });
     this.checkedAt = Date.now();
     this.unavailable = false;
@@ -238,11 +242,11 @@ export class StopArrivalBoard {
       info.setAttribute('aria-expanded', 'false');
       this.host.querySelector<HTMLElement>('[data-walk-help]')!.hidden = true;
     }
-    this.host.querySelectorAll<HTMLElement>('[data-arrival]').forEach((row, index) => {
+    this.host.querySelectorAll<HTMLButtonElement>('[data-arrival]').forEach((row, index) => {
       const timestamp = Number(row.dataset.arrival);
       const time = row.querySelector('time')!;
       const label =
-        this.unavailable || this.clockTime
+        this.unavailable || this.clockTime || row.disabled
           ? `${localClock.format(timestamp)} ET`
           : countdown(timestamp, now);
       if (time.textContent !== label) time.textContent = label;
@@ -295,7 +299,7 @@ export class StopArrivalBoard {
     });
     if (this.view !== 'first') return scoped;
     const nextByRoute = new Map<string, IPrediction>();
-    for (const p of scoped) {
+    for (const p of scoped.filter(runs)) {
       const first = nextByRoute.get(p.routeId);
       if (!first || first.predictedArrivalTime > p.predictedArrivalTime)
         nextByRoute.set(p.routeId, p);
@@ -350,13 +354,16 @@ export class StopArrivalBoard {
         this.limit += PAGE_SIZE;
         this.render();
         const rows = list.querySelectorAll<HTMLButtonElement>('[data-key]');
-        rows[visible.length]?.focus();
+        [...rows]
+          .slice(visible.length)
+          .find((row) => !row.disabled)
+          ?.focus();
       });
       item.append(more);
       list.append(item);
     }
     const hint = this.host.querySelector<HTMLElement>('.arrival-board__hint')!;
-    hint.hidden = !filtered.length;
+    hint.hidden = !filtered.some(runs);
     let empty = this.host.querySelector<HTMLElement>('.map-popup__empty');
     if (filtered.length) empty?.remove();
     else {
@@ -385,7 +392,7 @@ export class StopArrivalBoard {
     list.scrollTop = scroll;
     if (focusedKey) {
       const rows = Array.from(
-        list.querySelectorAll<HTMLButtonElement>('[data-key]')
+        list.querySelectorAll<HTMLButtonElement>('[data-key]:enabled')
       );
       (
         rows.find((row) => row.dataset.key === focusedKey) ?? this.directions
@@ -411,6 +418,8 @@ export class StopArrivalBoard {
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'map-popup__arrival map-popup__arrival--selectable';
+    // Listed for whoever looks for it, but there is no bus to choose.
+    row.disabled = !runs(p);
     row.dataset.arrival = String(p.predictedArrivalTime);
     const key = this.keys.get(p)!;
     row.dataset.key = key;
@@ -427,12 +436,13 @@ export class StopArrivalBoard {
     time.dateTime = new Date(p.predictedArrivalTime).toISOString();
     const meta = document.createElement('span');
     meta.className = 'map-popup__meta';
-    meta.textContent = [
+    const status = [
       p.vid === 'Scheduled' ? 'Scheduled' : p.vid ? `Bus ${p.vid}` : '',
       p.isDelayed ? 'Delayed' : ''
     ]
       .filter(Boolean)
       .join(' · ');
+    meta.textContent = runs(p) ? status : NOT_RUNNING_LABEL;
     const detail = document.createElement('span');
     detail.className = 'arrival-board__detail';
     const margin = document.createElement('span');

@@ -124,6 +124,27 @@ test('points at the first bus the walk leaves time for', async () => {
   expect(element.querySelector('.is-next')!.textContent).toBe('9 min');
 });
 
+test('counts only the trips that run, and says when the others were due', async () => {
+  const cancelled = { vid: undefined, notRunning: true };
+  answers['in-near'] = [
+    bus(6, 'Downtown', cancelled),
+    bus(19, 'Downtown'),
+    bus(34, 'Downtown'),
+    bus(49, 'Downtown', cancelled)
+  ];
+  answers['out-near'] = [
+    bus(10, 'Waterfront', cancelled),
+    bus(40, 'Waterfront', cancelled)
+  ];
+  await show();
+  // A trip after the times shown leaves no gap to explain.
+  expect(lines()).toEqual([
+    'To Downtown 19 min · 34 min Stop in-near · ~4 min walk 3:06 PM not running today',
+    'To McKeesport or Waterfront No upcoming arrivals Stop out-near · ~2 min walk 3:10 PM, 3:40 PM not running today'
+  ]);
+  expect(element.querySelector('.is-next')!.textContent).toBe('19 min');
+});
+
 test('a stop both directions share lists each bus where it goes', async () => {
   stopsBy.INBOUND = [stop('shared', 1), stop('in-end', 9)];
   stopsBy.OUTBOUND = [stop('shared', 1), stop('out-end', 9)];

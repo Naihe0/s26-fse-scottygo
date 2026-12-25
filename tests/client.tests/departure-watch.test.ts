@@ -309,3 +309,31 @@ test('a fired reminder stays acknowledged after pause and fresh recovery without
   expect(status()).toMatch(/reminder.*shown/i);
   expect(status()).not.toContain('expected within');
 });
+
+test('a watched trip that is taken out of service says so and offers one that runs', () => {
+  const later = departure(20, 'visit-3');
+  const cancelled = { ...departure(9, 'visit-2'), notRunning: true };
+  const board = mount([departure(3, 'visit-1'), cancelled, later]);
+  watch();
+  chooseReminder('5');
+  board.refresh([
+    { ...departure(3, 'visit-1'), vid: undefined, notRunning: true },
+    cancelled,
+    later
+  ]);
+  expect(countdown()).toBe('Not running today');
+  expect(control('[data-watch-caption]').textContent).toBe('Scheduled arrival');
+  expect(clock()).toBe('10:03 AM ET');
+  expect(status()).toMatch(/will not run/);
+  expect(control<HTMLSelectElement>('[data-watch-reminder]').disabled).toBe(
+    true
+  );
+  // Leaving the feed does not bring it back.
+  board.refresh([cancelled, later]);
+  expect(countdown()).toBe('Not running today');
+  control('[data-watch-next]').click();
+  expect(countdown()).toBe('20 min');
+  expect(control('[data-watch-caption]').textContent).toBe('Estimated arrival');
+  board.refresh([departure(3, 'visit-1'), later]);
+  expect(status()).toMatch(/Reminder set/);
+});

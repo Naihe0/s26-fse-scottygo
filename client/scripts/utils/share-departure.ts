@@ -2,7 +2,7 @@ import type { IPrediction, IStop } from '../../../common/transit.interface';
 import { publicStopPath } from './public-stop-path';
 import { copyViewLink } from './copy-view-link';
 import { shareTransitLink } from './share-transit-link';
-import { getDepartureTitle } from './route-display';
+import { getDepartureTitle, NOT_RUNNING_LABEL } from './route-display';
 import { stopNumberLabel } from './stop-label';
 import { MapStateManager } from '../state/map-state';
 
@@ -67,11 +67,14 @@ export function buildDepartureSummary(
   const vehicle =
     bus && !scheduled ? ` · Bus ${bus}` : '';
   const stopName = plain(stop.stopName, 180) || 'Platform';
-  const qualifier = freshness.missing
+  const estimate = freshness.missing
     ? `No longer in current arrivals. Last shown ${scheduled ? 'scheduled time' : 'estimate'}`
     : freshness.available
       ? scheduled ? 'Scheduled time' : 'Live estimate'
       : scheduled ? 'Last known scheduled time' : 'Last known estimate';
+  const qualifier = prediction.notRunning
+    ? `${NOT_RUNNING_LABEL}. Scheduled time`
+    : estimate;
   const text = [
     `${route}${vehicle}`,
     `${stopName} · ${stopNumberLabel(stop.stopId)}`,

@@ -1,7 +1,7 @@
 import type { IPrediction, IStop } from '../../../common/transit.interface';
 import { shareDepartureSummary } from '../utils/share-departure';
 import { showToast } from '../utils/toast';
-import { getDepartureTitle } from '../utils/route-display';
+import { getDepartureTitle, NOT_RUNNING_LABEL } from '../utils/route-display';
 import { MapStateManager } from '../state/map-state';
 
 const clock = new Intl.DateTimeFormat('en-US', {
@@ -38,7 +38,7 @@ export class DepartureWatch {
     host.className = 'departure-watch';
     host.innerHTML = `
       <div class="departure-watch__heading"><strong data-watch-title></strong><button type="button" data-watch-back>All arrivals</button></div>
-      <p class="departure-watch__caption">Estimated arrival</p>
+      <p class="departure-watch__caption" data-watch-caption></p>
       <strong class="departure-watch__countdown" data-watch-countdown aria-live="off" tabindex="-1"></strong>
       <p class="departure-watch__clock" data-watch-clock></p>
       <p class="departure-watch__status" data-watch-status role="status" aria-atomic="true"></p>
@@ -126,7 +126,7 @@ export class DepartureWatch {
     if (!this.watched) return;
     const { row, key } = this.watched;
     return [...this.rows].filter(([candidate, p]) => candidate !== key &&
-      p.routeId === row.routeId && p.stopId === row.stopId &&
+      !p.notRunning && p.routeId === row.routeId && p.stopId === row.stopId &&
       p.predictedArrivalTime > Math.max(Date.now(), row.predictedArrivalTime))
       .sort((a, b) => a[1].predictedArrivalTime - b[1].predictedArrivalTime)[0];
   }
@@ -138,7 +138,8 @@ export class DepartureWatch {
     if (!this.watched) return;
     const { key, row } = this.watched;
     const missing = !this.rows.has(key);
-    const ready = this.ready() && !missing;
+    const cancelled = Boolean(row.notRunning);
+    const ready = this.ready() && !missing && !cancelled;
     if (!ready && this.fired) this.reminderNeedsReceipt = true;
     const remaining = row.predictedArrivalTime - Date.now();
     const seconds = Math.ceil(remaining / 1000);
@@ -146,11 +147,13 @@ export class DepartureWatch {
       seconds < 60 ? `${seconds}s` : `${Math.ceil(seconds / 60)} min`;
     const title = departureTitle(row);
     setText(host.querySelector('[data-watch-title]')!, `${title}${row.vid && row.vid !== 'Scheduled' ? ' · Bus ' + row.vid : ''}`);
-    setText(host.querySelector('[data-watch-countdown]')!, ready ? time : '—');
-    setText(host.querySelector('[data-watch-clock]')!, `${ready ? '' : 'Last shown · '}${clock.format(row.predictedArrivalTime)} ET${row.vid === 'Scheduled' ? ' · Scheduled' : ''}`);
+    setText(host.querySelector('[data-watch-caption]')!, cancelled ? 'Scheduled arrival' : 'Estimated arrival');
+    setText(host.querySelector('[data-watch-countdown]')!, cancelled ? NOT_RUNNING_LABEL : ready ? time : '—');
+    setText(host.querySelector('[data-watch-clock]')!, `${ready || cancelled ? '' : 'Last shown · '}${clock.format(row.predictedArrivalTime)} ET${row.vid === 'Scheduled' ? ' · Scheduled' : ''}`);
     const reminder = host.querySelector<HTMLSelectElement>('[data-watch-reminder]')!;
     reminder.disabled = !ready;
-    let status = missing ? 'No longer in the latest arrivals. Choose another departure or refresh.' :
+    let status = cancelled ? 'The transit agency says this trip will not run. Choose another departure.' :
+      missing ? 'No longer in the latest arrivals. Choose another departure or refresh.' :
       !ready ? `Waiting for fresh arrival times.${this.reminder ? ' Reminder paused.' : ''}` :
       this.fired ? this.reminderNeedsReceipt ? 'Reminder already shown. Check the updated estimate above.' : `${title} is expected within ${this.reminder} min.` :
       this.reminder ? `Reminder set for ${this.reminder} min before the estimate.` : 'Times may change as the bus approaches.';

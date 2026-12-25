@@ -526,6 +526,11 @@ route-departures button:focus-visible {
   color: #566a75;
   font-size: 12px;
 }
+.route-departures__cancelled {
+  grid-column: 1 / -1;
+  color: #794508;
+  font-size: 12px;
+}
 
 /* ── Walking: only the walk and the way back to the rider ─── */
 

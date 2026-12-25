@@ -234,6 +234,18 @@ describe('the next bus on the idle map', () => {
     expect(visibleText()).toBe('61C Downtown 9 min · scheduled');
   });
 
+  test('passes over a trip that does not run', async () => {
+    arrivals.mockResolvedValue([
+      bus(9, { vid: undefined, notRunning: true }),
+      bus(21)
+    ]);
+    await mount();
+    expect(visibleText()).toBe('61C Downtown 21 min · ~4 min');
+    arrivals.mockResolvedValue([bus(9, { notRunning: true })]);
+    await pass(60_000);
+    expect(chip().hidden).toBe(true);
+  });
+
   test('opens Near me and takes the focus back when it closes', async () => {
     await mount();
     button().focus();

@@ -1258,6 +1258,25 @@ input:checked + .slider:before {
   background: #e7f5f0;
   color: #105941;
 }
+/* A cancelled trip: the time it had, and why there is nothing to choose. */
+.stop-arrival-board .map-popup__arrival:disabled {
+  cursor: default;
+  background: transparent;
+  color: var(--app-muted);
+}
+.map-popup__arrival:disabled .map-popup__minutes {
+  font-weight: 400;
+  text-decoration: line-through;
+}
+.map-popup__arrival:disabled .map-popup__meta {
+  border-radius: 7px;
+  padding: 2px 6px;
+  background: #fff1d7;
+  color: #794508;
+  font-size: max(12px, .75rem);
+  font-weight: 600;
+}
+.map-popup__arrival:disabled .arrival-board__check { visibility: hidden; }
 /* Enlarged text: the time moves below where the bus goes. */
 @container arrivals (max-width: 16rem) {
   .stop-arrival-board .map-popup__route-badge { grid-row: 1; max-width: 36cqi; }
@@ -2009,6 +2028,15 @@ bus-report-form.is-open .bus-report-backdrop {
 .directions-panel__bus-vid {
   font-size: 12px;
   color: #59687c;
+}
+.directions-panel__bus.is-cancelled .directions-panel__bus-time {
+  font-weight: 400;
+  text-decoration: line-through;
+}
+.directions-panel__bus.is-cancelled small {
+  flex-basis: 100%;
+  color: #794508;
+  font-weight: 600;
 }
 
 .directions-panel__action {

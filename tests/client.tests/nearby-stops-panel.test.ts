@@ -405,6 +405,31 @@ describe('Nearby stop discovery and arrival comparisons', () => {
     expect(arrivals).toHaveBeenCalledTimes(1);
   });
 
+  test('a trip that does not run is marked and does not rank its stop', async () => {
+    jest.setSystemTime(Date.parse('2026-12-24T17:00:00-05:00'));
+    nearby.mockResolvedValue(payload([stop('a', 20), stop('b', 90)]));
+    const cancelled = { vid: undefined, notRunning: true, isDelayed: true };
+    arrivals.mockImplementation(async (id) =>
+      id === 'a'
+        ? [
+            prediction({ ...cancelled, predictedArrivalTime: inMinutes(6) }),
+            prediction({ predictedArrivalTime: inMinutes(30) })
+          ]
+        : [prediction({ predictedArrivalTime: inMinutes(9) })]
+    );
+    await open();
+    expect(departures('a')).toEqual([
+      '61C Route 61C Not running today 5:06 PM',
+      '61C Route 61C 30 min'
+    ]);
+    const order = panel.querySelector<HTMLSelectElement>(
+      '[data-nearby-order]'
+    )!;
+    order.value = 'boarding';
+    order.dispatchEvent(new Event('change'));
+    expect(visibleStops()).toEqual(['b', 'a']);
+  });
+
   test('the next three buses always include one the rider can still catch', async () => {
     nearby.mockResolvedValue(payload([stop('a', 400)]));
     arrivals.mockResolvedValue(

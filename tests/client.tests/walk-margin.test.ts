@@ -135,16 +135,17 @@ test('walk margin suppresses estimates with no usable origin, stale source or in
     expect(walkMargins(rows, walk, now, now)).toEqual([null]);
 });
 
-test('walk margin stays off for scheduled, anonymous, passed, delayed and materially revised visits', () => {
+test('walk margin stays off for scheduled, anonymous, cancelled, passed, delayed and materially revised visits', () => {
   const rows = [
     { ...trip(500), vid: 'Scheduled' },
     { ...trip(500), vid: undefined },
     { ...trip(500), isDelayed: true },
+    { ...trip(500), notRunning: true },
     trip(-30),
     trip(0),
     trip(600)
   ];
-  expect(walkMargins(rows, gps, now, now, (row) => row === rows[5])).toEqual(
+  expect(walkMargins(rows, gps, now, now, (row) => row === rows[6])).toEqual(
     rows.map(() => null)
   );
 });

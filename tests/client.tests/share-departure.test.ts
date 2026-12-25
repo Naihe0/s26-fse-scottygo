@@ -253,3 +253,15 @@ test('invalid targets and repeated taps never start a second sharing action', as
   await pending;
   expect(button.disabled).toBe(false);
 });
+
+test('a trip that does not run is shared as such, never as an estimate', () => {
+  const cancelled = { ...arrival, vid: undefined, notRunning: true };
+  const gone = { ...fresh, available: false, missing: true };
+  for (const freshness of [fresh, gone]) {
+    const { text } = buildDepartureSummary(cancelled, stop, freshness)!;
+    expect(text).toContain(
+      'Not running today. Scheduled time: Nov 6, 2026, 12:05 AM EST'
+    );
+    expect(text).not.toMatch(/estimate:/i);
+  }
+});
