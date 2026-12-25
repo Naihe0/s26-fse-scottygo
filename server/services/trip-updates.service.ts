@@ -108,18 +108,20 @@ export class TripUpdatesService extends PollingFeed<
 
   /**
    * Upcoming arrivals at a stop, with minutes recomputed for the current time.
-   * Destinations are read here because the schedule can load after this feed.
+   * Where a trip goes is read here: the schedule can load after this feed.
    */
   getPredictions(stopId: string): IPrediction[] {
     const now = Date.now();
     return (this.predictionsByStop.get(stopId) ?? [])
       .filter((prediction) => prediction.predictedArrivalTime >= now)
-      .map(({ tripId, ...prediction }) => {
-        const destination =
-          tripId && gtfsService.getTripDestination(tripId, prediction.routeId);
+      .map(({ tripId = '', ...prediction }) => {
+        const { routeId } = prediction;
+        const destination = gtfsService.getTripDestination(tripId, routeId);
+        const direction = gtfsService.getTripDirection(tripId, routeId);
         return {
           ...prediction,
           ...(destination ? { destination } : {}),
+          ...(direction ? { direction } : {}),
           minutes: Math.round((prediction.predictedArrivalTime - now) / 60_000)
         };
       });

@@ -196,10 +196,15 @@ test('PRT arrival lookups recalculate minutes and remove departures that passed 
     // The schedule can finish loading after this feed; no destination is
     // guessed before then, and the provider's trip ID is never exposed.
     expect(service.getPredictions('1')[0]).not.toHaveProperty('destination');
+    expect(service.getPredictions('1')[0]).not.toHaveProperty('direction');
     const lookup = jest
       .spyOn(gtfsService, 'getTripDestination')
       .mockReturnValue('McKeesport');
-    expect(service.getPredictions('1')[0].destination).toBe('McKeesport');
+    jest.spyOn(gtfsService, 'getTripDirection').mockReturnValue('OUTBOUND');
+    expect(service.getPredictions('1')[0]).toMatchObject({
+      destination: 'McKeesport',
+      direction: 'OUTBOUND'
+    });
     expect(lookup).toHaveBeenCalledWith('trip-1', '61C');
     expect(service.getPredictions('1')[0]).not.toHaveProperty('tripId');
     await jest.advanceTimersByTimeAsync(60_000);

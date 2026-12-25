@@ -127,7 +127,10 @@ test('points at the first bus the walk leaves time for', async () => {
 test('a stop both directions share lists each bus where it goes', async () => {
   stopsBy.INBOUND = [stop('shared', 1), stop('in-end', 9)];
   stopsBy.OUTBOUND = [stop('shared', 1), stop('out-end', 9)];
-  answers.shared = [bus(5, 'Waterfront'), bus(8, 'Downtown')];
+  answers.shared = [
+    bus(5, 'Waterfront', { direction: 'OUTBOUND' }),
+    bus(8, 'Oakland', { direction: 'INBOUND' })
+  ];
   await show();
   expect(lines()[0]).toContain('To Downtown 8 min Stop shared');
   expect(lines()[1]).toContain('To McKeesport or Waterfront 5 min Stop shared');

@@ -59,6 +59,8 @@ export interface IPrediction {
   occurrenceId?: string;
   /** Where this bus is going; absent when its trip is not in the schedule. */
   destination?: string;
+  /** INBOUND or OUTBOUND, known for the same trips. */
+  direction?: string;
   vid?: string;
   predictedArrivalTime: number;
   isDelayed: boolean;

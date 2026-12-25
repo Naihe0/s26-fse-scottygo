@@ -53,19 +53,6 @@ function metersTo(position: ILatLng, stop: IStop): number {
   return haversineMeters(position, { lat: stop.lat, lng: stop.lon });
 }
 
-/** A stop can serve both directions; the destination tells the buses apart. */
-function goesThisWay(
-  { destination }: IPrediction,
-  direction: string,
-  destinations: Record<string, string> = {}
-): boolean {
-  const ends = (way: string) => (destinations[way] ?? '').split(' or ');
-  if (!destination || ends(direction).includes(destination)) return true;
-  return !Object.keys(destinations).some(
-    (way) => way !== direction && ends(way).includes(destination)
-  );
-}
-
 export class RouteDepartures extends HTMLElement {
   private readonly state = MapStateManager.getInstance();
   private configuration: RouteDeparturesConfiguration | null = null;
@@ -275,11 +262,11 @@ export class RouteDepartures extends HTMLElement {
       times.textContent = row.asked ? 'Times unavailable' : 'Checking…';
       return times;
     }
-    const { destinations } = this.route ?? {};
     const shown = previewDepartures(
       upcomingDepartures(
-        row.departures.filter((item) =>
-          goesThisWay(item, row.direction, destinations)
+        // A stop can serve both directions of a route.
+        row.departures.filter(
+          ({ direction = row.direction }) => direction === row.direction
         ),
         walk
       ),
