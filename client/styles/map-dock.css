@@ -452,6 +452,81 @@ next-bus-chip {
   color: var(--app-brand-strong);
 }
 
+/* ── When a route next leaves the nearest stop ─── */
+
+route-departures {
+  display: block;
+  flex-shrink: 0;
+  margin: 2px 0 8px;
+}
+route-departures[hidden] {
+  display: none;
+}
+route-departures > p {
+  margin: 0 0 6px;
+  color: #5b6575;
+  font-size: 12px;
+}
+route-departures > ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+route-departures button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  align-content: center;
+  gap: 2px 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 7px 12px;
+  border: 1px solid #dfe4ea;
+  border-radius: 12px;
+  background: #fff;
+  color: #202735;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+route-departures button:hover {
+  background: #f6f8fa;
+}
+route-departures button:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 1px;
+}
+.route-departures__title {
+  font-weight: 600;
+}
+.route-departures__times {
+  color: #14505f;
+  text-align: right;
+}
+.route-departures__times time {
+  white-space: nowrap;
+}
+.route-departures__times .is-next {
+  font-weight: 700;
+}
+.route-departures__times :is(.is-missed, small) {
+  color: #566a75;
+  font-weight: 400;
+}
+.route-departures__times small {
+  display: block;
+  font-size: 12px;
+}
+.route-departures__place {
+  grid-column: 1 / -1;
+  color: #566a75;
+  font-size: 12px;
+}
+
 /* ── Walking: only the walk and the way back to the rider ─── */
 
 .map-container:has(#directions-panel)

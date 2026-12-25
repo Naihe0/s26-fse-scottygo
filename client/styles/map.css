@@ -2430,7 +2430,11 @@ location-search {
 .route-info__alert {
   padding: 6px 0;
   font-size: 13px;
-  color: #d97706;
+  color: #92400e;
+}
+.route-info__alert > span {
+  display: block;
+  color: #4b5563;
 }
 
 .route-info__detour {

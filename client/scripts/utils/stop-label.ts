@@ -4,7 +4,7 @@ import { walkMinutes } from '../../../common/geo';
 import { isShuttleStopId } from '../../../common/transit-names';
 
 /** Past this, how far away a stop is says more than the walk. */
-const LONGEST_WALK_MINUTES = 45;
+export const LONGEST_WALK_MINUTES = 45;
 
 /** The number posted at a PRT stop. Shuttle stops have none. */
 export function stopNumberLabel(stopId: string): string {

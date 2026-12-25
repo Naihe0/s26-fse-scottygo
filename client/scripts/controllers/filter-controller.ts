@@ -35,8 +35,10 @@ import {
 } from '../utils/map-popup';
 import '../components/route-bell';
 import type { IRouteBellElement } from '../components/route-bell';
+import type { RouteDepartures } from '../components/route-departures';
 import { TRACKING_SUMMARY } from '../components/live-tracking-status';
 import { shortRouteLabel } from '../utils/route-display';
+import { readNotice } from '../utils/service-notice';
 import { VehicleTracker } from '../trackers/vehicle-tracker';
 import { DirectionsController } from './directions-controller';
 import { PredictionController } from './prediction-controller';
@@ -1084,6 +1086,7 @@ export class FilterController {
     popup.append(
       this.createRouteInfoHeader(routeId),
       this.createRouteInfoStatus(),
+      document.createElement('route-departures'),
       this.createRouteInfoActions(),
       body
     );
@@ -1323,10 +1326,15 @@ export class FilterController {
    * Build active-alert section for the route-info popup.
    */
   private buildRouteInfoAlertsSection(schedule: IRouteSchedule): string {
-    const items = schedule.alerts.map(
-      (alert) =>
-        `<div class="route-info__alert">${escapeHtml(alert.headerText)}</div>`
+    const route = this.findAvailableRoute(
+      schedule.routeId,
+      this.getCurrentState()
     );
+    const items = schedule.alerts.map((alert) => {
+      const { title, brief } = readNotice(alert, route);
+      const detail = brief ? ` <span>${escapeHtml(brief)}</span>` : '';
+      return `<div class="route-info__alert"><strong>${escapeHtml(title)}</strong>${detail}</div>`;
+    });
     return this.buildRouteInfoSection(
       'alerts',
       'warning_amber',
@@ -1366,6 +1374,10 @@ export class FilterController {
       );
     registerActivePopup('route', routeName, onRestore, badge, routeColor);
 
+    popup.querySelector<RouteDepartures>('route-departures')?.configure?.({
+      routeId,
+      getStops: (direction) => this.fetchStops(routeId, direction)
+    });
     const bell = popup.querySelector<IRouteBellElement>('route-bell');
     bell?.showBell?.(
       routeId,

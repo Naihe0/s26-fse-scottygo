@@ -42,6 +42,7 @@ import type { MapControls } from './components/map-controls';
 import './components/map-key';
 import './components/nearby-stops-panel';
 import './components/next-bus-chip';
+import './components/route-departures';
 import './components/route-explorer';
 import './components/rider-shortcuts';
 import type { RiderShortcuts } from './components/rider-shortcuts';
@@ -347,6 +348,9 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
       if (event.target instanceof Element && event.target.closest('[data-explore-route]'))
         document.querySelector<RouteExplorer>('route-explorer')?.open();
     });
+    document.addEventListener('selectStop', (event) =>
+      void openStop((event as CustomEvent<IStop>).detail)
+    );
     document.addEventListener('selectBus', (event) => {
       if (directionsController.isActive) return;
       cancelSharedStop();
