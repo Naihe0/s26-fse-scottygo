@@ -28,6 +28,10 @@ import { rehearseDepartureWatch } from './departure-watch.mjs';
 import { rehearsePopupPreferences } from './subscriptions.mjs';
 import { rehearseRouteExplorer } from './route-explorer.mjs';
 import { rehearseRouteCard } from './route-card.mjs';
+import {
+  rehearseCancelledNearby,
+  rehearseCancelledTrips
+} from './cancelled-trips.mjs';
 import { recordEvidence } from './evidence.mjs';
 
 const require = createRequire(import.meta.url);
@@ -655,6 +659,13 @@ try {
   await step('UC05-A5 See when a route next leaves near here', async () => {
     await go('/#/map');
     await rehearseRouteCard({ page });
+  });
+  await step('UC10-A7 Leave out a trip that does not run', async () => {
+    await rehearseCancelledTrips({ page, fixture, capture });
+    await rehearseCancelledNearby({ page, capture }, () =>
+      inExplore('.nearby-stops__launch')
+    );
+    fixture.events.cancelledVisit = null;
   });
   await step('UC09 Explore route stops and choose a matching bus', async () => {
     await go('/#/map?r=61C');

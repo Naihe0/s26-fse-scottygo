@@ -65,6 +65,8 @@ export function apiFixture() {
     emptyStopRoute: null,
     hideAgencyAlerts: false,
     arrivalMissingOccurrence: null,
+    /** The visit that a notice takes out of service, by its minutes. */
+    cancelledVisit: null,
     registrations: [],
     agreements: [],
     accountWrites: []
@@ -201,7 +203,9 @@ export function apiFixture() {
           occurrenceId: 'fixture-visit-' + minutes,
           stopId: stop.stopId,
           routeId: '61C',
-          vid: '4100',
+          ...(minutes === events.cancelledVisit
+            ? { notRunning: true }
+            : { vid: '4100' }),
           destination: 'McKeesport',
           // A 2:50 arrival rounds to 3 min, the same as the estimated walk.
           predictedArrivalTime: Date.now() + minutes * 60000 - (minutes === 3 ? 10_000 : 0),
