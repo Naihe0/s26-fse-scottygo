@@ -76,11 +76,13 @@ const mockFilter = {
   setUserLocation: jest.fn(),
   canRefreshLocation: jest.fn(() => !mockSelectedStop),
   showStopDetailsFromSearch: jest.fn(async () => { mockSelectedStop = true; }),
+  showRouteInfoPopup: jest.fn(async () => undefined),
   syncRouteChip: jest.fn()
 };
 const mockNavigation = {
   start: jest.fn(async () => undefined),
   restore: jest.fn<Promise<void>, []>(async () => undefined),
+  refresh: jest.fn(async () => undefined),
   cancel: jest.fn(), stop: jest.fn(), resume: jest.fn(),
   commit: jest.fn(), clear: jest.fn()
 };
@@ -210,6 +212,188 @@ afterEach(() => {
 });
 
 const start = () => ready(new Event('DOMContentLoaded'));
+const choose = (type: string, detail: unknown = null) =>
+  document.dispatchEvent(new CustomEvent(type, { detail }));
+
+/** Start the page and hold its transit data, as a slow connection does. */
+async function startSlowly(): Promise<() => Promise<void>> {
+  let arrive!: () => void;
+  mockFilter.initialize.mockImplementationOnce(() => new Promise((resolve) => {
+    arrive = () => resolve(undefined);
+  }));
+  const done = start();
+  await flush();
+  return () => { arrive(); return done; };
+}
+
+test('a stop chosen while the data loads opens over the first view and before the shared one', async () => {
+  const chosen = { ...stop, stopId: '7117', stopName: 'Forbes at Wightman' };
+  const finish = await startSlowly();
+  let drawn!: () => void;
+  mockNavigation.start.mockImplementationOnce(() => new Promise((resolve) => {
+    drawn = () => resolve(undefined);
+  }));
+  choose('searchSelectStop', { stopId: chosen.stopId, stop: chosen });
+  const done = finish();
+  await flush();
+  expect(mockNavigation.start).toHaveBeenCalledTimes(1);
+  // Drawing the first view closes every card, so this one has to come after.
+  expect(mockFilter.showStopDetailsFromSearch).not.toHaveBeenCalled();
+  drawn();
+  await done;
+  expect(mockFilter.showStopDetailsFromSearch.mock.calls).toEqual([[chosen]]);
+  expect(mockURL.setSelectedStop).toHaveBeenLastCalledWith(chosen.stopId);
+});
+
+test('a saved stop chosen while the data loads is looked up once the map is there', async () => {
+  history.replaceState(null, '', '/#/map');
+  const finish = await startSlowly();
+  choose('searchSelectStop', { stopId: stop.stopId });
+  expect(fetch).not.toHaveBeenCalled();
+  await finish();
+  expect(mockFilter.showStopDetailsFromSearch.mock.calls).toEqual([[stop]]);
+});
+
+test('a stop chosen while the data loads does not wait for a drawing that hangs', async () => {
+  jest.useFakeTimers();
+  try {
+    const finish = await startSlowly();
+    mockNavigation.start.mockImplementationOnce(() => new Promise(() => undefined));
+    choose('searchSelectStop', { stopId: stop.stopId, stop });
+    const done = finish();
+    await flush();
+    jest.advanceTimersByTime(1999);
+    await flush();
+    expect(mockFilter.showStopDetailsFromSearch).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    await done;
+    expect(mockFilter.showStopDetailsFromSearch.mock.calls).toEqual([[stop]]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a stop chosen while the first GPS fix redraws the map opens after it and replaces an older lookup', async () => {
+  history.replaceState(null, '', '/#/map');
+  await start();
+  let answer!: () => void;
+  jest.mocked(fetch).mockImplementationOnce(() => new Promise((resolve) => {
+    answer = () => resolve({
+      ok: true, json: async () => ({ name: 'SearchTransitCompleted', payload: { stops: [stop] } })
+    } as Response);
+  }));
+  choose('searchSelectStop', { stopId: stop.stopId });
+  let drawn!: () => void;
+  mockNavigation.refresh.mockImplementationOnce(() => new Promise((resolve) => {
+    drawn = () => resolve(undefined);
+  }));
+  attempts[0].success(fix());
+  const chosen = { ...stop, stopId: '7117', stopName: 'Forbes at Wightman' };
+  choose('searchSelectStop', { stopId: chosen.stopId, stop: chosen });
+  answer();
+  await flush();
+  // Opening the card would stop the drawing and leave an empty map.
+  expect(mockNavigation.cancel).not.toHaveBeenCalled();
+  expect(mockFilter.showStopDetailsFromSearch).not.toHaveBeenCalled();
+  drawn();
+  await flush();
+  expect(mockFilter.showStopDetailsFromSearch.mock.calls).toEqual([[chosen]]);
+});
+
+test('a stop chosen in My places before the map is there opens with the first view', async () => {
+  history.replaceState(null, '', '/#/map');
+  let appear!: () => void;
+  mockMap.initialize.mockImplementationOnce(() => new Promise((resolve) => {
+    appear = () => resolve(undefined);
+  }));
+  const configure = jest.fn();
+  Object.assign(document.querySelector('rider-shortcuts')!, { configure });
+  const done = start();
+  await flush();
+  configure.mock.calls[0][0].onSelectStop({ ...stop, routes: [] });
+  expect(fetch).not.toHaveBeenCalled();
+  appear();
+  await done;
+  expect(mockFilter.showStopDetailsFromSearch.mock.calls).toEqual([[stop]]);
+});
+
+test('a route chosen while the data loads is selected at once and opens its card with the first view', async () => {
+  const finish = await startSlowly();
+  choose('searchSelectRoute', { routeId: 'CMU-A' });
+  expect(mockNavigation.commit).toHaveBeenCalledWith({
+    selectedRouteId: 'CMU-A', selectedSystems: { prt: true, cmu: true }
+  }, false);
+  // Its name comes with the data.
+  state.setAvailableRoutes([{
+    id: 'CMU-A', name: 'A Route', system: 'CMU', color: '#c41230',
+    directions: [], activeStatus: true, operatingDays: []
+  }]);
+  expect(mockFilter.showRouteInfoPopup).not.toHaveBeenCalled();
+  await finish();
+  expect(mockFilter.showRouteInfoPopup.mock.calls).toEqual([['CMU-A']]);
+  expect(mockFilter.showStopDetailsFromSearch).not.toHaveBeenCalled();
+  const { getRiderShortcuts } = await import('../../client/scripts/utils/rider-shortcuts');
+  expect(getRiderShortcuts().recent).toEqual([
+    expect.objectContaining({ routeId: 'CMU-A', label: 'A Route' })
+  ]);
+  // Drawing the map again does not open the card again.
+  attempts[0].success(fix());
+  await flush();
+  expect(mockNavigation.refresh).toHaveBeenCalledTimes(1);
+  // From now on the map opens the card itself.
+  choose('searchSelectRoute', { routeId: '61C' });
+  expect(mockNavigation.commit).toHaveBeenLastCalledWith(
+    expect.objectContaining({ selectedRouteId: '61C' }), true
+  );
+  expect(mockFilter.showRouteInfoPopup).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ['another choice', () => choose('searchSelectRoute', { routeId: '61C' }), [['61C']]],
+  ['Back', () => mockURL.onRestore.mock.calls[0][0](), []]
+])('%s replaces a stop chosen while the data loads', async (_name, moveOn, cards) => {
+  history.replaceState(null, '', '/#/map');
+  const finish = await startSlowly();
+  choose('searchSelectStop', { stopId: stop.stopId, stop });
+  moveOn();
+  await finish();
+  expect(mockFilter.showStopDetailsFromSearch).not.toHaveBeenCalled();
+  expect(mockFilter.showRouteInfoPopup.mock.calls).toEqual(cards);
+});
+
+test('filters and the starting point answer before the map does', async () => {
+  const picker = Object.assign(document.createElement('location-search'), {
+    open: jest.fn(), close: jest.fn()
+  });
+  const search = document.createElement('transit-search');
+  document.body.append(picker, search);
+  mockMap.initialize.mockImplementationOnce(() => new Promise(() => undefined));
+  void start();
+  await flush();
+  choose('systemFilterApplied', { prt: true, cmu: true });
+  expect(mockNavigation.commit).toHaveBeenCalledWith({
+    selectedSystems: { prt: true, cmu: true }
+  });
+  choose('chooseStartingPoint');
+  expect(picker.open).toHaveBeenCalledTimes(1);
+  search.dispatchEvent(new CustomEvent('search', { bubbles: true, detail: { query: '61' } }));
+  expect(picker.close).toHaveBeenCalledTimes(1);
+});
+
+test('the controls show the address before the map loads and are left alone from then on', async () => {
+  history.replaceState(null, '', '/#/map');
+  const controls = jest.mocked(
+    (await import('../../client/scripts/state/map-filter-controls')).synchronizeMapFilterControls
+  );
+  await start();
+  attempts[0].success(fix());
+  expect(mockNavigation.refresh).toHaveBeenCalledTimes(1);
+  expect(mockNavigation.restore).not.toHaveBeenCalled();
+  expect(controls).toHaveBeenCalledTimes(1);
+  expect(controls.mock.invocationCallOrder[0]).toBeLessThan(
+    mockMap.initialize.mock.invocationCallOrder[0]
+  );
+});
 
 test('a shared stop keeps its viewport when the first GPS fix arrives', async () => {
   await start();

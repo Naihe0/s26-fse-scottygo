@@ -60,6 +60,28 @@ test('the origin picker suspends a confirmation until the list is closed', () =>
   }
 });
 
+test('an open picker shows GPS and the map center, and looks up a typed place, as soon as they answer', () => {
+  const state = MapStateManager.getInstance();
+  const { search } = mount();
+  const line = () => search.querySelector('[data-current-start]')!.textContent;
+  const center = search.querySelector<HTMLButtonElement>('[data-center]')!;
+  expect(line()).toBe('Browsing the campus area');
+  expect(center.disabled).toBe(true);
+  search.querySelector<HTMLElement>('.location-search-custom')!.click();
+  search.querySelector<HTMLInputElement>('.location-search-places-input')!.value = 'Phipps';
+  search.setMap({
+    getCenter: () => ({ lat: () => 40.44, lng: () => -79.94 })
+  } as unknown as google.maps.Map);
+  expect(center.disabled).toBe(false);
+  expect(search.querySelector('.place-suggestions__status')!.textContent).toBe('Searching places…');
+  state.setCurrentLocation({ lat: 40.44, lng: -79.94 });
+  expect(line()).toBe('Planning from your GPS location');
+  // While a place to save is chosen, this line holds the instructions.
+  search.pick(jest.fn());
+  state.setGpsUnavailable();
+  expect(line()).toContain('Your current trip stays as it is');
+});
+
 test('saved-place picker returns coordinates without changing the current trip or GPS eligibility', () => {
   const state = MapStateManager.getInstance();
   state.setPlannedLocation({ lat: 40.4, lng: -79.9 }, 'Existing trip');

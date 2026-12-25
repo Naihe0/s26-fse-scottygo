@@ -29,6 +29,7 @@ export class RouteSelectorPanel
   implements IRouteSelectorElement
 {
   private routes: IRouteOption[] = [];
+  private loaded = false;
   private selectedRoute: string | null = null;
   private committedRoute: string | null = null;
   private isVisible = false;
@@ -96,6 +97,7 @@ export class RouteSelectorPanel
 
   setRoutes(routes: IRouteOption[]): void {
     this.routes = [...routes];
+    this.loaded = true;
     this.ensurePanel();
     // A feed refresh must not replace the input or interrupt ongoing typing.
     if (!this.isComposing) this.renderResults();
@@ -191,14 +193,18 @@ export class RouteSelectorPanel
     if (!filtered.length) {
       const empty = document.createElement('p');
       empty.className = 'route-empty';
-      empty.textContent = query
-        ? `No routes match “${this.searchValue.trim()}”. Try a route number or name.`
-        : 'No routes are available. Try enabling a transit system.';
+      empty.textContent = !this.loaded
+        ? 'Loading routes…'
+        : query
+          ? `No routes match “${this.searchValue.trim()}”. Try a route number or name.`
+          : 'No routes are available. Try enabling a transit system.';
       list.append(empty);
     }
     list.scrollTop = 0;
-    this.querySelector<HTMLElement>('.route-results-status')!.textContent =
-      `${filtered.length} ${filtered.length === 1 ? 'route' : 'routes'}`;
+    this.querySelector<HTMLElement>('.route-results-status')!.textContent = this
+      .loaded
+      ? `${filtered.length} ${filtered.length === 1 ? 'route' : 'routes'}`
+      : '';
     this.querySelector<HTMLButtonElement>('.route-search-clear')!.hidden =
       !this.searchValue;
     this.updateSelection();

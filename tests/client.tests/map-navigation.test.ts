@@ -92,6 +92,16 @@ describe('map navigation ownership and history', () => {
     expect(history.length).toBe(initialLength + 2);
   });
 
+  test('redrawing the map leaves the controls alone, while navigation replaces their drafts', async () => {
+    await coordinator.start();
+    await coordinator.refresh();
+    expect(rendered).toHaveBeenCalledTimes(2);
+    expect(controls).not.toHaveBeenCalled();
+    await coordinator.restore();
+    expect(rendered).toHaveBeenCalledTimes(3);
+    expect(controls).toHaveBeenCalledTimes(1);
+  });
+
   test('resuming a cached selection preserves the board and unlocks the next navigation', async () => {
     coordinator.stop();
     coordinator.resume({ keepSelection: true });

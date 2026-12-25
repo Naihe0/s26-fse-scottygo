@@ -24,9 +24,10 @@ export class MapNavigationCoordinator {
 
   constructor(private readonly dependencies: NavigationDependencies) {}
 
+  /** The controls show the address already, and a rider may be using them. */
   async start(): Promise<void> {
     this.ready = true;
-    await this.restore();
+    await this.refresh();
   }
 
   async commit(
@@ -44,11 +45,17 @@ export class MapNavigationCoordinator {
     await this.restore();
   }
 
+  /** Shows the committed filters; drafts in the controls give way to them. */
   async restore(showRouteInfo = false): Promise<void> {
+    this.dependencies.synchronizeControls();
+    await this.refresh(showRouteInfo);
+  }
+
+  /** Redraws the map alone, so it never erases what a rider is typing. */
+  async refresh(showRouteInfo = false): Promise<void> {
     const revision = ++this.revision;
     this.cancelPending?.();
     this.dependencies.invalidateRendering();
-    this.dependencies.synchronizeControls();
     if (!this.ready || this.disposed || this.dependencies.directionsActive())
       return;
     const requestedRoute = this.dependencies.getState().selectedRouteId;

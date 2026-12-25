@@ -61,6 +61,7 @@ export class TransitSearch extends HTMLElement {
   private preferredType = 'All';
   private composing = false;
   private suggesting = false;
+  private suggestedFrom = '';
   private readonly handleOutsideClick = (event: MouseEvent): void => {
     if (!event.composedPath().includes(this)) this.hideDropdown();
   };
@@ -270,9 +271,10 @@ export class TransitSearch extends HTMLElement {
 
   /** An empty search starts from the rider's own stops, or the nearest ones. */
   private suggest(): void {
-    if (this.suggesting && !this.dropdown?.hidden) return;
-    this.cancelSearch();
     const start = getStartingPoint();
+    if (this.suggesting && this.suggestedFrom === start.label) return;
+    this.suggestedFrom = start.label;
+    this.cancelSearch();
     const { stops, recent } = getRiderShortcuts();
     const distance = (stop: SavedStop) =>
       haversineMeters(start.position, { lat: stop.lat, lng: stop.lon });
@@ -285,8 +287,7 @@ export class TransitSearch extends HTMLElement {
       .slice(0, MAX_SUGGESTIONS - saved.length);
     // Option 0 is the starting point.
     let index = 1;
-    this.renderSuggestions(
-      start,
+    const groups =
       resultGroup(
         'Saved',
         'Saved stops',
@@ -294,24 +295,25 @@ export class TransitSearch extends HTMLElement {
           this.buildStopItemHTML(stop, index++, '', start, nickname)
         )
       ) +
-        resultGroup(
-          'Recent',
-          'Recent',
-          others.map((item) =>
-            item.kind === 'stop'
-              ? this.buildStopItemHTML(item.stop, index++, '', start)
-              : this.buildRouteItemHTML(
-                  this.routes.find(({ id }) => id === item.routeId) ?? {
-                    id: item.routeId,
-                    name: item.label
-                  },
-                  index++,
-                  ''
-                )
-          )
+      resultGroup(
+        'Recent',
+        'Recent',
+        others.map((item) =>
+          item.kind === 'stop'
+            ? this.buildStopItemHTML(item.stop, index++, '', start)
+            : this.buildRouteItemHTML(
+                this.routes.find(({ id }) => id === item.routeId) ?? {
+                  id: item.routeId,
+                  name: item.label
+                },
+                index++,
+                ''
+              )
         )
-    );
-    if (index === 1) void this.suggestNearby(start);
+      );
+    // Nearby stops stay in place until those around a new start replace them.
+    if (groups || !this.suggesting) this.renderSuggestions(start, groups);
+    if (!groups) void this.suggestNearby(start);
   }
 
   private async suggestNearby(start: StartingPoint): Promise<void> {
@@ -328,16 +330,15 @@ export class TransitSearch extends HTMLElement {
     if (!this.isConnected || version !== this.requestVersion) return;
     this.request = null;
     const stops = nearest?.slice(0, MAX_SUGGESTIONS) ?? [];
-    if (stops.length)
-      this.renderSuggestions(
-        start,
-        resultGroup(
-          'Nearby',
-          'Nearby stops',
-          stops.map((stop, i) => this.buildStopItemHTML(stop, i + 1, '', start))
-        ),
-        stops
-      );
+    this.renderSuggestions(
+      start,
+      resultGroup(
+        'Nearby',
+        'Nearby stops',
+        stops.map((stop, i) => this.buildStopItemHTML(stop, i + 1, '', start))
+      ),
+      stops
+    );
   }
 
   private renderSuggestions(
@@ -610,6 +611,8 @@ export class TransitSearch extends HTMLElement {
     const stateManager = MapStateManager.getInstance();
     this.unsubscribe = stateManager.subscribe((state) => {
       this.routes = state.availableRoutes;
+      // GPS can answer while the rider reads the suggestions.
+      if (this.suggesting) this.suggest();
     });
     this.routes = stateManager.getState().availableRoutes;
   }

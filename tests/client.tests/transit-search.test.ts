@@ -205,6 +205,50 @@ describe('transit search feedback and keyboard navigation', () => {
     expect(choose.mock.calls[0][0].detail.stop.stopName).toBe('Forbes 7117');
   });
 
+  test('open suggestions follow GPS and keep the old stops until the new ones are known', async () => {
+    const found = (stopName: string, lat: number) => ({
+      center: { lat: 40.4433, lon: -79.9436 },
+      radiusMeters: 1000,
+      expandedRadiusApplied: false,
+      stops: [
+        {
+          stop: platform('1', stopName, lat),
+          distanceMeters: 100,
+          walkMinutesEstimate: 2,
+          routesServingStop: ['61C']
+        }
+      ]
+    });
+    nearby.mockResolvedValue(found('Forbes at Morewood', 40.444));
+    reopen();
+    await flush();
+    const before = suggestions();
+    expect(before[0]).toContain('CMU Campus');
+    expect(before[1]).toContain('Forbes at Morewood');
+    let answer!: (value: ReturnType<typeof found>) => void;
+    nearby.mockReset().mockReturnValue(
+      new Promise((done) => {
+        answer = done;
+      })
+    );
+    state.setCurrentLocation({ lat: 40.46, lng: -79.9436 });
+    expect(suggestions()).toEqual(before);
+    // Later news about the map does not ask again.
+    state.setAvailableRoutes([]);
+    state.setCurrentLocation({ lat: 40.4601, lng: -79.9436 });
+    expect(nearby).toHaveBeenCalledTimes(1);
+    answer(found('Fifth at Aiken', 40.461));
+    await flush();
+    expect(dropdown.hidden).toBe(false);
+    expect(suggestions()[0]).toContain('Your location');
+    expect(suggestions()[1]).toContain('Fifth at Aiken');
+    // What a rider types is theirs, wherever they are.
+    type('61');
+    state.setGpsUnavailable();
+    expect(input.value).toBe('61');
+    expect(suggestions()).toEqual([]);
+  });
+
   test('the first suggestion changes the starting point instead of searching', () => {
     state.setPlannedLocation({ lat: 40.44, lng: -79.94 }, 'Hunt Library');
     const change = jest.fn();

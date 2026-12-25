@@ -146,21 +146,13 @@ export class LocationSearch
     // Close on outside click, except the search row that opens this picker.
     document.addEventListener('click', this.outside);
 
-    // Update sublabel when state changes
-    this.unsubscribe = this.stateManager.subscribe((state) => {
-      const sublabel = this.querySelector('#location-search-current-sublabel');
-      if (sublabel) {
-        if (state.gpsPermissionGranted && state.currentLocation) {
-          sublabel.textContent = 'Using GPS';
-        } else {
-          sublabel.textContent = 'GPS unavailable';
-        }
-      }
-    });
+    // GPS and the map can answer while the picker is open.
+    this.unsubscribe = this.stateManager.subscribe(() => this.describeStart());
   }
 
   setMap(map: google.maps.Map): void {
     this.map = map;
+    this.describeStart();
     this.initAutocomplete();
   }
 
@@ -169,20 +161,13 @@ export class LocationSearch
       this.dropdown.hidden = false;
       syncFeedbackVisibility();
       this.hidePlacesSearch();
-      this.updateCurrentLocationDisplay();
-      const state = this.stateManager.getState();
       this.querySelector('[data-start-heading]')!.textContent = this.onChosen
         ? 'Choose a place to save'
         : 'Starting point';
-      this.querySelector('[data-current-start]')!.textContent = this.onChosen
-        ? 'Choose a location. Your current trip stays as it is.'
-        : this.stateManager.hasCustomPlannedLocation()
-          ? 'Planning from ' + state.plannedLocationLabel
-          : state.gpsPermissionGranted && state.currentLocation
-            ? 'Planning from your GPS location'
-            : 'Browsing the campus area';
-      this.querySelector<HTMLButtonElement>('[data-center]')!.disabled =
-        !this.map?.getCenter?.();
+      if (this.onChosen)
+        this.querySelector('[data-current-start]')!.textContent =
+          'Choose a location. Your current trip stays as it is.';
+      this.describeStart();
       const stops = getRiderShortcuts().stops;
       const select =
         this.querySelector<HTMLSelectElement>('[data-start-stop]')!;
@@ -270,16 +255,22 @@ export class LocationSearch
     chosen?.(null);
   }
 
-  private updateCurrentLocationDisplay(): void {
+  /** Where trips start now, and which choices are ready. */
+  private describeStart(): void {
     const state = this.stateManager.getState();
-    const sublabel = this.querySelector('#location-search-current-sublabel');
-    if (sublabel) {
-      if (state.gpsPermissionGranted && state.currentLocation) {
-        sublabel.textContent = 'Using GPS';
-      } else {
-        sublabel.textContent = 'GPS unavailable';
-      }
-    }
+    const usingGps = state.gpsPermissionGranted && !!state.currentLocation;
+    this.querySelector('#location-search-current-sublabel')!.textContent =
+      usingGps ? 'Using GPS' : 'GPS unavailable';
+    this.querySelector<HTMLButtonElement>('[data-center]')!.disabled =
+      !this.map?.getCenter?.();
+    // This line holds the instructions while a place to save is chosen.
+    if (this.onChosen) return;
+    this.querySelector('[data-current-start]')!.textContent =
+      this.stateManager.hasCustomPlannedLocation()
+        ? `Planning from ${state.plannedLocationLabel}`
+        : usingGps
+          ? 'Planning from your GPS location'
+          : 'Browsing the campus area';
   }
 
   private handleCurrentLocationClick(): void {
@@ -336,6 +327,9 @@ export class LocationSearch
       this.placesInput,
       (lat, lng, label) => this.choose(lat, lng, label)
     );
+    // A place typed before the map was there is looked up now.
+    if (this.placesInput.value)
+      this.placesInput.dispatchEvent(new Event('input'));
   }
 }
 

@@ -106,6 +106,18 @@ test('IME composition preserves candidates until composition ends and Escape doe
   expect(routes.querySelector('.route-search-input')).toBe(input);
 });
 
+test('the route list says that it is loading until the routes arrive', () => {
+  const panel = new RouteSelectorPanel();
+  document.body.append(panel);
+  panel.show();
+  const shown = () => ['.route-empty', '.route-results-status'].map(
+    (part) => panel.querySelector(part)?.textContent
+  );
+  expect(shown()).toEqual(['Loading routes…', '']);
+  panel.setRoutes([]);
+  expect(shown()).toEqual(['No routes are available. Try enabling a transit system.', '0 routes']);
+});
+
 test('empty results retain the selected route and clear search recovers the list', () => {
   routes.setSelection('61A');
   routes.show();

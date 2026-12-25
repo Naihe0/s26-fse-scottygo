@@ -150,8 +150,15 @@ const mapProvider = new GoogleMapProvider();
 let sharedStopNavigation: SharedStopNavigation | null = null;
 let sharedStopRevision = 0;
 let stopInView: PlaceInView | null = null;
+/** A choice waits this long for the drawing when a request hangs. */
+const DRAWING_WAIT_MS = 2000;
+let drawings = 0;
+let viewDrawn = false;
+/** Opens what the rider chose last while the view was loading or drawn. */
+let earlyChoice: (() => Promise<void>) | null = null;
 function cancelSharedStop(): void {
   sharedStopRevision++;
+  earlyChoice = null;
   sharedStopNavigation?.cancel();
   stopInView?.forget();
   recenterOnNextFix = false;
@@ -212,6 +219,15 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
   // another request at once.
   const loadingConfig = getMapConfig();
   filterController.preload();
+  // Search, filters and Explore answer before the map does. They show the
+  // address now, so that loading never replaces what a rider types or chooses.
+  await initializeTogglePanels();
+  connectAddress();
+  connectExplore();
+  registerTransitSearchEvents();
+  registerFilterPanelToggleEvents();
+  registerFilterApplicationEvents();
+  registerRouteSelectionEvents();
   const savedName = getToken() ? getUsername() : null;
   // The map is public. An ended session continues as a guest; account
   // actions offer sign-in when a rider reaches them.
@@ -265,83 +281,11 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
       selectRoute(routeIds[0], true);
     });
 
-    document.querySelector<NearbyStopsPanel>('nearby-stops-panel')?.configure({
-      getCenter: () => mapProvider.getCenter(),
-      getOrigin: getStartingPoint,
-      onSelectStop: openStop
-    });
-    document.querySelector<RouteExplorer>('route-explorer')?.configure({
-      getOrigin: () => getStartingPoint().position,
-      getOriginLabel: () => startingPlaceName(getStartingPoint()),
-      onSelectStop: openStop,
-      onSelectRoute: (id) => selectRoute(id, true)
-    });
     sharedStopNavigation = new SharedStopNavigation({
       openStop,
       onError: (message, retry) => showModal('Stop unavailable', message, {
         label: 'Try again', action: () => void retry()
       })
-    });
-    document.querySelector<RiderShortcuts>('rider-shortcuts')?.configure({
-      getOrigin: () => {
-        const { position, label, source } = getStartingPoint();
-        // This label can become a saved place's name.
-        return { ...position, label: source === 'campus' ? 'CMU Campus' : label };
-      },
-      getFilters: () => {
-        const state = mapStateManager.getState();
-        return {
-          selectedRouteId: state.selectedRouteId,
-          selectedSystems: { ...state.selectedSystems },
-          selectedDirections: { ...state.selectedDirections }
-        };
-      },
-      onSelectStop: (stop) => {
-        if (!directionsController.isActive) void sharedStopNavigation?.open(stop.stopId);
-      },
-      onSelectRoute: (routeId) => selectRoute(routeId, true),
-      onSelectPlace: (place) => {
-        if (directionsController.isActive) return;
-        mapStateManager.setPlannedLocation({ lat: place.lat, lng: place.lng }, place.name);
-        document.dispatchEvent(new CustomEvent('locationSelected', {
-          detail: { lat: place.lat, lng: place.lng, label: place.name }
-        }));
-      },
-      onFindNearby: (origin) => {
-        if (directionsController.isActive) return;
-        if (origin) {
-          const label = origin.label || 'Saved place';
-          mapStateManager.setPlannedLocation(origin, label);
-          document.dispatchEvent(new CustomEvent('locationSelected', {
-            detail: { ...origin, label }
-          }));
-        }
-        document.querySelector<NearbyStopsPanel>('nearby-stops-panel')?.open();
-      },
-      onUseStopAsOrigin: (stop) => {
-        if (directionsController.isActive) return;
-        const origin = { lat: stop.lat, lng: stop.lon };
-        mapStateManager.setPlannedLocation(origin, stop.stopName);
-        document.dispatchEvent(new CustomEvent('locationSelected', {
-          detail: { ...origin, label: stop.stopName }
-        }));
-      },
-      onChoosePlace: (onChosen) => {
-        const picker = document.querySelector<ILocationSearchElement>('location-search');
-        // Let the launch click finish before the picker's outside-click handler runs.
-        const timer = window.setTimeout(() => {
-          if (picker) picker.pick(onChosen);
-          else onChosen(null);
-        }, 0);
-        return () => { window.clearTimeout(timer); picker?.close(); };
-      },
-      onApplyFilters: (filters) => {
-        if (directionsController.isActive) return;
-        vehicleTracker.cancelFollow();
-        if (filters.selectedRouteId)
-          recordRecentRoute(filters.selectedRouteId, getRouteToastLabel(filters.selectedRouteId));
-        void mapNavigation.commit(filters, Boolean(filters.selectedRouteId));
-      }
     });
     document.addEventListener('click', (event) => {
       if (directionsController.isActive) return;
@@ -413,20 +357,6 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
         void sharedStopNavigation?.open(viewArrivals.stopId);
     });
 
-    // Initialize toggle panels
-    await initializeTogglePanels();
-
-    // Initialize URL sync and restore state from URL
-    urlSyncManager.initialize();
-    urlSyncManager.onRestore(() => {
-      const stopId = parseStopLink();
-      cancelSharedStop();
-      const revision = sharedStopRevision;
-      void mapNavigation.restore().then(() => {
-        if (revision === sharedStopRevision && stopId)
-          void sharedStopNavigation?.open(stopId);
-      });
-    });
     let cachedStopView: string | null = null;
     window.addEventListener('pagehide', (event) => {
       cachedStopView = event.persisted && parseStopLink() && predictions.hasActiveSelection
@@ -445,7 +375,6 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
       cachedStopView = null;
       mapNavigation.resume({ keepSelection });
     });
-    synchronizeFilterControls();
 
     // Set up route selector update callback before initializing filter controller
     filterController.setRouteSelectorCallback((routes) => {
@@ -463,7 +392,7 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
       authService.syncSubscriptionsFromServer()
     ]);
 
-    // Setup event listeners for filter panels
+    // Setup event listeners for controls that need the map
     setupMapEventListeners();
 
     // A selected route always has its card open or its chip in the dock.
@@ -473,11 +402,10 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
     });
     filterController.syncRouteChip();
 
+    // A stop in the address opens like an early choice, unless there is one.
     const sharedStopId = parseStopLink();
-    const initialStopRevision = sharedStopRevision;
-    await mapNavigation.start();
-    if (sharedStopId && initialStopRevision === sharedStopRevision)
-      await sharedStopNavigation.open(sharedStopId);
+    if (sharedStopId && !earlyChoice) void openStopById(sharedStopId);
+    await drawView(mapNavigation.start());
 
     // Request user location for centering map
     requestUserLocation();
@@ -583,19 +511,152 @@ function synchronizeFilterControls(): void {
   synchronizeMapFilterControls(mapStateManager.getState());
 }
 
+/** Keep the filters and the open stop in step with the address and Back. */
+function connectAddress(): void {
+  urlSyncManager.initialize();
+  urlSyncManager.onRestore(() => {
+    const stopId = parseStopLink();
+    cancelSharedStop();
+    const revision = sharedStopRevision;
+    void mapNavigation.restore().then(() => {
+      if (revision === sharedStopRevision && stopId) void openStopById(stopId);
+    });
+  });
+  synchronizeFilterControls();
+}
+
+/** Connect the lists that Explore opens. */
+function connectExplore(): void {
+  document.querySelector<NearbyStopsPanel>('nearby-stops-panel')?.configure({
+    // Until the map is there, its area is where it will open.
+    getCenter: () =>
+      mapProvider.getNativeMap()
+        ? mapProvider.getCenter()
+        : getEffectiveLocation(),
+    getOrigin: getStartingPoint,
+    onSelectStop: openStop
+  });
+  document.querySelector<RouteExplorer>('route-explorer')?.configure({
+    getOrigin: () => getStartingPoint().position,
+    getOriginLabel: () => startingPlaceName(getStartingPoint()),
+    onSelectStop: openStop,
+    onSelectRoute: (id) => selectRoute(id, true)
+  });
+  document.querySelector<RiderShortcuts>('rider-shortcuts')?.configure({
+    getOrigin: () => {
+      const { position, label, source } = getStartingPoint();
+      // This label can become a saved place's name.
+      return { ...position, label: source === 'campus' ? 'CMU Campus' : label };
+    },
+    getFilters: () => {
+      const state = mapStateManager.getState();
+      return {
+        selectedRouteId: state.selectedRouteId,
+        selectedSystems: { ...state.selectedSystems },
+        selectedDirections: { ...state.selectedDirections }
+      };
+    },
+    onSelectStop: (stop) => void openStopById(stop.stopId),
+    onSelectRoute: (routeId) => selectRoute(routeId, true),
+    onSelectPlace: (place) => {
+      if (directionsController.isActive) return;
+      mapStateManager.setPlannedLocation({ lat: place.lat, lng: place.lng }, place.name);
+      document.dispatchEvent(new CustomEvent('locationSelected', {
+        detail: { lat: place.lat, lng: place.lng, label: place.name }
+      }));
+    },
+    onFindNearby: (origin) => {
+      if (directionsController.isActive) return;
+      if (origin) {
+        const label = origin.label || 'Saved place';
+        mapStateManager.setPlannedLocation(origin, label);
+        document.dispatchEvent(new CustomEvent('locationSelected', {
+          detail: { ...origin, label }
+        }));
+      }
+      document.querySelector<NearbyStopsPanel>('nearby-stops-panel')?.open();
+    },
+    onUseStopAsOrigin: (stop) => {
+      if (directionsController.isActive) return;
+      const origin = { lat: stop.lat, lng: stop.lon };
+      mapStateManager.setPlannedLocation(origin, stop.stopName);
+      document.dispatchEvent(new CustomEvent('locationSelected', {
+        detail: { ...origin, label: stop.stopName }
+      }));
+    },
+    onChoosePlace: (onChosen) => {
+      const picker = document.querySelector<ILocationSearchElement>('location-search');
+      // Let the launch click finish before the picker's outside-click handler runs.
+      const timer = window.setTimeout(() => {
+        if (picker) picker.pick(onChosen);
+        else onChosen(null);
+      }, 0);
+      return () => { window.clearTimeout(timer); picker?.close(); };
+    },
+    onApplyFilters: (filters) => {
+      if (directionsController.isActive) return;
+      vehicleTracker.cancelFollow();
+      if (filters.selectedRouteId)
+        recordRecentRoute(filters.selectedRouteId, getRouteToastLabel(filters.selectedRouteId));
+      void mapNavigation.commit(filters, Boolean(filters.selectedRouteId));
+    }
+  });
+}
+
+/**
+ * The first drawing, and the one for the first GPS fix, clear the map and close
+ * every card. What a rider chooses meanwhile opens after them.
+ */
+async function drawView(drawing: Promise<void>): Promise<void> {
+  const current = ++drawings;
+  viewDrawn = false;
+  await Promise.race([
+    drawing,
+    new Promise((resolve) => setTimeout(resolve, DRAWING_WAIT_MS))
+  ]);
+  if (current !== drawings) return;
+  viewDrawn = true;
+  const open = earlyChoice;
+  earlyChoice = null;
+  await open?.();
+}
+
+/** Whether `open` has to wait for the drawing; a later choice replaces it. */
+function waitForDrawing(open: () => Promise<void>): boolean {
+  if (viewDrawn) return false;
+  cancelSharedStop();
+  earlyChoice = open;
+  return true;
+}
+
 function selectRoute(routeId: string | null, showInfo = false): void {
   if (directionsController.isActive) return;
   const systems = { ...mapStateManager.getState().selectedSystems };
   if (routeId) systems[routeId.startsWith('CMU-') ? 'cmu' : 'prt'] = true;
   if (routeId) recordRecentRoute(routeId, getRouteToastLabel(routeId));
+  // A route chosen early is drawn first; only its card has to wait.
   void mapNavigation.commit(
     { selectedRouteId: routeId, selectedSystems: systems },
-    showInfo
+    showInfo && viewDrawn
   );
+  if (routeId && showInfo)
+    waitForDrawing(async () => {
+      // Its name was not known yet when it was chosen.
+      recordRecentRoute(routeId, getRouteToastLabel(routeId));
+      void filterController.showRouteInfoPopup(routeId);
+    });
+}
+
+/** Saved, recent and linked stops are looked up in the current transit data. */
+async function openStopById(stopId: string): Promise<void> {
+  if (directionsController.isActive) return;
+  if (waitForDrawing(() => openStopById(stopId))) return;
+  await sharedStopNavigation?.open(stopId);
 }
 
 async function openStop(stop: IStop): Promise<void> {
   if (directionsController.isActive) return;
+  if (waitForDrawing(() => openStop(stop))) return;
   cancelSharedStop();
   vehicleTracker.cancelFollow();
   mapNavigation.cancel();
@@ -610,7 +671,9 @@ function refreshNearbyLocationView(): void {
     !mapStateManager.getState().selectedRouteId &&
     filterController.canRefreshLocation()
   ) {
-    void mapNavigation.restore();
+    // A chooser lists what is about to be drawn again.
+    dismissMapSelection();
+    void drawView(mapNavigation.refresh());
   }
 }
 
@@ -666,14 +729,22 @@ const handlePanelToggle = (panelName: PanelName): void => {
 };
 
 const registerTransitSearchEvents = (): void => {
+  const locationSearch =
+    document.querySelector<ILocationSearchElement>('location-search');
+
   document.addEventListener('search', (e: Event) => {
     // WebKit/Chromium also emit a native "search" for type=search inputs in
     // other sheets. Only the transit search component owns route clearing.
     if (!(e instanceof CustomEvent) || typeof e.detail?.query !== 'string' ||
         !(e.target instanceof HTMLElement) || !e.target.closest('transit-search')) return;
-    if (!e.detail.query.trim()) {
-      selectRoute(null);
-    }
+    // Typing replaces the starting point picker, which opens in the same place.
+    if (e.detail.query.trim()) locationSearch?.close();
+    else selectRoute(null);
+  });
+
+  // The first suggestion of an empty search changes the starting point
+  document.addEventListener('chooseStartingPoint', () => {
+    locationSearch?.open();
   });
 
   document.addEventListener('searchSelectRoute', (e: Event) => {
@@ -685,10 +756,7 @@ const registerTransitSearchEvents = (): void => {
     const { stopId, stop } = (
       e as CustomEvent<{ stopId: string; stop?: IStop }>
     ).detail;
-    if (stop) void openStop(stop);
-    // Saved and recent stops are looked up again in the current transit data.
-    else if (!directionsController.isActive)
-      void sharedStopNavigation?.open(stopId);
+    void (stop ? openStop(stop) : openStopById(stopId));
   });
 };
 
@@ -908,13 +976,9 @@ const registerRouteSelectionEvents = (): void => {
 
 // Setup event listeners for web components
 function setupMapEventListeners(): void {
-  registerTransitSearchEvents();
-  registerFilterPanelToggleEvents();
   registerZoomAndMapEvents();
-  registerFilterApplicationEvents();
   registerSubscriptionEvents();
   registerBusReportEvents();
-  registerRouteSelectionEvents();
   registerLocationSearchEvents();
 }
 
@@ -928,19 +992,6 @@ const registerLocationSearchEvents = (): void => {
   if (locationSearch && 'setMap' in locationSearch) {
     locationSearch.setMap(mapProvider.getNativeMap());
   }
-
-  // The first suggestion of an empty search changes the starting point
-  document.addEventListener('chooseStartingPoint', () => {
-    locationSearch?.open();
-  });
-
-  // When user starts typing in the search bar, close the location dropdown
-  document.addEventListener('search', (e: Event) => {
-    const query = (e as CustomEvent<{ query: string }>).detail?.query;
-    if (query) {
-      locationSearch?.close();
-    }
-  });
 
   // User selected a custom planned location
   document.addEventListener('locationSelected', (e: Event) => {
