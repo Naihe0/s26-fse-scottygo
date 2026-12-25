@@ -19,6 +19,7 @@ import { installMapFixture } from './map-fixture.mjs';
 import { installSimulatedLocationClock } from './webkit-gps.mjs';
 import { rehearseStopReadability } from './stop-readability.mjs';
 import { rehearseLocationRecovery } from './location-recovery.mjs';
+import { rehearseEarlySearch } from './early-search.mjs';
 import { apiFixture } from './feeds.mjs';
 import { socketFixture } from './socket-fixture.mjs';
 import { rehearseLiveReading, rehearseMissedUpdates } from './missed-updates.mjs';
@@ -232,6 +233,9 @@ try {
   });
   await step('UC04-A1 Read a shared stop without GPS and retry in place', async () => {
     await rehearseLocationRecovery(context, origin, fixture);
+  });
+  await step('UC07-A5 Search, filter and choose while the map loads', async () => {
+    await rehearseEarlySearch(context, origin);
   });
   await go('/auth');
   await step(

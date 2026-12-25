@@ -193,7 +193,7 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 
 ### UC07 — Search for a route or stop
 
-**Actor and preconditions.** A rider has a ready map/search service.
+**Actor and preconditions.** A rider has the map page open, and the search service answers.
 
 **UC07-M**
 
@@ -209,6 +209,7 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 - **UC07-A2 — Use the keyboard or clear.** Use arrow keys and Enter to open the active result. Escape dismisses results. **Clear search** removes the query and resets the result view; focusing an empty query opens suggestions (UC07-A4).
 - **UC07-A3 — Handle delayed/empty searches.** Type rapidly with replies arriving out of order; only the newest query's results should be offered. A no-match message permits editing. On a failed lookup choose **Try again**; success replaces the error without reopening a dismissed search.
 - **UC07-A4 — Start without typing.** Focus the empty search field. The first row names the starting point and opens its picker (UC04). Below it are up to three saved stops, nearest first, then recent routes and stops, five in all. With nothing saved or recent, the five nearest stops appear instead. Choose one by tap, or with the arrow keys and Enter; its card opens. A saved or recent stop is looked up again in the current transit data. If nearby stops cannot load, the starting point stays and typing works as usual.
+- **UC07-A5 — Search while the map loads.** On a slow connection, type as soon as the search field appears. The text and its results stay while the map, its data and GPS arrive. A route or stop chosen early opens once the map is drawn; a later choice, or Back, replaces it. The filters, **Explore** and the starting point answer early too. The route list says **Loading routes…** until the routes arrive.
 
 **Finish/cancel.** Selecting opens one target; dismissal keeps the existing selection. **Test method.** Browser fixture mixed results, exact IDs and selection; Hosted search; transit-search tests for suggestions, cancellation, response order and failure; map-focus tests for the visible platform. Server tests compare the index with a full scan, order matches by distance and check HTTP search and autocomplete across static-data refreshes. Map delivery tests verify gzip, revalidation and changed route colors.
 

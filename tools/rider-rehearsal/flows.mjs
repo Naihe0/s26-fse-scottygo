@@ -41,6 +41,8 @@ export const suiteGroups = {
     'stop-label',
     'nearest-stops',
     'map-focus',
+    'map-selection-location',
+    'map-navigation',
     'transit-index.unit',
     'transit-names.unit'
   ],
@@ -192,6 +194,10 @@ export const alternateFlows = {
     [
       'Suggestions before typing',
       'suggest|empty search offers|gets the nearest stops|rounded position|real position'
+    ],
+    [
+      'Typing and choosing while the map loads',
+      'while the data loads|before the map|leaves the controls alone'
     ]
   ],
   UC08: [
