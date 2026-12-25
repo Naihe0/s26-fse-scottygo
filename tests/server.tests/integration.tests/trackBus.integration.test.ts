@@ -218,6 +218,7 @@ jest.mock('../../../server/services/trip-updates.service', () => ({
   default: {
     start: jest.fn(),
     stop: jest.fn(),
+    getNextStop: jest.fn(),
     getPredictions: jest.fn().mockReturnValue([]),
     isHealthy: jest.fn().mockReturnValue(true),
     getLastFetched: jest.fn().mockReturnValue(new Date()),

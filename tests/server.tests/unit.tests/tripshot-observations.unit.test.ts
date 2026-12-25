@@ -76,6 +76,11 @@ test('a shuttle returning to one platform keeps separate visit identities when e
   const keys = service.getPredictions('platform').map((p) => p.occurrenceId);
   expect(keys.every(Boolean)).toBe(true);
   expect(new Set(keys).size).toBe(2);
+  // The first stop still awaited is the one the shuttle reaches next.
+  expect(service.getVehiclesByTsRouteId('route-id')[0].nextStop).toEqual({
+    stopId: 'platform',
+    arrivalTime: now + 60000
+  });
   await jest.advanceTimersByTimeAsync(15000);
   expect(service.getPredictions('platform').map((p) => p.occurrenceId)).toEqual(
     keys

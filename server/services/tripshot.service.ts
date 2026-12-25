@@ -111,7 +111,20 @@ class TripshotService {
     if (!source.length) return [];
     const prior = this.vehicleLists.get(source);
     if (prior?.[0].routeId === routeId) return prior;
-    const vehicles = source.map((vehicle) => ({ ...vehicle, routeId }));
+    const names = new Map(
+      cmuStaticDataService
+        .getStopsForTripshotRoute(metadata.routeId, routeId)
+        .map(({ stopId, stopName }) => [stopId, stopName])
+    );
+    const vehicles = source.map((vehicle) => {
+      const { nextStop } = vehicle;
+      const stopName = nextStop && names.get(nextStop.stopId);
+      return {
+        ...vehicle,
+        routeId,
+        ...(stopName ? { nextStop: { ...nextStop, stopName } } : {})
+      };
+    });
     this.vehicleLists.set(source, vehicles);
     return vehicles;
   }

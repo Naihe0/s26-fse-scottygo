@@ -6,8 +6,17 @@ export interface IRoute {
   system: 'PRT' | 'CMU';
   color: string; // Hex code for map rendering
   directions: string[]; // e.g., ["INBOUND", "OUTBOUND"]
+  /** Where most of its trips go, by direction (PRT only). */
+  destinations?: Record<string, string>; // e.g., { INBOUND: "Downtown" }
   activeStatus: boolean; // Currently operational?
   operatingDays: number[]; // 0-6 (Sunday-Saturday)
+}
+
+/** The stop a running bus reaches next, by the agency's own estimate. */
+export interface INextStop {
+  stopId: string;
+  stopName?: string;
+  arrivalTime: number; // Unix milliseconds
 }
 
 export interface IVehicle {
@@ -24,6 +33,8 @@ export interface IVehicle {
   tripId?: string; // GTFS trip_id (from GTFS-RT)
   shapeId?: string; // Exact scheduled path for this trip, when available.
   direction?: string; // 'INBOUND' | 'OUTBOUND' — populated for PRT, absent for CMU loops
+  destination?: string; // Where its trip is going, e.g. "McKeesport" (PRT only)
+  nextStop?: INextStop;
   currentStatus?: 'INCOMING_AT' | 'STOPPED_AT' | 'IN_TRANSIT_TO'; // Vehicle stop status
   currentStopSequence?: number; // Stop sequence number
   currentStopId?: string; // Stop ID the status refers to

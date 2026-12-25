@@ -81,6 +81,17 @@ function mostUsed(counts: Map<string, number>): string[] {
   return [...counts].sort((a, b) => b[1] - a[1]).map(([value]) => value);
 }
 
+/**
+ * Where a direction goes. Some have two ends in regular use, and naming only
+ * one would send half the riders the wrong way.
+ */
+function destinationLabel(counts: Map<string, number>): string {
+  const [first, second] = mostUsed(counts);
+  return second && counts.get(second)! * 3 >= counts.get(first)!
+    ? `${first} or ${second}`
+    : first;
+}
+
 /** Format a Date as YYYYMMDD for comparison against GTFS date strings. */
 export function toGtfsDate(date: Date): string {
   const y = date.getFullYear();
@@ -113,8 +124,6 @@ export class GTFSService {
   // First and last departure minute (from midnight) per trip — used for time-based route filtering
   private tripTimeRange = new Map<string, { first: number; last: number }>();
   private tripDestination = new Map<string, string>(); // tripId → readable headsign
-  // "routeId:DIRECTION" → the destination most trips in that direction show
-  private routeDirectionHeadsign = new Map<string, string>();
 
   // ---------------------------------------------------------------------------
   // load() and its decomposed stages
@@ -178,7 +187,6 @@ export class GTFSService {
     this.tripRoute.clear();
     this.tripTimeRange.clear();
     this.tripDestination.clear();
-    this.routeDirectionHeadsign.clear();
   }
 
   /** Download the GTFS feed and persist the zip to a temp file. */
@@ -321,7 +329,13 @@ export class GTFSService {
       }
     });
     for (const [dirKey, counts] of directionDestinations) {
-      this.routeDirectionHeadsign.set(dirKey, mostUsed(counts)[0]);
+      const [routeId, direction] = dirKey.split(':');
+      const route = this.routeMap.get(routeId);
+      if (route)
+        route.destinations = {
+          ...route.destinations,
+          [direction]: destinationLabel(counts)
+        };
     }
   }
 
@@ -573,6 +587,10 @@ export class GTFSService {
     return this.tripDestination.get(tripId);
   }
 
+  getStopName(stopId: string): string | undefined {
+    return this.stopMap.get(stopId)?.stopName;
+  }
+
   /** Stops of one direction (INBOUND or OUTBOUND) in travel order. */
   getStopsByDirection(routeId: string, direction: string, includeConnections = false): IStop[] {
     const stops = this.routeDirectionStops.get(`${routeId}:${direction}`) ?? [];
@@ -684,7 +702,7 @@ export class GTFSService {
 
     const directions: IDirectionSchedule[] = [];
     for (const [dir, range] of directionRanges) {
-      const headsign = this.routeDirectionHeadsign.get(`${routeId}:${dir}`);
+      const headsign = route.destinations?.[dir];
       directions.push({
         direction: dir,
         firstTrip: formatClockTime(range.first),

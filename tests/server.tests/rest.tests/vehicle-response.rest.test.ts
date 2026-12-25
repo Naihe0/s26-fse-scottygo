@@ -9,6 +9,7 @@ import gtfs from '../../../server/services/gtfs.service';
 import prt from '../../../server/services/vehicle-positions.service';
 import cmu from '../../../server/services/tripshot-livestatus.service';
 import tripshot from '../../../server/services/tripshot.service';
+import tripUpdates from '../../../server/services/trip-updates.service';
 
 const fetched = new Date('2026-11-14T13:00:00.000Z');
 const bus: IVehicle = {
@@ -181,6 +182,49 @@ test('a new static revision can change or remove trip metadata between live poll
   expect(changed.status).toBe(200);
   expect(JSON.parse(changed.body).payload).toEqual([bus]);
   expect(gtfs.getTripDirection).toHaveBeenLastCalledWith('trip-1', '61C');
+});
+
+test('a bus says where its trip goes and which stop is next, by name when known', async () => {
+  const arrivalTime = fetched.getTime() + 90_000;
+  jest.spyOn(gtfs, 'getTripDestination').mockReturnValue('McKeesport');
+  const next = jest
+    .spyOn(tripUpdates, 'getNextStop')
+    .mockReturnValue({ stopId: '7117', arrivalTime });
+  const name = jest
+    .spyOn(gtfs, 'getStopName')
+    .mockReturnValue('Forbes Ave at Morewood Ave');
+  rows = [{ ...bus }, { ...bus, vid: 'no-trip', tripId: undefined }];
+  const [first, second] = JSON.parse((await read()).body).payload;
+  expect(first).toMatchObject({
+    destination: 'McKeesport',
+    nextStop: {
+      stopId: '7117',
+      stopName: 'Forbes Ave at Morewood Ave',
+      arrivalTime
+    }
+  });
+  expect(next).toHaveBeenCalledWith('trip-1');
+  expect(second).toEqual({ ...bus, vid: 'no-trip', tripId: undefined });
+
+  name.mockReturnValue(undefined);
+  rows = [{ ...bus }];
+  const [unnamed] = JSON.parse((await read()).body).payload;
+  expect(unnamed.nextStop).toEqual({ stopId: '7117', arrivalTime });
+});
+
+test('a shuttle names its next stop from the published stop list', async () => {
+  const [stop] = await tripshot.getStops('CMU-1');
+  const nextStop = { stopId: stop.stopId, arrivalTime: 1 };
+  const source = jest
+    .spyOn(cmu, 'getVehiclesByTsRouteId')
+    .mockReturnValue([{ ...bus, nextStop }]);
+  const [named] = await tripshot.getVehicles('CMU-1');
+  expect(named.nextStop).toEqual({ ...nextStop, stopName: stop.stopName });
+  source.mockReturnValue([
+    { ...bus, nextStop: { ...nextStop, stopId: 'unknown' } }
+  ]);
+  const [unknown] = await tripshot.getVehicles('CMU-1');
+  expect(unknown.nextStop).toEqual({ ...nextStop, stopId: 'unknown' });
 });
 
 test('CMU projections follow the requested alias, snapshot, and independent feed state', async () => {

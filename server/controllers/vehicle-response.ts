@@ -1,6 +1,7 @@
 import type { IVehicle } from '../../common/transit.interface';
 import type { ISuccess } from '../../common/server.responses';
 import gtfsService from '../services/gtfs.service';
+import tripUpdatesService from '../services/trip-updates.service';
 
 type EtagFn = (body: Buffer) => string;
 
@@ -24,12 +25,17 @@ const responses = new WeakMap<IVehicle[], VehicleResponse>();
 
 function withTrip(vehicle: IVehicle): IVehicle {
   const { tripId, routeId } = vehicle;
+  if (!tripId) return vehicle;
+  const nextStop = tripUpdatesService.getNextStop(tripId);
   return {
     ...vehicle,
-    direction: tripId
-      ? gtfsService.getTripDirection(tripId, routeId)
-      : undefined,
-    shapeId: tripId ? gtfsService.getTripShapeId(tripId, routeId) : undefined
+    direction: gtfsService.getTripDirection(tripId, routeId),
+    shapeId: gtfsService.getTripShapeId(tripId, routeId),
+    destination: gtfsService.getTripDestination(tripId, routeId),
+    nextStop: nextStop && {
+      ...nextStop,
+      stopName: gtfsService.getStopName(nextStop.stopId)
+    }
   };
 }
 

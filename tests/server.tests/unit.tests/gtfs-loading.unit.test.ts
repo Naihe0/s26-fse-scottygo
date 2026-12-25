@@ -216,9 +216,37 @@ describe('bounded streaming GTFS startup', () => {
 
     const directions = service.getRouteSchedule('61C')!.directions;
     expect(directions.map((d) => [d.direction, d.headsign])).toEqual([
-      ['OUTBOUND', 'McKeesport'],
+      ['OUTBOUND', 'McKeesport or Downtown'],
       ['INBOUND', undefined]
     ]);
+    expect(
+      service.getRoutes().find(({ id }) => id === '61C')?.destinations
+    ).toEqual({ OUTBOUND: 'McKeesport or Downtown' });
+    expect(service.getStopName('3')).toBe('Fifth Ave at Morewood, far side');
+    expect(service.getStopName('unknown')).toBeUndefined();
+  });
+
+  test('a direction is named by its regular ends, not by an occasional one', async () => {
+    const trips = (count: number, headsign: string) =>
+      Array.from(
+        { length: count },
+        (_, i) => `${headsign}-${i},61C,daily,1,shape,INBOUND-${headsign}\n`
+      ).join('');
+    spawnMock.mockImplementation((_command, args) => {
+      const file = args![2];
+      return unzipChild(
+        tables[file] +
+          (file === 'trips.txt'
+            ? trips(1, 'OAKLAND') + trips(4, 'WILKINSBURG')
+            : '')
+      ) as unknown as ReturnType<typeof spawn>;
+    });
+    const service = new GTFSService();
+    await service.load();
+    expect(service.getRoutes()[0].destinations).toEqual({
+      OUTBOUND: 'Downtown',
+      INBOUND: 'Wilkinsburg'
+    });
   });
 
   test('keeps only the points that shape a line', async () => {

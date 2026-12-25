@@ -6,7 +6,7 @@
  */
 
 import { transit_realtime } from 'gtfs-realtime-bindings';
-import { IPrediction } from '../../common/transit.interface';
+import { INextStop, IPrediction } from '../../common/transit.interface';
 import gtfsService from './gtfs.service';
 import { PollingFeed } from './polling-feed';
 
@@ -77,10 +77,25 @@ function decodePredictions(
   return byStop;
 }
 
+/** The same predictions by trip. */
+function indexByTrip(
+  byStop: Map<string, TripPrediction[]>
+): Map<string, TripPrediction[]> {
+  const byTrip = new Map<string, TripPrediction[]>();
+  for (const prediction of [...byStop.values()].flat()) {
+    if (!prediction.tripId) continue;
+    const list = byTrip.get(prediction.tripId);
+    if (list) list.push(prediction);
+    else byTrip.set(prediction.tripId, [prediction]);
+  }
+  return byTrip;
+}
+
 export class TripUpdatesService extends PollingFeed<
   Map<string, TripPrediction[]>
 > {
   private predictionsByStop = new Map<string, TripPrediction[]>();
+  private predictionsByTrip = new Map<string, TripPrediction[]>();
 
   constructor() {
     super({
@@ -110,6 +125,24 @@ export class TripUpdatesService extends PollingFeed<
       });
   }
 
+  /**
+   * Where a trip stops next. The vehicle feed does not say, and its positions
+   * are often older than these estimates.
+   */
+  getNextStop(tripId: string): INextStop | undefined {
+    if (!this.isHealthy()) return undefined;
+    const now = Date.now();
+    let next: TripPrediction | undefined;
+    for (const prediction of this.predictionsByTrip.get(tripId) ?? []) {
+      const time = prediction.predictedArrivalTime;
+      if (time >= now && !(next && next.predictedArrivalTime <= time))
+        next = prediction;
+    }
+    return (
+      next && { stopId: next.stopId, arrivalTime: next.predictedArrivalTime }
+    );
+  }
+
   protected async fetchSnapshot(
     signal: AbortSignal
   ): Promise<Map<string, TripPrediction[]>> {
@@ -126,6 +159,7 @@ export class TripUpdatesService extends PollingFeed<
     predictionsByStop: Map<string, TripPrediction[]>
   ): void {
     this.predictionsByStop = predictionsByStop;
+    this.predictionsByTrip = indexByTrip(predictionsByStop);
     let total = 0;
     for (const list of predictionsByStop.values()) total += list.length;
     this.log.info(

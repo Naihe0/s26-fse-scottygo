@@ -212,3 +212,52 @@ test('PRT arrival lookups recalculate minutes and remove departures that passed 
     jest.restoreAllMocks();
   }
 });
+
+test('a trip names the stop it reaches next, and none once its estimates are old', async () => {
+  jest.useFakeTimers();
+  jest.setSystemTime(Date.UTC(2026, 8, 19, 12));
+  const service = new TripUpdatesService();
+  const start = Date.now() / 1000;
+  // Listed out of order: the time decides, not the feed's order.
+  const stopTimeUpdate = [
+    { stopId: 'far', arrival: { time: start + 300 } },
+    { stopId: 'passed', arrival: { time: start - 20 } },
+    { stopId: 'near', arrival: { time: start + 40 } },
+    { stopId: 'middle', departure: { time: start + 80 } }
+  ];
+  const bytes = transit_realtime.FeedMessage.encode({
+    header: { gtfsRealtimeVersion: '2.0' },
+    entity: [
+      { id: 'a', tripUpdate: { trip: { tripId: 'trip-1' }, stopTimeUpdate } },
+      {
+        id: 'b',
+        tripUpdate: {
+          trip: { routeId: '61C' },
+          stopTimeUpdate: [{ stopId: 'near', arrival: { time: start + 10 } }]
+        }
+      }
+    ]
+  }).finish();
+  jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  jest.spyOn(globalThis, 'fetch').mockResolvedValue(response(bytes));
+  try {
+    expect(service.getNextStop('trip-1')).toBeUndefined();
+    service.start();
+    await jest.advanceTimersByTimeAsync(0);
+    service.stop();
+    expect(service.getNextStop('trip-1')).toEqual({
+      stopId: 'near',
+      arrivalTime: (start + 40) * 1000
+    });
+    expect(service.getNextStop('trip-2')).toBeUndefined();
+    await jest.advanceTimersByTimeAsync(41_000);
+    expect(service.getNextStop('trip-1')?.stopId).toBe('middle');
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(service.isHealthy()).toBe(false);
+    expect(service.getNextStop('trip-1')).toBeUndefined();
+  } finally {
+    service.stop();
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  }
+});

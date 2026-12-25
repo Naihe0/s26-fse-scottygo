@@ -247,7 +247,10 @@ function buildIndex(data: TsLiveStatus, now: number): ILiveStatusIndex {
       for (const stop of awaitingStops(ride)) {
         const eta = new Date(stop.expectedArrivalTime).getTime();
         const prediction = buildPrediction(stop, ride, vehicle.vid, eta, now);
-        if (prediction) append(predictions, stop.stopId, prediction);
+        if (!prediction) continue;
+        append(predictions, stop.stopId, prediction);
+        // Awaited stops are listed in the order the shuttle reaches them.
+        vehicle.nextStop ??= { stopId: stop.stopId, arrivalTime: eta };
       }
     } else if ('Scheduled' in ride.state) {
       for (const stop of awaitingStops(ride)) {
