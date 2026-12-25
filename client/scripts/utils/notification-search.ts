@@ -2,8 +2,8 @@ import type {
   INotification,
   IServiceAlert
 } from '../../../common/transit.interface';
+import { noticeRoutes } from '../../../common/notice-shorthand';
 import type { IRouteDisplay } from './route-display';
-import { noticeRoutes } from './service-notice';
 
 type RouteDisplayResolver = (routeId: string) => IRouteDisplay;
 type MessageFormatter = (message: string) => string;

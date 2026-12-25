@@ -2,10 +2,11 @@ import type {
   INotification,
   IServiceAlert
 } from '../../../common/transit.interface';
+import { noticeRoutes } from '../../../common/notice-shorthand';
 import { getToken } from '../services/session';
 import { safeHttpUrl } from './alert-content';
 import { alertKey, notificationKey } from './notification-card';
-import { noticeRoutes, readNotice, type ServiceNotice } from './service-notice';
+import { readNotice, type ServiceNotice } from './service-notice';
 
 export type InboxEntry =
   | { kind: 'service'; value: IServiceAlert }

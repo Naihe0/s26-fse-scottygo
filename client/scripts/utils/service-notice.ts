@@ -1,7 +1,18 @@
-// PRT publishes notices in its dispatchers' shorthand: "61C OS / IB 5:06-6:19"
-// is a trip toward Downtown that does not run. This reads them for riders.
-// Whatever it cannot read stays word for word as the agency published it.
+// What the agency's notices say to a rider. PRT writes them in its dispatchers'
+// shorthand, which common/notice-shorthand.ts reads. Whatever it cannot read
+// stays word for word as the agency published it.
 
+import {
+  DAY_MINUTES,
+  HALF_DAY_MINUTES,
+  noticeDate,
+  pittsburghTime,
+  readClockRange,
+  readOutOfService,
+  textLines,
+  type Clock,
+  type NoticeTrip
+} from '../../../common/notice-shorthand';
 import type { IRoute, IServiceAlert } from '../../../common/transit.interface';
 import { getDirectionLabel } from './route-display';
 
@@ -24,137 +35,68 @@ export interface ServiceNotice {
   over: boolean;
 }
 
-interface Clock {
-  /** Minutes from midnight; within twelve hours while `half` is unknown. */
-  minutes: number;
-  half?: 'AM' | 'PM';
-}
-
-/** "12/24 61C OS", "75 O/S": the trips listed below are out of service. */
-const OUT_OF_SERVICE = /^(?:\d{1,2}\/\d{1,2}\s+)?([\w-]+)\s+O\/?S$/i;
-const ROUTE_NUMBER = /^[a-z]?\d{1,3}[a-z]?$/i;
-const NOTICE_DATE = /^\s*(\d{1,2})\/(\d{1,2})\b/;
-const DIRECTION = /^(IB|OB)\b\s*:?\s*/i;
-/** 9:34p, 716p, 8p, 7pm or 7:21, as PRT writes them. */
-const TIME = '(\\d{1,2}?):?(\\d{2})?\\s*(?:([ap])m?)?';
-const TIMES = new RegExp(`^${TIME}\\s*[-–—]\\s*${TIME}$`, 'i');
 /** "12/23 - 12/31, 9a - 2p" or "12/2 @ 7am - Unknown Date" */
 const DATES =
   /^(\d{1,2}\/\d{1,2})(?:\s*[@:]\s*[\d:]+\s*[ap]m?)?[\s,:–-]+(?:(\d{1,2}\/\d{1,2})(?:[\s,:@]+(.+))?|(unknown(?: date)?|tba|until further notice))$/i;
 
-const HALF_DAY = 12 * 60;
-const DAY = 2 * HALF_DAY;
 /** The buses of one evening run into the small hours of the next day. */
 const SERVICE_DAY_START = 4 * 60;
 /** A trip can still be under way for a while after its last planned stop. */
 const LATE_MINUTES = 15;
 /** A calendar counted in months of 31 days, enough to tell before from after. */
 const YEAR_DAYS = 12 * 31;
-
-const pittsburghClock = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'America/New_York',
-  month: 'numeric',
-  day: 'numeric',
-  hour: 'numeric',
-  minute: 'numeric',
-  hourCycle: 'h23'
-});
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 
-const textLines = (text = ''): string[] =>
-  text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
-
-function readClock(hour: string, minute = '0', half = ''): Clock | undefined {
-  const [h, m] = [Number(hour), Number(minute)];
-  if (h < 1 || h > 12 || m > 59) return undefined;
-  const minutes = (h % 12) * 60 + m;
-  if (!half) return { minutes };
-  return half.toLowerCase() === 'p'
-    ? { minutes: minutes + HALF_DAY, half: 'PM' }
-    : { minutes, half: 'AM' };
-}
-
-/** A trip takes less than twelve hours, so one known half settles the other. */
-function settleHalves(from: Clock, to: Clock): void {
-  if (!!from.half === !!to.half) return;
-  const open = from.half ? to : from;
-  const duration = (to.minutes - from.minutes + DAY) % DAY;
-  if (duration >= HALF_DAY) open.minutes += HALF_DAY;
-  open.half = open.minutes >= HALF_DAY ? 'PM' : 'AM';
-}
-
 function clockText({ minutes }: Clock, half = ''): string {
-  const hour = Math.floor((minutes % HALF_DAY) / 60) || 12;
+  const hour = Math.floor((minutes % HALF_DAY_MINUTES) / 60) || 12;
   const minute = String(minutes % 60).padStart(2, '0');
   return `${hour}:${minute}${half && ` ${half}`}`;
 }
 
-/** Readable times, and the minute the last one stands for if that is clear. */
-function readTimes(text: string): { label: string; end: number } {
-  const match = TIMES.exec(text);
-  const from = match && readClock(match[1], match[2], match[3]);
-  const to = match && readClock(match[4], match[5], match[6]);
-  if (!from || !to) return { label: text, end: NaN };
-  settleHalves(from, to);
-  const label = [
+/** "9:34 – 9:59 PM", or the same words where they are unclear. */
+function timesText(text: string, times = readClockRange(text)): string {
+  if (!times) return text;
+  const { from, to } = times;
+  return [
     clockText(from, from.half === to.half ? '' : from.half),
     clockText(to, to.half)
   ].join(' – ');
-  return { label, end: to.half ? to.minutes : NaN };
 }
 
-function readTrips(lines: string[]): { trips: NoticeTrips[]; ends: number[] } {
+function byDirection(named: NoticeTrip[]): NoticeTrips[] {
   const trips: NoticeTrips[] = [];
-  const ends: number[] = [];
-  let direction = '';
-  for (const line of lines) {
-    const way = DIRECTION.exec(line);
-    if (way) direction = way[1].toUpperCase() === 'IB' ? 'INBOUND' : 'OUTBOUND';
-    const text = way ? line.slice(way[0].length) : line;
-    if (!text) continue;
-    const { label, end } = readTimes(text);
+  for (const { direction, text, times } of named) {
+    const label = timesText(text, times);
     const group = trips.find((item) => item.direction === direction);
     if (group) group.times.push(label);
     else trips.push({ direction, times: [label] });
-    ends.push(end);
   }
-  return { trips, ends };
+  return trips;
 }
 
-/** Days since the date in the title or the ID; negative when it is to come. */
+/** Days since the date of a notice; negative when it is to come. */
 function noticeAge(alert: IServiceAlert, month: number, day: number) {
-  const date =
-    NOTICE_DATE.exec(alert.headerText) ?? NOTICE_DATE.exec(alert.id ?? '');
+  const date = noticeDate(alert);
   if (!date) return undefined;
-  const days = month * 31 + day - (Number(date[1]) * 31 + Number(date[2]));
+  const days = month * 31 + day - (date.month * 31 + date.day);
   const half = YEAR_DAYS / 2;
   return ((((days + half) % YEAR_DAYS) + YEAR_DAYS) % YEAR_DAYS) - half;
 }
 
-/** Month, day and minute of the day where the buses run. */
-function pittsburghTime(now: number): Record<string, number> {
-  const parts = pittsburghClock.formatToParts(now);
-  const value = (type: string) =>
-    Number(parts.find((part) => part.type === type)?.value);
-  return {
-    month: value('month'),
-    day: value('day'),
-    minutes: value('hour') * 60 + value('minute')
-  };
-}
-
 /** Whether every trip has ended on a clock that runs from 4 AM to 4 AM. */
-function isOver(ends: number[], minutes: number, age = 0): boolean {
+function isOver(named: NoticeTrip[], minutes: number, age = 0): boolean {
   const serviceTime = (time: number) =>
-    time < SERVICE_DAY_START ? time + DAY : time;
+    time < SERVICE_DAY_START ? time + DAY_MINUTES : time;
   const serviceDays = minutes < SERVICE_DAY_START ? age - 1 : age;
   if (serviceDays) return serviceDays > 0;
   return (
-    ends.length > 0 &&
-    ends.every((end) => serviceTime(end) + LATE_MINUTES < serviceTime(minutes))
+    named.length > 0 &&
+    named.every(
+      ({ times }) =>
+        // Unless it says which half of the day, it may still be to come.
+        times?.to.half &&
+        serviceTime(times.to.minutes) + LATE_MINUTES < serviceTime(minutes)
+    )
   );
 }
 
@@ -173,25 +115,23 @@ function tripsBrief(trips: NoticeTrips[], route?: RouteEnds): string {
     .join(' · ');
 }
 
-function readOutOfService(
+function outOfServiceNotice(
   alert: IServiceAlert,
+  named: NoticeTrip[],
   route: RouteEnds | undefined,
   now: number
 ): ServiceNotice {
-  const { trips, ends } = readTrips(
-    textLines(alert.descriptionText).filter(
-      (line) => !OUT_OF_SERVICE.test(line)
-    )
-  );
+  const trips = byDirection(named);
   const { month, day, minutes } = pittsburghTime(now);
   const age = noticeAge(alert, month, day);
-  const count = ends.length === 1 ? '1 trip' : `${ends.length || 'Some'} trips`;
+  const count =
+    named.length === 1 ? '1 trip' : `${named.length || 'Some'} trips`;
   return {
     title: `${count} not running${dayText(age)}`,
     brief: tripsBrief(trips, route),
     trips,
     // Without a date, the notice is about the buses of this service day.
-    over: isOver(ends, minutes, age ?? (minutes < SERVICE_DAY_START ? 1 : 0))
+    over: isOver(named, minutes, age ?? (minutes < SERVICE_DAY_START ? 1 : 0))
   };
 }
 
@@ -207,7 +147,7 @@ function readDates(line: string): string {
   const [, start, end, hours, open] = match;
   if (open)
     return `From ${dateText(start)}, ${/notice/i.test(open) ? 'until further notice' : 'no end date yet'}`;
-  const times = hours && readTimes(hours.trim()).label;
+  const times = hours && timesText(hours.trim());
   return `${dateText(start)} – ${dateText(end)}${times ? `, ${times}` : ''}`;
 }
 
@@ -240,8 +180,9 @@ export function readNotice(
   route?: RouteEnds,
   now = Date.now()
 ): ServiceNotice {
+  const named = readOutOfService(alert);
+  if (named) return outOfServiceNotice(alert, named, route, now);
   const title = (alert.headerText ?? '').trim();
-  if (OUT_OF_SERVICE.test(title)) return readOutOfService(alert, route, now);
   return {
     title:
       // The other notices spell this out.
@@ -250,17 +191,4 @@ export function readNotice(
     trips: [],
     over: false
   };
-}
-
-/** The routes a notice is about; a few only name theirs in the title. */
-export function noticeRoutes({
-  headerText,
-  routeIds
-}: Pick<IServiceAlert, 'headerText' | 'routeIds'>): string[] {
-  const listed = [...new Set(routeIds ?? [])].filter(
-    (id) => typeof id === 'string' && id.trim()
-  );
-  if (listed.length) return listed;
-  const named = OUT_OF_SERVICE.exec((headerText ?? '').trim())?.[1] ?? '';
-  return ROUTE_NUMBER.test(named) ? [named.toUpperCase()] : [];
 }

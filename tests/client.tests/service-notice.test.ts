@@ -1,7 +1,5 @@
-import {
-  noticeRoutes,
-  readNotice
-} from '../../client/scripts/utils/service-notice';
+import { readNotice } from '../../client/scripts/utils/service-notice';
+import { noticeRoutes } from '../../common/notice-shorthand';
 import type { IServiceAlert } from '../../common/transit.interface';
 
 const route = { destinations: { INBOUND: 'Downtown', OUTBOUND: 'McKeesport' } };
