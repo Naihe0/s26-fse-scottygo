@@ -84,6 +84,7 @@ const mockNavigation = {
   commit: jest.fn(), clear: jest.fn()
 };
 const mockDirections = {
+  showWalk: jest.fn(() => false),
   isActive: false,
   initialize: jest.fn(), setToastCallback: jest.fn(),
   setInfoPanelCallback: jest.fn(), setLoadingCallback: jest.fn(),
@@ -334,6 +335,16 @@ test('explicit recenter uses the existing GPS fix without starting another watch
   document.dispatchEvent(new Event('recenter'));
   expect(geolocation.watchPosition).toHaveBeenCalledTimes(1);
   expect(mockMap.setCenter).toHaveBeenLastCalledWith(gpsCenter);
+});
+
+test('on a walk the location button shows the walk and leaves the stop chosen', async () => {
+  await start();
+  mockMap.setCenter.mockClear();
+  mockDirections.showWalk.mockReturnValueOnce(true);
+  document.dispatchEvent(new Event('recenter'));
+  expect(mockDirections.showWalk).toHaveBeenCalledTimes(1);
+  expect(mockMap.setCenter).not.toHaveBeenCalled();
+  expect(geolocation.watchPosition).toHaveBeenCalledTimes(1);
 });
 
 test('a stop selected while an explicit GPS retry is pending keeps the latest viewport', async () => {

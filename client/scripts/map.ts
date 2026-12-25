@@ -92,6 +92,7 @@ import {
   shortRouteLabel
 } from './utils/route-display';
 import { focusNearby } from './utils/map-focus';
+import { trackCardSpace } from './utils/map-popup';
 import { PlaceInView } from './utils/place-in-view';
 import { CAMPUS_CENTER as CMU_CAMPUS_DEFAULT } from './utils/campus';
 import { getStartingPoint } from './utils/starting-point';
@@ -709,6 +710,7 @@ const registerZoomAndMapEvents = (): void => {
   });
 
   document.addEventListener('recenter', () => {
+    if (directionsController.showWalk()) return;
     cancelSharedStop();
     urlSyncManager.setSelectedStop(null);
     vehicleTracker.cancelFollow();
@@ -1371,6 +1373,8 @@ function updateDirectionsPanel(
   panel.className = 'directions-panel';
   panel.dataset.loading = String(info === 'loading');
   panel.dataset.session = String(directionsController.sessionVersion);
+  // Updates replace the card in place; only a new walk slides in.
+  panel.dataset.update = String(sameWalk);
   panel.setAttribute('aria-label','Walking directions');
 
   const stopName = directionsController.targetStop?.stopName ?? 'Selected Stop';
@@ -1391,8 +1395,9 @@ function updateDirectionsPanel(
     </div>
   `;
 
-  panel.querySelector('.directions-panel__title')!.textContent =
-    `Walking to ${stopName}`;
+  const title = panel.querySelector<HTMLElement>('.directions-panel__title')!;
+  title.textContent = `Walking to ${stopName}`;
+  title.title = title.textContent;
   if (info !== 'loading') {
     fillWalkingDetails(
       panel, info, directionsController.targetStop?.stopId ?? '',
@@ -1410,6 +1415,7 @@ function updateDirectionsPanel(
 
   const container = document.querySelector('.map-container');
   if (container) container.appendChild(panel);
+  trackCardSpace();
 
   // Start countdown ticker for bus arrival times
   if (info !== 'loading' && info.predictions.length > 0) startDirectionsBusTicker();
@@ -1428,7 +1434,9 @@ function updateDirectionsPanel(
 function removeDirectionsPanel(): void {
   stopDirectionsBusTicker();
   const existing = document.getElementById('directions-panel');
-  if (existing) existing.remove();
+  if (!existing) return;
+  existing.remove();
+  trackCardSpace();
 }
 
 /** Disable all side filter controls while in directions mode. */

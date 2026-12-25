@@ -34,6 +34,13 @@ function button(label: string, action: string, callback: () => void): HTMLButton
   return node;
 }
 
+/** On a short card an opened section would start below the edge. */
+function readFromTop(panel: HTMLElement, section: HTMLDetailsElement, heading: HTMLElement): void {
+  heading.addEventListener('click', () => requestAnimationFrame(() => {
+    if (section.open) panel.scrollTop = section.offsetTop;
+  }));
+}
+
 function stepSignature(info: IWalkingSummary): string {
   let hash = 2166136261;
   for (const char of JSON.stringify(info.steps)) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
@@ -50,8 +57,9 @@ function appendSteps(body: HTMLElement, panel: HTMLElement, info: IWalkingSummar
   const steps = element('details', 'directions-panel__steps');
   steps.dataset.walkSteps = '';
   steps.open = Boolean(readingSteps);
-  const heading = element('summary', '', `Walking steps (${info.steps.length})`);
+  const heading = element('summary', '', `Steps (${info.steps.length})`);
   heading.dataset.walkAction = 'steps';
+  readFromTop(panel, steps, heading);
   const list = document.createElement('ol');
   for (const step of info.steps) {
     const row = element('li', '', step.instruction);
@@ -115,18 +123,12 @@ export function fillWalkingDetails(
     ? `Last-known arrival at ${place}: ${info.eta} ET`
     : `Arrive at ${place} around ${info.eta} ET`));
   if (info.plannedOrigin) body.append(element('p', 'directions-panel__origin', 'From planned starting point'));
-  if (info.steps.length) appendSteps(body, panel, info, readingSteps, readingState);
   if (info.predictions.length > 0 || info.predictionKeys?.length) {
     const buses = element('div', 'directions-panel__buses');
-    const header = element('div', 'directions-panel__departures-header');
-    header.append(element('span', 'directions-panel__buses-label', 'Selected departures'));
-    if (actions) {
-      const refresh = button(info.updatingPredictions ? 'Refreshing…' : 'Refresh arrivals', 'refresh-arrivals', () => {
-        if (!info.updatingPredictions) actions.refreshArrivals();
-      });
-      refresh.setAttribute('aria-disabled', String(Boolean(info.updatingPredictions)));
-      header.append(refresh);
-    }
+    const list = element('ul', 'directions-panel__bus-list');
+    list.setAttribute('aria-label', 'Selected departures');
+    list.append(...arrivals);
+    const check = element('div', 'directions-panel__check');
     const status = element('p', 'directions-panel__freshness');
     status.dataset.walkFreshness = info.updatingPredictions ? 'updating' : info.predictionsAvailable ? 'current' : 'paused';
     const checked = typeof info.checkedAt === 'number' && Number.isFinite(info.checkedAt) && info.checkedAt > 0
@@ -135,19 +137,29 @@ export function fillWalkingDetails(
       : !info.predictionsAvailable ? `Updates paused${checked ? ` · Last checked ${checked}` : ''}`
         : checked ? `Checked ${checked}` : 'Waiting for an arrival check';
     if (info.missingPredictionKeys?.length) status.textContent += ` · ${info.missingPredictionKeys.length} no longer reported`;
-    const list = element('ul', 'directions-panel__bus-list');
-    list.append(...arrivals);
-    buses.append(header, status, list);
+    check.append(status);
+    if (actions) {
+      const refresh = button('↻', 'refresh-arrivals', () => {
+        if (!info.updatingPredictions) actions.refreshArrivals();
+      });
+      refresh.className = 'directions-panel__refresh';
+      refresh.setAttribute('aria-label', 'Refresh arrivals');
+      refresh.setAttribute('aria-disabled', String(Boolean(info.updatingPredictions)));
+      check.append(refresh);
+    }
+    buses.append(list, check);
     body.append(buses);
   }
+  if (info.steps.length) appendSteps(body, panel, info, readingSteps, readingState);
   const links = info.destination && (!info.plannedOrigin || info.origin)
     ? walkingMapLinks(info.destination, info.plannedOrigin ? info.origin : undefined) : null;
   if ((actions && info.predictions.length > 0) || links) {
     const options = element('details', 'directions-panel__options');
     options.dataset.walkOptions = '';
     options.open = Boolean(readingState?.optionsOpen);
-    const summary = element('summary', '', 'Walking options');
+    const summary = element('summary', '', 'Options');
     summary.dataset.walkAction = 'options';
+    readFromTop(panel, options, summary);
     options.append(summary);
     if (actions && info.predictions.length > 0) {
       const label = element('label', 'directions-panel__buffer-label', 'Boarding buffer');

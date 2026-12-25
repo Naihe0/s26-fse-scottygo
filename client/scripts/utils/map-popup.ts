@@ -43,12 +43,17 @@ let cardObserver: ResizeObserver | null = null;
 const announceCard = () =>
   document.dispatchEvent(new CustomEvent('mapCardChanged'));
 
-/** Reserve the open card's height for the controls that sit above it. */
-function trackCardSpace(): void {
+/**
+ * Reserve the open card's height for the controls that sit above it. The walk
+ * to a stop has a card of its own.
+ */
+export function trackCardSpace(): void {
   cardObserver?.disconnect();
   cardObserver = null;
   const container = document.querySelector<HTMLElement>('.map-container');
-  const card = document.getElementById(MAP_POPUP_ID);
+  const card =
+    document.getElementById(MAP_POPUP_ID) ??
+    document.getElementById('directions-panel');
   if (!container) return;
   if (!card) {
     container.style.removeProperty('--map-card-space');

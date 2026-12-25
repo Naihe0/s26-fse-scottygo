@@ -80,10 +80,6 @@
   color: #854d0e;
   border-color: #d4a762;
 }
-.map-container:has(#directions-panel) .live-tracking-status {
-  top: auto;
-  bottom: calc(var(--map-bottom) + 4px);
-}
 [data-tracking-summary]::before {
   content: '';
   width: 8px;

@@ -168,6 +168,44 @@ export function focusNearby(
   map.setCenter(centerFor(position, area, zoom));
 }
 
+/**
+ * Show a whole path, such as the walk to a stop, in the part of the map that
+ * nothing covers. For explicit actions only, like focusNearby.
+ */
+export function showPath(
+  map: Pick<IMapProvider, 'setZoom' | 'setCenter'>,
+  path: ILatLng[],
+  closestZoom = 18
+): void {
+  const places = path.filter(isPlace);
+  if (!places.length) return;
+  const area = visibleViewport();
+  const range = (values: number[]) => {
+    const least = Math.min(...values);
+    const most = Math.max(...values);
+    return { middle: (least + most) / 2, size: most - least };
+  };
+  const points = places.map(project);
+  const zoomFor = (pixels: number, size: number) =>
+    Math.log2(Math.max(1, pixels) / (TILE_SIZE * size));
+  const zoom = Math.max(
+    1,
+    Math.floor(
+      Math.min(
+        closestZoom,
+        zoomFor(area.right - area.left, range(points.map(({ x }) => x)).size),
+        zoomFor(area.bottom - area.top, range(points.map(({ y }) => y)).size)
+      )
+    )
+  );
+  const middle = {
+    lat: range(places.map(({ lat }) => lat)).middle,
+    lng: range(places.map(({ lng }) => lng)).middle
+  };
+  map.setZoom(zoom);
+  map.setCenter(centerFor(middle, area, zoom));
+}
+
 /** Put a moving bus back in the middle of what the rider can see. */
 export function centerVisible(
   map: Pick<IMapProvider, 'getZoom' | 'setCenter'>,

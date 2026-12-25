@@ -11,9 +11,15 @@ import { transitApiService, type IArrivalSnapshot } from '../../client/scripts/s
 import { keyArrivalRows } from '../../client/scripts/utils/arrival-identity';
 
 const mockClearRoutes = jest.fn();
+const mockSelectStop = jest.fn();
 const mockStopPolling = jest.fn();
 jest.mock('../../client/scripts/renderers/route-renderer', () => ({
-  RouteRenderer: { getInstance: () => ({ clearAllRoutes: mockClearRoutes }) }
+  RouteRenderer: {
+    getInstance: () => ({
+      clearAllRoutes: mockClearRoutes,
+      setSelectedStop: mockSelectStop
+    })
+  }
 }));
 jest.mock('../../client/scripts/trackers/vehicle-tracker', () => ({
   VehicleTracker: { getInstance: () => ({ stopPolling: mockStopPolling }) }
@@ -60,6 +66,7 @@ describe('Walking directions lifecycle', () => {
   let controller: DirectionsController;
   let polyline: IMapPolyline;
   const addPolyline = jest.fn();
+  const setCenter = jest.fn();
   const toast = jest.fn();
   const loading = jest.fn();
   const panel = jest.fn();
@@ -84,7 +91,11 @@ describe('Walking directions lifecycle', () => {
     };
     addPolyline.mockReturnValue(polyline);
     controller = DirectionsController.getInstance();
-    controller.initialize({ addPolyline } as unknown as IMapProvider);
+    controller.initialize({
+      addPolyline,
+      setCenter,
+      setZoom: jest.fn()
+    } as unknown as IMapProvider);
     controller.updatePlannedLocation(origin);
     controller.updateUserLocation(origin);
     controller.setToastCallback(toast);
@@ -97,6 +108,30 @@ describe('Walking directions lifecycle', () => {
     controller.exitDirections();
     jest.restoreAllMocks();
     jest.useRealTimers();
+  });
+
+  test('marks the stop and shows the whole walk once, then only when asked', async () => {
+    expect(controller.showWalk()).toBe(false);
+    controller.updatePlannedLocation(null);
+    request.mockResolvedValue(route);
+    await controller.startDirections(stop);
+    expect(mockSelectStop).toHaveBeenCalledWith(stop);
+    // Marked after the old view is cleared, not swept away with it.
+    expect(mockSelectStop.mock.invocationCallOrder[0]).toBeGreaterThan(
+      mockClearRoutes.mock.invocationCallOrder[0]
+    );
+    expect(setCenter).toHaveBeenCalledTimes(1);
+    expect(setCenter.mock.calls[0][0].lat).toBeCloseTo(40.445, 4);
+
+    // New positions and a new route leave the rider's own view alone.
+    controller.updateUserLocation({ lat: 40.4405, lng: -79.94 });
+    await jest.advanceTimersByTimeAsync(120_000);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(setCenter).toHaveBeenCalledTimes(1);
+
+    controller.updateUserLocation({ lat: 40.446, lng: -79.943 });
+    expect(controller.showWalk()).toBe(true);
+    expect(setCenter.mock.calls[1][0].lng).toBeCloseTo(-79.9415, 4);
   });
 
   test('cleared GPS cannot start directions from a stale fix; a new fix restores the origin', async () => {

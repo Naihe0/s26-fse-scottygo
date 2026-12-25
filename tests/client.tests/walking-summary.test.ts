@@ -54,6 +54,25 @@ test('selected departures show a Pittsburgh check time and one explicit refresh'
   expect(refreshArrivals).toHaveBeenCalledTimes(1);
 });
 
+test('the chosen departure comes before the steps, and an opened section starts at the top', async () => {
+  const panel = render();
+  const parts = [...panel.querySelector('.directions-panel__body')!.children].map(({ className }) => className);
+  expect(parts).toEqual(['directions-panel__eta', 'directions-panel__buses', 'directions-panel__steps', 'directions-panel__options']);
+  const buses = panel.querySelector('.directions-panel__buses')!;
+  expect(buses.firstElementChild?.getAttribute('aria-label')).toBe('Selected departures');
+
+  const steps = panel.querySelector<HTMLDetailsElement>('[data-walk-steps]')!;
+  Object.defineProperty(steps, 'offsetTop', { value: 180 });
+  click('steps');
+  await new Promise(requestAnimationFrame);
+  expect(steps.open).toBe(true);
+  expect(panel.scrollTop).toBe(180);
+  panel.scrollTop = 40;
+  click('steps');
+  await new Promise(requestAnimationFrame);
+  expect(panel.scrollTop).toBe(40);
+});
+
 test('the arrival line names a posted stop number but never a shuttle stop code', () => {
   const eta = () => document.querySelector('.directions-panel__eta')?.textContent;
   render();

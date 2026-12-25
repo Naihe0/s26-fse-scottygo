@@ -14,6 +14,7 @@ import type {
 import type { IStop, IPrediction } from '../../../common/transit.interface';
 import { RouteRenderer } from '../renderers/route-renderer';
 import { VehicleTracker } from '../trackers/vehicle-tracker';
+import { showPath } from '../utils/map-focus';
 import { closeMapPopup } from '../utils/map-popup';
 import {
   requestWalkingDirections,
@@ -271,6 +272,7 @@ export class DirectionsController {
     this.routeRenderer.clearAllRoutes();
     this.vehicleTracker.stopPolling();
     closeMapPopup();
+    this.routeRenderer.setSelectedStop(stop);
     this.loadingCallback?.(true);
 
     // Fetch and render initial route
@@ -281,9 +283,23 @@ export class DirectionsController {
       return false;
     }
 
+    this.showWalk();
+
     // Start periodic reroute (Step 9: every 120s)
     this.startPeriodicReroute();
     this.startWalkingUpdates();
+    return true;
+  }
+
+  /**
+   * Show the whole walk, and the rider on it. Only when it starts or when
+   * asked: later the map belongs to the rider. False without a path.
+   */
+  showWalk(): boolean {
+    if (!this._isActive || !this.mapProvider || !this.walkingPath.length)
+      return false;
+    const rider = this.usesPlannedOrigin ? null : this.userLocation;
+    showPath(this.mapProvider, [...this.walkingPath, ...(rider ? [rider] : [])]);
     return true;
   }
 

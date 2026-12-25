@@ -1815,7 +1815,7 @@ bus-report-form.is-open .bus-report-backdrop {
 
 .directions-panel {
   position: absolute;
-  top: var(--map-edge);
+  bottom: var(--map-bottom);
   left: var(--map-left);
   z-index: 500;
   width: min(380px, calc(100% - var(--map-left) - var(--map-right)));
@@ -1826,10 +1826,13 @@ bus-report-form.is-open .bus-report-backdrop {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.16);
   font-size: 14px;
   color: #1f2937;
-  max-height: calc(100% - 96px);
+  max-height: min(60dvh, 560px, calc(100% - 140px));
   overflow-y: auto;
   overscroll-behavior: contain;
   animation: mapPopupSlideUp 0.2s ease-out;
+}
+.directions-panel[data-update='true'] {
+  animation: none;
 }
 
 .directions-panel__header {
@@ -1850,6 +1853,10 @@ bus-report-form.is-open .bus-report-backdrop {
   font-weight: 600;
   flex: 1;
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .directions-panel__close {
@@ -1887,6 +1894,19 @@ bus-report-form.is-open .bus-report-backdrop {
   border: none;
   cursor: pointer;
 }
+/* Two closed sections share a row; an open one takes it whole. */
+.directions-panel__body {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 20px;
+}
+.directions-panel__body > * {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.directions-panel__body > details:not([open]) {
+  flex: 0 1 auto;
+}
 .directions-panel__body summary {
   min-height: 44px;
   padding: 12px 0;
@@ -1920,24 +1940,30 @@ bus-report-form.is-open .bus-report-backdrop {
 
 .directions-panel__buses {
   margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid #e5e7eb;
-}
-
-.directions-panel__buses-label {
-  font-size: 12px;
-  color: #6b7280;
-  font-weight: 500;
-  display: block;
-  margin-bottom: 4px;
-  padding-left: 28px;
 }
 
 .directions-panel__bus-list {
   list-style: none;
   padding: 0;
   margin: 0;
-  padding-left: 28px;
+}
+.directions-panel__check {
+  display: flex;
+  align-items: center;
+}
+.directions-panel__refresh {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--app-brand);
+  font: inherit;
+  font-size: 17px;
+  cursor: pointer;
+}
+.directions-panel__refresh[aria-disabled='true'] {
+  color: #75808b;
+  cursor: default;
 }
 
 .directions-panel__bus {
@@ -2017,12 +2043,8 @@ bus-report-form.is-open .bus-report-backdrop {
 .directions-panel__step-distance { color: #435166; font-size: 13px; margin: 6px 0; }
 .directions-panel__step-navigation, .directions-panel__map-apps { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .directions-panel__step-navigation > *, .directions-panel__map-apps > * { flex: 1 1 90px; }
-.directions-panel__options { margin-top: 8px; border-top: 1px solid #e5e7eb; }
 .directions-panel__buffer-label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
 .directions-panel__buffer-label select { flex: 1 1 130px; min-width: 0; min-height: 44px; font: inherit; font-size: 16px; padding: 8px; background: #fff; border: 1px solid #dbe2e8; border-radius: 8px; }
-.directions-panel__departures-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.directions-panel__departures-header .directions-panel__buses-label { padding-left: 0; margin: 0; }
-.directions-panel__bus-list { padding-left: 0; }
 .directions-panel__handoff { position: sticky; bottom: -12px; background: #fff; padding: 8px 0 4px; margin-top: 6px; }
 .directions-panel__handoff .directions-panel__action { width: 100%; color: #751934; background: #fceef1; border-color: #eed9df; font-weight: 600; }
 .directions-panel__route-status { flex-basis: 100%; color: #805926; font-size: 12px; line-height: 1.5; }

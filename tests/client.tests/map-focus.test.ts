@@ -2,7 +2,8 @@
 import {
   centerVisible,
   focusNearby,
-  revealPoint
+  revealPoint,
+  showPath
 } from '../../client/scripts/utils/map-focus';
 import { PlaceInView } from '../../client/scripts/utils/place-in-view';
 import type { IMapProvider } from '../../common/map.interface';
@@ -256,6 +257,51 @@ describe('keeping a chosen place in the uncovered part of the map', () => {
     revealPoint(view, position);
     expect(drawn(position).x).toBeCloseTo((416 + 1256) / 2, 3);
     expect(drawn(position).y).toBeCloseTo(764 / 2, 3);
+  });
+
+  test.each([
+    ['above a card on a phone', 393, 545, [12, 355, 369, 234]],
+    ['beside a card on a desktop', 1280, 764, [20, 564, 380, 236]],
+    ['beside a card held sideways', 667, 275, [12, 85, 347, 234]]
+  ] as const)('a whole walk fits %s', (_name, width, height, card) => {
+    viewport(width, height);
+    add('directions-panel', [...card]);
+    const walk = [
+      position,
+      { lat: position.lat + 0.0021, lng: position.lng + 0.0006 },
+      { lat: position.lat + 0.0019, lng: position.lng - 0.0009 }
+    ];
+    showPath(
+      {
+        ...view,
+        setZoom: (level: number) => {
+          zoom = level;
+        }
+      },
+      walk
+    );
+    const across = card[2] > width * 0.8;
+    for (const { x, y } of walk.map(drawn)) {
+      expect(x).toBeGreaterThan(across ? 24 : card[0] + card[2]);
+      expect(x).toBeLessThan(width - 23);
+      expect(y).toBeGreaterThan(23);
+      expect(y).toBeLessThan(across ? card[1] - 56 : height - 23);
+    }
+    // One step closer would not fit.
+    const used = walk.map(drawn);
+    const tall =
+      Math.max(...used.map(({ y }) => y)) - Math.min(...used.map(({ y }) => y));
+    expect(tall * 2).toBeGreaterThan((across ? card[1] - 56 : height) - 80);
+  });
+
+  test('a short walk is not shown closer than a street corner, a broken one not at all', () => {
+    viewport(393, 545);
+    const setZoom = jest.fn();
+    showPath({ ...view, setZoom }, [position, position]);
+    expect(setZoom).toHaveBeenCalledWith(18);
+    expect(center.lat).toBeCloseTo(position.lat, 9);
+    showPath({ ...view, setZoom }, [{ lat: NaN, lng: 0 }]);
+    expect(setZoom).toHaveBeenCalledTimes(1);
   });
 
   test('a followed bus stays in the middle of the visible part', () => {

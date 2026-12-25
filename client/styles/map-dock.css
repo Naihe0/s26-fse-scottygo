@@ -500,6 +500,11 @@ next-bus-chip {
     --card-x: 14px;
     --card-y: 12px;
   }
+  /* The walk itself is on the map. */
+  .directions-panel {
+    max-height: 55%;
+    padding: 10px 14px 12px;
+  }
   .map-popup-tab {
     max-width: 156px;
   }
