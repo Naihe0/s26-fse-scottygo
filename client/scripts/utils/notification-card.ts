@@ -325,7 +325,7 @@ export function createServiceAlertCard(
   const notice = readNotice(alert, route);
   const parts = createCard(
     'service',
-    `alert:${alert.id ?? alert.headerText}`,
+    `alert:${alertKey(alert)}`,
     routeBadges(ids, routes),
     serviceMeta(alert),
     notice.title,
@@ -385,6 +385,11 @@ function appendAffectedStops(body: HTMLElement, ids: string[] = []): void {
   summary.dataset.action = 'affected-stops';
   details.append(summary, stops);
   body.append(details);
+}
+
+/** Some feeds leave the ID empty; the title then tells notices apart. */
+export function alertKey(alert: IServiceAlert): string {
+  return alert.id || alert.headerText;
 }
 
 export function notificationKey(notif: INotification): string {

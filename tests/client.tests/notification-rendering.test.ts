@@ -690,6 +690,18 @@ describe('notification center rendering and refresh ownership', () => {
       ]);
     });
 
+    test('an alert the agency gave no ID is listed and can be read', async () => {
+      useSnapshots([service('', '61C'), service('b', '71A')], [], []);
+      localStorage.clear();
+      await import('../../client/scripts/notification');
+      await flush();
+      const card = document.querySelector<HTMLElement>('.notif-card')!;
+      expect(document.querySelectorAll('.notif-card')).toHaveLength(2);
+      expect(card.textContent).toContain('Agency');
+      card.querySelector<HTMLElement>('[data-action="read"]')!.click();
+      expect(card.dataset.read).toBe('true');
+    });
+
     test('nothing personal needs no heading, and newest order has none', async () => {
       useSnapshots([service('one', '61C'), service('two', '71C')], []);
       await import('../../client/scripts/notification');

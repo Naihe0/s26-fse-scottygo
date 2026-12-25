@@ -4,7 +4,7 @@ import type {
 } from '../../../common/transit.interface';
 import { getToken } from '../services/session';
 import { safeHttpUrl } from './alert-content';
-import { notificationKey } from './notification-card';
+import { alertKey, notificationKey } from './notification-card';
 import { noticeRoutes, readNotice, type ServiceNotice } from './service-notice';
 
 export type InboxEntry =
@@ -48,7 +48,7 @@ function fingerprint(text: string): string {
 
 export function inboxKey(entry: InboxEntry): string {
   return entry.kind === 'service'
-    ? `alert:${entry.value.id || entry.value.headerText}`
+    ? `alert:${alertKey(entry.value)}`
     : `notification:${notificationKey(entry.value)}`;
 }
 
