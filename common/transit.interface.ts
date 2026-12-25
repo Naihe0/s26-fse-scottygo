@@ -96,8 +96,24 @@ export interface IBulkTransitData {
   routes: IRoute[];
   /** Patterns keyed by routeId, e.g. { "61C": [{ direction, path }] } */
   patterns: Record<string, IPattern[]>;
-  /** Stops keyed by "routeId:DIRECTION", e.g. { "61C:INBOUND": [stop, …] } */
+  /**
+   * Stops in travel order, keyed by "routeId:DIRECTION",
+   * e.g. { "61C:INBOUND": [stop, …] }
+   */
   stops: Record<string, IStop[]>;
+}
+
+export type ICompactStop = Omit<IStop, 'routes' | 'dtradd' | 'dtrrem'>;
+
+/** The same data in the form the map downloads; see compact-transit.ts. */
+export interface ICompactTransitData {
+  routes: IRoute[];
+  /** Keyed by routeId; `line` is the path as an encoded polyline. */
+  patterns: Record<string, (Omit<IPattern, 'path'> & { line: string })[]>;
+  /** Every stop once. */
+  stops: ICompactStop[];
+  /** Stop IDs in travel order, keyed by "routeId:DIRECTION". */
+  routeStops: Record<string, string[]>;
 }
 
 // ── Nearby Stops ───────────────────────────────────────────────────────

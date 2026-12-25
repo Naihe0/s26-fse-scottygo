@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { get, type Server, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { gunzipSync } from 'node:zlib';
+import { unpackTransitData } from '../../../common/compact-transit';
 import type { IBulkTransitData } from '../../../common/transit.interface';
 import { TransitModel } from '../../../server/models/transit.model';
 import TransitController from '../../../server/controllers/transit.controller';
@@ -50,13 +51,17 @@ afterAll(async () => {
 });
 
 // Inspect compressed wire bytes directly. fetch would transparently decode them.
-function read(headers: Record<string, string> = {}, method = 'GET') {
+function read(
+  headers: Record<string, string> = {},
+  method = 'GET',
+  query = ''
+) {
   return new Promise<{
     status: number;
     headers: IncomingHttpHeaders;
     body: Buffer;
   }>((resolve, reject) => {
-    get(url, { headers, method }, (res) => {
+    get(url + query, { headers, method }, (res) => {
       const chunks: Buffer[] = [];
       res.on('data', (b) => chunks.push(b));
       res.on('error', reject);
@@ -99,6 +104,43 @@ test('gzip and identity have the same public JSON, validator and correct wire le
   expect(head.headers['content-length']).toBe(String(zipped.body.length));
   expect(head.headers['content-encoding']).toBe('gzip');
   expect(head.body.length).toBe(0);
+});
+
+test('the map downloads a compact form; other readers keep the full one', async () => {
+  const path = [
+    { lat: 40.44, lng: -79.94 },
+    { lat: 40.45, lng: -79.93 }
+  ];
+  data.patterns.P1 = [{ direction: 'INBOUND', shapeId: 'busway', path }];
+  data.stops['P1:INBOUND'] = [
+    {
+      stopId: '1',
+      stopName: 'East Liberty Station',
+      lat: 40.44,
+      lon: -79.94,
+      dtradd: [],
+      dtrrem: []
+    }
+  ];
+  const compact = (headers = {}) => read(headers, 'GET', '?format=compact');
+  const [raw, zipped, full, other] = await Promise.all([
+    compact(),
+    compact({ 'Accept-Encoding': 'gzip' }),
+    read(),
+    read({}, 'GET', '?format=unknown')
+  ]);
+  const envelope = JSON.parse(raw.body.toString());
+  expect(envelope).toMatchObject({
+    name: 'BulkDataRetrieved',
+    payload: { routes: data.routes, routeStops: { 'P1:INBOUND': ['1'] } }
+  });
+  expect(unpackTransitData(envelope.payload)).toEqual(data);
+  expect(gunzipSync(zipped.body)).toEqual(raw.body);
+  expect(raw.headers.etag).not.toBe(full.headers.etag);
+  expect(JSON.parse(full.body.toString()).payload).toEqual(data);
+  expect(other.body).toEqual(full.body);
+  const again = await compact({ 'If-None-Match': raw.headers.etag! });
+  expect(again.status).toBe(304);
 });
 
 test('conditional reads skip the body and compression, then refresh on a color change', async () => {

@@ -32,7 +32,10 @@ const farther = {
   lat: 40.446
 };
 const path = [stop, farther].map((s) => ({ lat: s.lat, lng: s.lon }));
+// The path above as an encoded polyline: common/polyline.ts.
+const line = 'w_zuF~`}fNwQ?';
 const pattern = { direction: 'INBOUND', shapeId: '61C-in', path };
+const packedPattern = { direction: 'INBOUND', shapeId: '61C-in', line };
 const user = {
   credentials: { username: 'rider' },
   _id: 'demo-rider',
@@ -142,8 +145,15 @@ export function apiFixture() {
     if (p === '/transit/bulk')
       return response('BulkDataRetrieved', {
         routes: [route, shuttle],
-        patterns: { '61C': [pattern], 'CMU-1': [pattern] },
-        stops: { '61C:INBOUND': [stop, farther], 'CMU-1:INBOUND': [stop] }
+        patterns: { '61C': [packedPattern], 'CMU-1': [packedPattern] },
+        stops: [stop, farther].map(
+          ({ routes: _routes, dtradd: _added, dtrrem: _removed, ...rest }) =>
+            rest
+        ),
+        routeStops: {
+          '61C:INBOUND': [stop.stopId, farther.stopId],
+          'CMU-1:INBOUND': [stop.stopId]
+        }
       });
     if (p === '/search')
       return response('SearchTransitCompleted', {

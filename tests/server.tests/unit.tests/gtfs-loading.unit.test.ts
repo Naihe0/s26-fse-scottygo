@@ -208,10 +208,33 @@ describe('bounded streaming GTFS startup', () => {
     expect(stops.get('3')?.destinations).toBeUndefined();
     expect(stops.get('3')?.stopName).toBe('Fifth Ave at Morewood, far side');
 
+    // Short and long trips share one list, in the order buses reach the stops.
+    const order = (direction: string) =>
+      service.getStopsByDirection('61C', direction).map((s) => s.stopId);
+    expect(order('OUTBOUND')).toEqual(['1', '2', '3']);
+    expect(order('INBOUND')).toEqual(['3', '1']);
+
     const directions = service.getRouteSchedule('61C')!.directions;
     expect(directions.map((d) => [d.direction, d.headsign])).toEqual([
       ['OUTBOUND', 'McKeesport'],
       ['INBOUND', undefined]
+    ]);
+  });
+
+  test('keeps only the points that shape a line', async () => {
+    spawnMock.mockImplementation((_command, args) => {
+      const file = args![2];
+      return unzipChild(
+        file === 'shapes.txt'
+          ? tables[file].replace(/,2,(.*)\n/, ',3,$1\nshape,2,40.445,-79.935\n')
+          : tables[file]
+      ) as unknown as ReturnType<typeof spawn>;
+    });
+    const service = new GTFSService();
+    await service.load();
+    expect(service.getPatterns('61C')[0].path).toEqual([
+      { lat: 40.44, lng: -79.94 },
+      { lat: 40.45, lng: -79.93 }
     ]);
   });
 

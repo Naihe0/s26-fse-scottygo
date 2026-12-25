@@ -128,7 +128,7 @@ export default class TransitController extends Controller {
     );
   }
 
-  // GET /transit/bulk — all routes, patterns, and stops in one response
+  // GET /transit/bulk?format=compact — all routes, paths and stops at once
   private async getBulkData(req: Request, res: Response): Promise<void> {
     try {
       res.vary('Accept-Encoding');
@@ -138,7 +138,10 @@ export default class TransitController extends Controller {
         return;
       }
       const bulk = await TransitModel.getAllTransitData();
-      const response = bulkResponse(bulk);
+      const response = bulkResponse(
+        bulk,
+        req.query.format === 'compact' ? 'compact' : 'full'
+      );
       res.set('ETag', response.etag);
       res.set('Cache-Control', bulk.routes.length ? 'public, no-cache' : 'no-store');
       if (req.fresh) {

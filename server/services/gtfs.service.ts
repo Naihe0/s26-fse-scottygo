@@ -25,6 +25,7 @@ import {
 } from '../../common/transit-names';
 import { serverError } from '../errors';
 import { createLogger, errorMessage } from '../logger';
+import { mergeStopOrders, simplifyPath } from './route-geometry';
 
 const GTFS_URL = 'https://www.rideprt.org/developerresources/GTFS.zip';
 const DOWNLOAD_TIMEOUT_MS = 120_000;
@@ -32,6 +33,8 @@ const TABLE_TIMEOUT_MS = 5 * 60_000;
 const MAX_LOAD_ATTEMPTS = 3;
 const DEFAULT_ROUTE_COLOR = '#1e90ff';
 const MAX_STOP_DESTINATIONS = 3;
+/** How far a drawn route may be from the published one, in meters. */
+const SHAPE_TOLERANCE_M = 1;
 
 const log = createLogger('GTFS');
 
@@ -62,19 +65,6 @@ export function timeToMinutes(gtfsTime: string): number {
 function formatClockTime(minutes: number): string {
   const hours = Math.floor(minutes / 60) % 24;
   return `${String(hours).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-}
-
-/** Map stop IDs to their parsed stops, skipping IDs missing from stops.txt. */
-function resolveStops(
-  stopIds: Set<string>,
-  stopMap: Map<string, IStop>
-): IStop[] {
-  const stops: IStop[] = [];
-  for (const stopId of stopIds) {
-    const stop = stopMap.get(stopId);
-    if (stop) stops.push(stop);
-  }
-  return stops;
 }
 
 type Tally = Map<string, Map<string, number>>;
@@ -108,7 +98,7 @@ export class GTFSService {
   private patternMap = new Map<string, IPattern[]>(); // routeId → patterns
   private stopMap = new Map<string, IStop>(); // stopId → stop details
   private routesByStop = new Map<string, string[]>();
-  private routeDirectionStops = new Map<string, IStop[]>(); // "routeId:DIRECTION" → ordered stops
+  private routeDirectionStops = new Map<string, IStop[]>(); // "routeId:DIRECTION" → stops in travel order
 
   // Schedule data
   private tripDirection = new Map<string, string>(); // tripId → direction (INBOUND|OUTBOUND)
@@ -265,7 +255,7 @@ export class GTFSService {
     });
   }
 
-  /** Parse shapes.txt → sorted shape-point map (shapeId → lat/lng[]). */
+  /** Parse shapes.txt → drawable paths (shapeId → lat/lng[]). */
   private async parseShapes(
     zipPath: string
   ): Promise<Map<string, { lat: number; lng: number }[]>> {
@@ -281,10 +271,8 @@ export class GTFSService {
     const points = new Map<string, { lat: number; lng: number }[]>();
     for (const [id, pts] of seqs) {
       pts.sort((a, b) => a.seq - b.seq);
-      points.set(
-        id,
-        pts.map((p) => ({ lat: p.lat, lng: p.lng }))
-      );
+      const path = pts.map((p) => ({ lat: p.lat, lng: p.lng }));
+      points.set(id, simplifyPath(path, SHAPE_TOLERANCE_M));
       seqs.delete(id);
     }
     return points;
@@ -387,10 +375,26 @@ export class GTFSService {
    * avoid loading the entire decompressed file into memory.
    */
   private async streamStopTimes(zipPath: string): Promise<void> {
-    const routeStopIds = new Map<string, Set<string>>();
-    const routeDirStopIds = new Map<string, Set<string>>();
+    // "routeId:DIRECTION" → stop IDs of a trip, joined → trips that serve them
+    const stopLists: Tally = new Map();
     const stopDestinations: Tally = new Map();
-    let last = { trip: '', stop: '', sequence: 0 };
+    let tripId = '';
+    let visits: { stopId: string; sequence: number }[] = [];
+
+    const finishTrip = () => {
+      const routeId = this.tripRoute.get(tripId);
+      if (!routeId || !visits.length) return;
+      const stopIds = visits
+        .sort((a, b) => a.sequence - b.sequence)
+        .map(({ stopId }) => stopId);
+      const direction = this.tripDirection.get(tripId);
+      count(stopLists, `${routeId}:${direction}`, stopIds.join('\n'));
+      const destination = this.tripDestination.get(tripId);
+      if (!destination) return;
+      // At its last stop a bus goes no further.
+      for (const stopId of stopIds.slice(0, -1))
+        count(stopDestinations, stopId, destination);
+    };
 
     await this.streamTable(zipPath, 'stop_times.txt', (st) => {
       const minutes = timeToMinutes(st.departure_time);
@@ -402,35 +406,21 @@ export class GTFSService {
         if (minutes > existing.last) existing.last = minutes;
       }
 
-      const routeId = this.tripRoute.get(st.trip_id);
-      if (routeId && st.stop_id) {
-        if (!routeStopIds.has(routeId)) routeStopIds.set(routeId, new Set());
-        routeStopIds.get(routeId)!.add(st.stop_id);
-        const dir = this.tripDirection.get(st.trip_id);
-        if (dir) {
-          const dirKey = `${routeId}:${dir}`;
-          if (!routeDirStopIds.has(dirKey))
-            routeDirStopIds.set(dirKey, new Set());
-          routeDirStopIds.get(dirKey)!.add(st.stop_id);
-        }
+      // A trip's rows are together, but not in travel order.
+      if (st.trip_id !== tripId) {
+        finishTrip();
+        tripId = st.trip_id;
+        visits = [];
       }
-
-      // A trip's rows are together but in no useful order. Count a destination
-      // at every stop except the trip's last, where the bus goes no further.
-      const row = {
-        trip: st.trip_id,
-        stop: st.stop_id,
-        sequence: Number(st.stop_sequence)
-      };
-      const sameTrip = last.trip === row.trip;
-      const goesOn = row.sequence > last.sequence ? last : row;
-      const destination = this.tripDestination.get(row.trip);
-      if (sameTrip && destination)
-        count(stopDestinations, goesOn.stop, destination);
-      if (!sameTrip || goesOn === last) last = row;
+      if (st.stop_id)
+        visits.push({
+          stopId: st.stop_id,
+          sequence: Number(st.stop_sequence)
+        });
     });
+    finishTrip();
 
-    this.resolveStopIds(routeStopIds, routeDirStopIds);
+    this.resolveRouteStops(stopLists);
     for (const [stopId, counts] of stopDestinations) {
       const stop = this.stopMap.get(stopId);
       if (stop)
@@ -502,20 +492,23 @@ export class GTFSService {
     }
   }
 
-  /** Map route→stopIds and direction→stopIds to resolved IStop objects. */
-  private resolveStopIds(
-    routeStopIds: Map<string, Set<string>>,
-    routeDirStopIds: Map<string, Set<string>>
-  ): void {
-    for (const [routeId, stopIds] of routeStopIds) {
-      for (const stopId of stopIds) {
+  /** Order each direction's stops, and note which routes serve each stop. */
+  private resolveRouteStops(stopLists: Tally): void {
+    for (const [dirKey, lists] of stopLists) {
+      const routeId = dirKey.slice(0, dirKey.lastIndexOf(':'));
+      const stops: IStop[] = [];
+      const order = mergeStopOrders(
+        mostUsed(lists).map((list) => list.split('\n'))
+      );
+      for (const stopId of order) {
         const routes = this.routesByStop.get(stopId);
-        if (routes) routes.push(routeId);
-        else this.routesByStop.set(stopId, [routeId]);
+        if (!routes) this.routesByStop.set(stopId, [routeId]);
+        else if (!routes.includes(routeId)) routes.push(routeId);
+        // stops.txt may lack a stop that a trip serves.
+        const stop = this.stopMap.get(stopId);
+        if (stop) stops.push(stop);
       }
-    }
-    for (const [dirKey, stopIds] of routeDirStopIds) {
-      this.routeDirectionStops.set(dirKey, resolveStops(stopIds, this.stopMap));
+      this.routeDirectionStops.set(dirKey, stops);
     }
   }
 
@@ -580,7 +573,7 @@ export class GTFSService {
     return this.tripDestination.get(tripId);
   }
 
-  /** Return stops for a route filtered by direction (INBOUND or OUTBOUND). */
+  /** Stops of one direction (INBOUND or OUTBOUND) in travel order. */
   getStopsByDirection(routeId: string, direction: string, includeConnections = false): IStop[] {
     const stops = this.routeDirectionStops.get(`${routeId}:${direction}`) ?? [];
     return includeConnections ? stops.map(stop => this.withRoutes(stop)) : stops;

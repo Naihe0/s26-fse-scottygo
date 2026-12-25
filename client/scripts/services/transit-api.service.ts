@@ -11,12 +11,14 @@ import type {
   IStop,
   IPattern,
   IBulkTransitData,
+  ICompactTransitData,
   IDetour,
   IPrediction,
   INearbyStopsPayload,
   IRouteSchedule,
   IVehicle
 } from '../../../common/transit.interface';
+import { unpackTransitData } from '../../../common/compact-transit';
 import { authHeaders } from './session';
 
 /** Shape of the GET /transit/health response. */
@@ -124,10 +126,12 @@ export class TransitApiService {
 
   /** All routes, patterns, and stops in one request. */
   async getBulkData(signal?: AbortSignal): Promise<IBulkTransitData | null> {
-    return this.getPayload('/transit/bulk', 'BulkDataRetrieved', {
-      signal,
-      timeout: BULK_TIMEOUT_MS
-    });
+    const data = await this.getPayload<ICompactTransitData>(
+      '/transit/bulk?format=compact',
+      'BulkDataRetrieved',
+      { signal, timeout: BULK_TIMEOUT_MS }
+    );
+    return data && unpackTransitData(data);
   }
 
   /** Route geometry; null when the route has none (404) or loading failed. */

@@ -10,6 +10,7 @@ import {
   IDetour,
   IPattern,
   IBulkTransitData,
+  ICompactTransitData,
   INearbyStopsPayload,
   ISubscription,
   IBusReport,
@@ -115,6 +116,7 @@ export type IPayload =
   | IDetour[]
   | IPattern[]
   | IBulkTransitData
+  | ICompactTransitData
   | INearbyStopsPayload
   | IConfig
   | ISubscription

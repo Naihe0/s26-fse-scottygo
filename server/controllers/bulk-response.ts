@@ -1,8 +1,12 @@
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
+import { packTransitData } from '../../common/compact-transit';
 import type { ISuccess } from '../../common/server.responses';
-import type { IBulkTransitData } from '../../common/transit.interface';
+import type {
+  IBulkTransitData,
+  ICompactTransitData
+} from '../../common/transit.interface';
 
 const compress = promisify(gzip);
 
@@ -12,7 +16,7 @@ class BulkResponse {
   readonly etag: string;
   private compressed?: Promise<Buffer>;
 
-  constructor(data: IBulkTransitData) {
+  constructor(data: IBulkTransitData | ICompactTransitData) {
     const envelope: ISuccess = {
       name: 'BulkDataRetrieved',
       payload: data,
@@ -37,14 +41,24 @@ class BulkResponse {
   }
 }
 
-// Old bytes can be reclaimed once their snapshot and in-flight sends are gone.
-const responses = new WeakMap<IBulkTransitData, BulkResponse>();
+export type BulkFormat = 'full' | 'compact';
 
-export function bulkResponse(data: IBulkTransitData): BulkResponse {
-  let response = responses.get(data);
+// Old bytes can be reclaimed once their snapshot and in-flight sends are gone.
+const responses: Record<BulkFormat, WeakMap<IBulkTransitData, BulkResponse>> = {
+  full: new WeakMap(),
+  compact: new WeakMap()
+};
+
+export function bulkResponse(
+  data: IBulkTransitData,
+  format: BulkFormat = 'full'
+): BulkResponse {
+  let response = responses[format].get(data);
   if (!response) {
-    response = new BulkResponse(data);
-    responses.set(data, response);
+    response = new BulkResponse(
+      format === 'compact' ? packTransitData(data) : data
+    );
+    responses[format].set(data, response);
   }
   return response;
 }

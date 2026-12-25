@@ -7,6 +7,7 @@ import { Server as SocketServer, Socket } from 'socket.io';
 import DAC, { IDatabase } from './db/dac';
 import Controller from './controllers/controller';
 import { bulkResponse } from './controllers/bulk-response';
+import { clientFiles } from './client-files';
 import { getTransitSearchIndex } from './search/transit-index';
 import gtfsService from './services/gtfs.service';
 import vehiclePositionsService from './services/vehicle-positions.service';
@@ -150,7 +151,7 @@ class App {
     this.configureMiddlewares();
     this.configureControllers(controllers);
     // Match API routes before probing the client directory on every poll.
-    this.app.use(express.static(this.clientDir));
+    this.app.use(clientFiles(this.clientDir));
   }
 
   private startBackgroundInitialization(initOnStart: boolean): void {
@@ -233,7 +234,10 @@ class App {
     const snapshot = TransitModel.currentSnapshot;
     if (this.isShuttingDown || !snapshot) return;
     try {
-      await Promise.all([bulkResponse(snapshot).gzip(), getTransitSearchIndex()]);
+      await Promise.all([
+        bulkResponse(snapshot, 'compact').gzip(),
+        getTransitSearchIndex()
+      ]);
     } catch {
       log.warn('Transit warm-up incomplete. Requests will retry on demand.');
     }

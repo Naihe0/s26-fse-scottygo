@@ -126,7 +126,7 @@ const queries = ['61C', 'Forbes', 'Fifth Ave', 'Campus', '7001'];
 // compare every compressed response byte-for-byte without measuring gunzip.
 async function sampleBulk() {
   const body = await new Promise((resolve, reject) => {
-    const req = request(base + '/transit/bulk', {
+    const req = request(base + '/transit/bulk?format=compact', {
       agent,
       headers: { 'Accept-Encoding': 'gzip' },
       signal: AbortSignal.timeout(10000)
@@ -149,7 +149,7 @@ async function sampleBulk() {
   const raw = gunzipSync(body.bytes);
   const result = JSON.parse(raw.toString());
   if (result.name !== 'BulkDataRetrieved' || result.payload.routes.length !== 101 ||
-      !result.payload.patterns['61C'] || !result.payload.stops['61C:INBOUND'])
+      !result.payload.patterns['61C'] || !result.payload.routeStops['61C:INBOUND'])
     throw Error('Invalid transit fixture');
   return { etag, bytes: body.bytes, rawBytes: raw.length };
 }
@@ -238,7 +238,7 @@ async function run(n, duration) {
               const ok =
                 name === 'bulk'
                   ? text.includes('BulkDataRetrieved') &&
-                    size > 1000000 &&
+                    size > 500000 &&
                     size === Number(res.headers['content-length'])
                   : valid[name](JSON.parse(text));
               done(ok ? null : name + ':payload');
@@ -305,7 +305,7 @@ async function run(n, duration) {
         sockets[i % sockets.length].token
       );
     });
-    if (profile !== 'warm') every(600, n, (_, t) => issue('bulk', '/transit/bulk', t));
+    if (profile !== 'warm') every(600, n, (_, t) => issue('bulk', '/transit/bulk?format=compact', t));
   }
   const start = performance.now();
   while (true) {
