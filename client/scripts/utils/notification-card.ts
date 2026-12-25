@@ -106,7 +106,7 @@ function createCard(
   }
   text.append(element('h3', 'notif-title', title));
   if (brief) text.append(' ', element('p', 'notif-brief', brief));
-  row.append(badges, text, ' ');
+  row.append(badges, ' ', text, ' ');
   const body = element('div', 'notif-content');
   details.append(row, body);
   card.append(details);

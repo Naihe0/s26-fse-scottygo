@@ -105,7 +105,7 @@
   outline: none;
 }
 #notif-search-input::-webkit-search-cancel-button {
-  -webkit-appearance: none;
+  display: none;
 }
 #notif-search-input::placeholder {
   color: var(--app-muted, #5e6876);
