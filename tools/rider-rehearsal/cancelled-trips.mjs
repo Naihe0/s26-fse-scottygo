@@ -177,13 +177,34 @@ export async function rehearseCancelledTrips({ page, fixture, capture }) {
   await walk.locator('[data-walk-action="compact"]').click();
   await walk.locator('.walk-recovery').waitFor();
   await capture('wait-walking');
-  await walk.locator('[data-walk-action="replacement"]').click();
+  // A refresh replaces the panel both before and after the request. Check
+  // the live document at each stage so a detached heading cannot pass.
+  const refreshWalk = () => page.evaluate(() => {
+    const previous = document.querySelector('#directions-panel');
+    document.dispatchEvent(new Event('scottygo:service-change'));
+    if (previous?.isConnected ||
+        !document.querySelector('#directions-panel [data-walk-action="refresh-arrivals"][aria-disabled="true"]'))
+      throw new Error('Expected the walking card to redraw in its checking state');
+    return document.activeElement.dataset.walkAction;
+  });
+  const focusedAction = () => page.evaluate(() => document.activeElement.dataset.walkAction ||
+    document.activeElement.id || document.activeElement.tagName);
+  const waitForCheck = () => walk.locator(
+    '[data-walk-action="refresh-arrivals"][aria-disabled="false"]'
+  ).waitFor({ state: 'attached' });
+  const replacement = walk.locator('[data-walk-action="replacement"]');
+  await replacement.focus();
+  assert.equal(await refreshWalk(), 'replacement', 'Keep focus while checking a replacement');
+  await waitForCheck();
+  assert.equal(await focusedAction(), 'replacement', 'Keep focus when the same option remains');
+  await replacement.click();
   await walk.locator('.walk-recovery').waitFor({state:'hidden'});
-  assert.equal(await walk.locator('.walk-confirmation').evaluate(node =>
-    node === document.activeElement && node.textContent.includes('Now watching 61C')), true);
-  await page.evaluate(() => document.dispatchEvent(new Event('scottygo:service-change')));
+  assert.match(await walk.locator('.walk-confirmation').innerText(), /Now watching 61C/);
+  assert.equal(await focusedAction(), 'confirmation', 'Switching buses should focus the confirmation');
+  assert.equal(await refreshWalk(), 'heading', 'Use the heading when the confirmation disappears');
+  await waitForCheck();
   await walk.locator('.walk-confirmation').waitFor({state:'hidden'});
-  assert.equal(await walk.locator('.directions-panel__title').evaluate(node => document.activeElement === node), true);
+  assert.equal(await focusedAction(), 'heading', 'Refreshing after a switch should focus the walking title');
   await walk.locator('[data-walk-action="compact"]').click();
   assert.match(await walk.locator('.directions-panel__bus-time').innerText(), /1[45] min/);
   await walk.locator('.directions-panel__close').click();

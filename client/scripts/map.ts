@@ -1490,12 +1490,14 @@ function updateDirectionsPanel(
 
   // Start countdown ticker for bus arrival times
   if (info !== 'loading' && info.predictions.length > 0) startDirectionsBusTicker();
-  if (focusedAction) {
-    const target = panel.querySelector<HTMLElement>(`[data-walk-action="${focusedAction}"]`);
-    (target ?? title).focus({preventScroll:true});
-  }
   panel.scrollTop = info !== 'loading' && info.switched ? 0 : scroll;
-  panel.querySelector<HTMLElement>('.walk-confirmation')?.focus({preventScroll:true});
+  // A deliberate switch has a single focus target. Refreshes keep the
+  // current action, falling back to the heading when that action is gone.
+  const confirmation = panel.querySelector<HTMLElement>('.walk-confirmation');
+  const focusTarget = confirmation ?? (focusedAction
+    ? panel.querySelector<HTMLElement>(`[data-walk-action="${focusedAction}"]`) ?? title
+    : null);
+  focusTarget?.focus({preventScroll:true});
 
   // Close button: exit directions mode (A4)
   const closeBtn = panel.querySelector('.directions-panel__close');
