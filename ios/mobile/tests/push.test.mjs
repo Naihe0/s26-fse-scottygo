@@ -6,7 +6,7 @@ import { APP_URL } from '../navigationPolicy.ts';
 import * as policy from '../pushPolicy.ts';
 
 const request = {
-  type: 'ride-push', operation: 'watch', id: 'a'.repeat(32), device: '3'.repeat(64),
+  type: 'ride-push', operation: 'watch', id: 'a'.repeat(32),
   stopId: '7117', occurrenceId: '["prt","trip","","",1]', walkMinutes: 4, bufferMinutes: 2
 };
 
@@ -16,7 +16,7 @@ test('only the hosted map can request notifications, and messages cannot specify
   for (const url of ['about:blank', APP_URL + 'auth', 'http://localhost/', origin+'.elsewhere.com/', 'https://maps.google.com/'])
     assert.equal(policy.supportedPage(url, origin), false);
   assert.deepEqual(policy.parseRideRequest(JSON.stringify({...request, url: 'other', title:'text'})), request);
-  for (const override of [{id:'a'}, {device:'b'}, {operation:'all'}, {walkMinutes:-1}, {stopId:'1?route=2'}, {occurrenceId:'fake'}])
+  for (const override of [{id:'a'}, {device:'b'.repeat(64)}, {token:'abc'}, {operation:'all'}, {walkMinutes:-1}, {stopId:'1?route=2'}, {occurrenceId:'fake'}])
     assert.equal(policy.parseRideRequest(JSON.stringify({...request, ...override})), null);
 });
 
@@ -28,7 +28,7 @@ test('notification taps open only live stops or the test panel', () => {
 });
 
 // Exercise the actual native adapter with the OS boundaries replaced.
-function native(api, fetch, expoGo = false) {
+function native(api, fetch, expoGo = false, store = new Map()) {
   const source = readFileSync(new URL('../ridePush.ts', import.meta.url), 'utf8');
   const {outputText} = ts.transpileModule(source, {compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022
@@ -36,9 +36,25 @@ function native(api, fetch, expoGo = false) {
   const exports = {};
   const mocks = { './navigationPolicy': { APP_URL }, './pushPolicy': policy,
     'expo-constants': {__esModule:true,default: {executionEnvironment:expoGo?'store':'standalone'}, ExecutionEnvironment:{StoreClient:'store'}},
+    'expo-crypto': {getRandomBytesAsync: async n => new Uint8Array(n).fill(0x33)},
+    'expo-secure-store': {
+      WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device',
+      async getItemAsync(key) { return store.get(key) ?? null; },
+      async setItemAsync(key, value, options) {
+        assert.equal(options.keychainAccessible, 'device');
+        store.set(key, value);
+      }
+    },
     'expo-notifications':api,'react-native':{} };
   new Function('require', 'exports', 'fetch', outputText)(name => mocks[name], exports, fetch);
   return exports;
+}
+
+function readReply(script) {
+  let result;
+  class Event { constructor(name, {detail}) { this.name=name; this.detail=detail; } }
+  new Function('window','CustomEvent',script)({dispatchEvent(e){result=e.detail;}}, Event);
+  return result;
 }
 
 test('cold and warm taps are consumed once and a removed listener cannot reopen the card', () => {
@@ -66,14 +82,46 @@ test('a native opt-in sends the APNs token straight to Render and returns only s
     getPermissionsAsync:async()=>({granted:false,canAskAgain:true}),
     requestPermissionsAsync:async()=>({granted:true}),
     getDevicePushTokenAsync:async()=>({type:'ios',data:token})
-  },async(url,opts)=>{sent.push({url,opts});return {status:201};});
+  },async(url,opts)=>{sent.push({url,opts});return {status:202};});
   await host.handleRideRequest(APP_URL,JSON.stringify(request),()=>APP_URL,s=>replies.push(s));
   assert.equal(sent.length,1);
   assert.equal(sent[0].url,APP_URL+'ride-alerts/watch');
-  assert.equal(sent[0].opts.headers.Authorization,'Ride '+request.device);
+  const key='3'.repeat(64);
+  assert.equal(sent[0].opts.headers.Authorization,'Ride '+key);
   assert.deepEqual(JSON.parse(sent[0].opts.body).target,{kind:'apns',token});
-  assert.match(replies[0],/status:201/);
-  assert.equal(replies[0].includes(token)||replies[0].includes(request.device),false);
+  assert.deepEqual(readReply(replies[0]), {id:request.id,status:202});
+  assert.equal(replies[0].includes(token)||replies[0].includes(key),false);
+});
+
+test('after a WebView reset the Keychain restores read and clear access without prompting', async()=>{
+  const store=new Map(), sent=[], replies=[];
+  const api={
+    getPermissionsAsync:async()=>({granted:true}),
+    getDevicePushTokenAsync:async()=>({type:'ios',data:'bb'.repeat(32)})
+  };
+  const publicStatus={watch:{routeId:"61C 'Downtown'", stopId:'7117'}};
+  const fetch=async(url,opts)=>{
+    sent.push({url,opts});
+    return {status:{GET:200,DELETE:204,POST:202}[opts.method],json:async()=>publicStatus};
+  };
+  const call=(host, operation)=>host.handleRideRequest(APP_URL,JSON.stringify({...request,operation}),
+    ()=>APP_URL,s=>replies.push(readReply(s)));
+  const first=native(api,fetch,false,store);
+  await call(first,'status');
+  assert.deepEqual(replies[0].data,{});
+  assert.equal(store.size,0);
+  assert.equal(sent.length,0);
+  await call(first,'watch');
+  assert.equal(store.size,1);
+  const reopened=native({},fetch,false,store);
+  await call(reopened,'status');
+  await call(reopened,'clear');
+  assert.deepEqual(replies[2].data,publicStatus);
+  assert.equal(replies[3].status,204);
+  assert.deepEqual(sent.map(s=>s.opts.method),['POST','GET','DELETE']);
+  assert.equal(new Set(sent.map(s=>s.opts.headers.Authorization)).size,1);
+  assert.ok(sent.slice(1).every(s=>s.url===APP_URL+'ride-alerts' && !s.opts.body));
+  assert.equal(JSON.stringify(replies).includes('3'.repeat(64)),false);
 });
 
 test('denied permission, unrelated frames and Expo Go cannot register a device', async()=>{
@@ -84,5 +132,5 @@ test('denied permission, unrelated frames and Expo Go cannot register a device',
       await host.handleRideRequest(page,JSON.stringify(request),()=>APP_URL,s=>replies.push(s));
     }
   }
-  assert.equal(sent,0);assert.equal(replies.length,1);assert.match(replies[0],/status:403/);
+  assert.equal(sent,0);assert.equal(replies.length,1);assert.equal(readReply(replies[0]).status,403);
 });

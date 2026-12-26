@@ -2,9 +2,8 @@
 // It cannot choose the server, notification wording or destination URL.
 export type RideRequest = {
   type: 'ride-push';
-  operation: 'test' | 'watch';
+  operation: 'test' | 'watch' | 'status' | 'clear';
   id: string;
-  device: string;
   stopId?: string;
   occurrenceId?: string;
   walkMinutes?: number | null;
@@ -16,16 +15,17 @@ export function parseRideRequest(raw: string): RideRequest | null {
   let item: unknown;
   try { item = JSON.parse(raw); } catch { return null; }
   if (!item || typeof item !== 'object') return null;
-  const { type, operation, id, device, stopId, occurrenceId, walkMinutes, bufferMinutes } = item as RideRequest;
+  const { type, operation, id, stopId, occurrenceId, walkMinutes, bufferMinutes } = item as RideRequest;
   if (type !== 'ride-push' || typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id) ||
-      typeof device !== 'string' || !/^[a-f0-9]{64}$/.test(device)) return null;
-  if (operation === 'test') return { type, operation, id, device };
+      'device' in item || 'token' in item) return null;
+  if (operation === 'test' || operation === 'status' || operation === 'clear')
+    return { type, operation, id };
   if (operation !== 'watch' || typeof stopId !== 'string' || !/^[0-9]{1,12}$/.test(stopId) ||
       typeof occurrenceId !== 'string' || !occurrenceId.startsWith('["prt",') || occurrenceId.length > 200 ||
       !(walkMinutes === null || (typeof walkMinutes === 'number' && Number.isInteger(walkMinutes) &&
         walkMinutes >= 0 && walkMinutes <= 90)) ||
       !(bufferMinutes === 2 || bufferMinutes === 5)) return null;
-  return { type, operation, id, device, stopId, occurrenceId, walkMinutes, bufferMinutes };
+  return { type, operation, id, stopId, occurrenceId, walkMinutes, bufferMinutes };
 }
 
 export function rideDestination(data: unknown): string | null {

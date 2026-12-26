@@ -1,5 +1,7 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
+import { getRandomBytesAsync } from 'expo-crypto';
 import type * as NotificationTypes from 'expo-notifications';
+import * as SecureStore from 'expo-secure-store';
 import { Linking } from 'react-native';
 import { APP_URL } from './navigationPolicy';
 import { parseRideRequest, rideDestination, supportedPage } from './pushPolicy';
@@ -37,8 +39,32 @@ export function receiveRideAlerts(open: (url: string) => void) {
   return () => subscription.remove();
 }
 
-// The device token travels directly from native code to the fixed server.
-// Replies contain only an opaque request ID and a numeric status.
+// Isolate native credentials from WebKit. A cleared WebView can still
+// manage its trip. Opening the map alone never creates an identity.
+const KEY = 'scottygo.ride-alerts.v1';
+let creating: Promise<string> | undefined;
+async function deviceKey(create: boolean): Promise<string | null> {
+  if (creating) return creating;
+  const saved = await SecureStore.getItemAsync(KEY);
+  if (saved) {
+    if (!/^[a-f0-9]{64}$/.test(saved)) throw Error('Invalid device key');
+    return saved;
+  }
+  if (!create) return null;
+  return creating ??= (async () => {
+    const bytes = await getRandomBytesAsync(32);
+    const key = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    await SecureStore.setItemAsync(KEY, key, {
+      keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY
+    });
+    return key;
+  })().catch(error => {
+    creating = undefined;
+    throw error;
+  });
+}
+
+// Both the device key and APNs token travel directly to the fixed server.
 export async function handleRideRequest(
   url: string, raw: string, current: () => string, inject: (script: string) => void
 ): Promise<void> {
@@ -49,31 +75,38 @@ export async function handleRideRequest(
   }
   const request = parseRideRequest(raw);
   if (!request || !api) return;
-  const { operation, id, device, stopId, occurrenceId, walkMinutes, bufferMinutes } = request;
-  const reply = (status: number) => {
+  const { operation, id, stopId, occurrenceId, walkMinutes, bufferMinutes } = request;
+  const reply = (status: number, data?: unknown) => {
+    const detail = JSON.stringify({ id, status, data });
     if (supportedPage(current(), origin))
-      inject(`window.dispatchEvent(new CustomEvent('scottygo:ride-result',{detail:{id:'${id}',status:${status}}}));true;`);
+      inject(`window.dispatchEvent(new CustomEvent('scottygo:ride-result',{detail:JSON.parse(${JSON.stringify(detail)})}));true;`);
   };
   try {
-    let permission = await api.getPermissionsAsync();
-    if (!permission.granted && permission.canAskAgain)
-      permission = await api.requestPermissionsAsync({ ios: { allowAlert: true, allowSound: true } });
-    if (!permission.granted) return reply(403);
-    const token = await api.getDevicePushTokenAsync();
-    if (token.type !== 'ios' || !supportedPage(current(), origin)) return reply(503);
+    const method = operation === 'status' ? 'GET' : operation === 'clear' ? 'DELETE' : 'POST';
+    let body: string | undefined;
+    if (method === 'POST') {
+      let permission = await api.getPermissionsAsync();
+      if (!permission.granted && permission.canAskAgain)
+        permission = await api.requestPermissionsAsync({ ios: { allowAlert: true, allowSound: true } });
+      if (!permission.granted) return reply(403);
+      const token = await api.getDevicePushTokenAsync();
+      if (token.type !== 'ios' || !supportedPage(current(), origin)) return reply(503);
+      body = JSON.stringify({
+        target: { kind: 'apns', token: token.data }, stopId, occurrenceId, walkMinutes, bufferMinutes
+      });
+    }
+    const device = await deviceKey(method === 'POST');
+    if (!device) return method === 'GET' ? reply(200, {}) : reply(204);
+    if (!supportedPage(current(), origin)) return;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
     try {
-      const response = await fetch(APP_URL + 'ride-alerts/' + operation, {
-        method: 'POST',
-        signal: controller.signal,
-        headers: { 'Content-Type': 'application/json', Authorization: 'Ride ' + device },
-        body: JSON.stringify({
-          target: { kind: 'apns', token: token.data },
-          stopId, occurrenceId, walkMinutes, bufferMinutes
-        })
+      const path = method === 'POST' ? '/' + operation : '';
+      const response = await fetch(APP_URL + 'ride-alerts' + path, {
+        method, body, signal: controller.signal, redirect: 'error',
+        headers: { Authorization: 'Ride ' + device, ...(body && { 'Content-Type': 'application/json' }) }
       });
-      reply(response.status);
+      reply(response.status, method === 'GET' && response.status === 200 ? await response.json() : undefined);
     } finally { clearTimeout(timeout); }
   } catch {
     reply(503);
