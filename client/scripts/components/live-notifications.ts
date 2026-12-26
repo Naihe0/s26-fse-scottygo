@@ -54,6 +54,7 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let retryDelay = 3000;
 let needsRefresh = false;
 let disconnected = false;
+const ROOM_ACK_TIMEOUT = 8_000;
 
 function currentSession(): boolean {
   return !!socketToken && !suspended && isSameSession(socketToken);
@@ -124,7 +125,9 @@ function reconcileRoom(routeId: string): void {
   // A resumed tab can show "on" before the server has rejoined its room.
   // The timeout also covers an older server that does not acknowledge joins.
   const connection = socket;
-  connection.timeout(8000).emit('subscribeRoute', { routeId }, () => {
+  // Keep the boundary even if WebKit suspends this page before the reply.
+  catchUp.coverRejoin(routeId);
+  connection.timeout(ROOM_ACK_TIMEOUT).emit('subscribeRoute', { routeId }, () => {
     if (socket !== connection || !currentSession() || !activeRoutes.has(routeId)) return;
     catchUp.coverRejoin(routeId);
     // A pending acknowledgement can also finish on disconnect. HTTP may
@@ -177,12 +180,27 @@ function connect(): void {
   });
   connection.on('connect', () => {
     if (!current()) return;
-    disconnected = false;
-    for (const routeId of activeRoutes)
-      connection.emit('subscribeRoute', { routeId });
-    if (needsRefresh && document.getElementById('notif-list'))
-      document.dispatchEvent(new Event('scottygo:notification'));
-    restoreDelivery();
+    const restore = () => {
+      disconnected = false;
+      if (needsRefresh && document.getElementById('notif-list'))
+        document.dispatchEvent(new Event('scottygo:notification'));
+      restoreDelivery();
+    };
+    if (!disconnected || !activeRoutes.size) {
+      for (const routeId of activeRoutes)
+        connection.emit('subscribeRoute', { routeId });
+      return restore();
+    }
+    // Keep history paused while the new connection is rejoining. Wait in
+    // parallel and ignore callbacks from a superseded connection.
+    const id = connection.id;
+    let pending = activeRoutes.size;
+    for (const routeId of activeRoutes) {
+      connection.timeout(ROOM_ACK_TIMEOUT).emit('subscribeRoute', { routeId }, () => {
+        if (--pending === 0 && current() && connection.connected && connection.id === id)
+          restore();
+      });
+    }
   });
 
   // The socket is only a hint. The stop endpoint checks the actual visit,

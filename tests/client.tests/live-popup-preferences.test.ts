@@ -84,7 +84,14 @@ test('mute, pause expiry and cross-tab resume reconcile actual rooms; removed ro
     changedFields: ['crowdedness'], createdAt: new Date().toISOString() });
   await jest.advanceTimersByTimeAsync(10_000);
   expect(historyReads).toBe(0);
+  alice.emit.mockClear();
   alice.handlers.get('connect')!();
+  const rejoining = alice.emit.mock.calls.filter(([event]) => event === 'subscribeRoute');
+  expect(rejoining).toHaveLength(2);
+  rejoining[0][2]();
+  await jest.advanceTimersByTimeAsync(720);
+  expect(historyReads).toBe(0);
+  rejoining[1][2]();
   await jest.advanceTimersByTimeAsync(300);
   expect(historyReads).toBe(1);
   expect(document.querySelector('.live-notif-summary strong')?.textContent).toBe('1 missed update');
@@ -107,7 +114,9 @@ test('mute, pause expiry and cross-tab resume reconcile actual rooms; removed ro
   window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
   await flush();
   const resumed = mockSockets[mockSockets.length - 1];
+  resumed.emit.mockClear();
   resumed.handlers.get('connect')!();
+  for (const [, , ready] of resumed.emit.mock.calls) ready?.();
   expect(emitted(resumed, 'subscribeRoute', '71D')).toBe(true);
 
   // A request completed on the server after the page returned. Reconcile rooms

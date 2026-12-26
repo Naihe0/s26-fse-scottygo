@@ -7,6 +7,8 @@ jest.mock('socket.io-client', () => ({
     on: (name: string, handler: (value?: unknown) => void) =>
       mockDeliveryHandlers.set(name, handler),
     emit: mockRoom,
+    connected: true,
+    timeout: jest.fn().mockReturnThis(),
     disconnect: mockCloseSocket,
     connect: jest.fn()
   })
@@ -44,6 +46,11 @@ test('retry a failed subscription list without waiting for the optional catalog;
   expect(document.querySelector('.live-notif-card')).toBeNull();
   mockDeliveryHandlers.get('disconnect')!();
   mockDeliveryHandlers.get('connect')!();
+  // An older server may join without replying. A live connection still
+  // checks subscriptions when the acknowledgement deadline is reached.
+  const receipt = mockRoom.mock.calls.at(-1)![2];
+  expect(typeof receipt).toBe('function');
+  receipt(new Error('ack timed out'));
   await jest.advanceTimersByTimeAsync(70_000);
   expect(subscriptions).toHaveBeenCalledTimes(3);
   expect(mockCloseSocket).toHaveBeenCalledTimes(1);

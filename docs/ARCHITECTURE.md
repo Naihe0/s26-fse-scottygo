@@ -245,6 +245,8 @@ The public notice uses the report ID as its insert-only key. After comparison an
 
 Resuming a muted or paused route opens a short gap between the local preference change and the socket joining its room. The client records the new opt-in time and asks Socket.IO to acknowledge the join. After acknowledgement, or after eight seconds without a reply, the existing history check covers this gap. A disconnected socket defers that check until reconnection, even if HTTP still works. The check excludes earlier reports, already delivered messages and routes muted again. An ordinary first load does not request this extra history.
 
+On a restored page or socket reconnect, the client rejoins active rooms in parallel. The history check waits for those replies or their shared eight-second timeout. The opt-in time survives a page suspension that occurs before a join reply.
+
 Alert rendering preserves agency text as text nodes and creates only validated HTTP(S) links. Known cause/effect/severity metadata is retained without guessing urgency. Alert snapshots, local search, disclosures, focus, and partial failures are independently managed. Popup queues are bounded/deduplicated and pause while read, focused, or hidden. Page/BFCache lifecycle handlers clean up requests, timers, and sockets.
 
 ## Run locally
