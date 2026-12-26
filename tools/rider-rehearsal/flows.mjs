@@ -64,7 +64,8 @@ export const suiteGroups = {
     'walk-margin',
     'arrival-identity',
     'departure-watch',
-    'share-departure'
+    'share-departure',
+    'cancelled-trips.unit'
   ],
   UC11: [
     'vehicle-motion-replay',
@@ -251,6 +252,10 @@ export const alternateFlows = {
     [
       'Walk estimates, precise boarding-time boundaries and stale inputs',
       'walk margin|walk hints|walk origin'
+    ],
+    [
+      'A trip that a notice takes out of service',
+      'not run|cancelled|out of service'
     ]
   ],
   UC11: [

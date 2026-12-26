@@ -90,6 +90,7 @@ import { VehicleTracker } from './trackers/vehicle-tracker';
 import {
   getDestinationLabel,
   getRouteTitle,
+  NOT_RUNNING_LABEL,
   shortRouteLabel
 } from './utils/route-display';
 import { focusNearby } from './utils/map-focus';
@@ -1353,10 +1354,14 @@ function getRouteBadgeColor(routeId: string): string {
 
 /** Feed-supplied route and vehicle IDs are rendered as text, never markup. */
 function createArrivalItem(prediction: IPrediction, walkArrival: number, available: boolean, buffer:0|2|5=0, missing=false, walkCurrent=true): HTMLLIElement {
+  // Neither a countdown nor a margin helps with a bus that does not come.
+  const cancelled = Boolean(prediction.notRunning);
+  const current = available && !cancelled;
   const item = document.createElement('li');
   item.className = 'directions-panel__bus';
+  item.classList.toggle('is-cancelled', cancelled);
   item.dataset.arrival = String(prediction.predictedArrivalTime);
-  item.dataset.current = String(available);
+  item.dataset.current = String(current);
 
   const badge = document.createElement('span');
   badge.className = 'directions-panel__bus-badge';
@@ -1370,8 +1375,8 @@ function createArrivalItem(prediction: IPrediction, walkArrival: number, availab
 
   const time = document.createElement('span');
   time.className = 'directions-panel__bus-time';
-  time.textContent = available ? formatArrivalCountdown(prediction.predictedArrivalTime)
-    : new Intl.DateTimeFormat('en-US', {hour:'numeric', minute:'2-digit', timeZone:'America/New_York'}).format(prediction.predictedArrivalTime) + ' ET · last known';
+  time.textContent = current ? formatArrivalCountdown(prediction.predictedArrivalTime)
+    : new Intl.DateTimeFormat('en-US', {hour:'numeric', minute:'2-digit', timeZone:'America/New_York'}).format(prediction.predictedArrivalTime) + (cancelled ? ' ET' : ' ET · last known');
 
   item.append(badge, destination, time);
   if (prediction.vid && prediction.vid !== 'Scheduled') {
@@ -1380,7 +1385,7 @@ function createArrivalItem(prediction: IPrediction, walkArrival: number, availab
     vehicle.textContent = `Bus ${prediction.vid}`;
     item.append(vehicle);
   }
-  const margin = walkingConnection(prediction.predictedArrivalTime, walkArrival, buffer, available && walkCurrent);
+  const margin = walkingConnection(prediction.predictedArrivalTime, walkArrival, buffer, current && walkCurrent);
   if (margin) {
     const connection = document.createElement('small');
     connection.className = 'directions-panel__connection';
@@ -1388,9 +1393,10 @@ function createArrivalItem(prediction: IPrediction, walkArrival: number, availab
     connection.dataset.tight = String(margin.tight);
     item.append(connection);
   }
-  if (missing || prediction.vid === 'Scheduled') {
+  if (cancelled || missing || prediction.vid === 'Scheduled') {
     const note = document.createElement('small');
-    note.textContent = missing ? 'No longer in current arrivals' : 'Scheduled departure';
+    note.textContent = cancelled ? NOT_RUNNING_LABEL
+      : missing ? 'No longer in current arrivals' : 'Scheduled departure';
     item.append(note);
   }
   return item;

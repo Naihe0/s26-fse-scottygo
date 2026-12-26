@@ -729,6 +729,26 @@ describe('notification center rendering and refresh ownership', () => {
         ['Earlier · 1', '4']
       ]);
     });
+
+    test('an overnight cancellation moves to Earlier only after its last trip across a short month', async () => {
+      jest.setSystemTime(new Date('2026-12-01T00:30:00-05:00'));
+      const overnight = {
+        ...outOfService('61C', '12:06a - 12:54a'),
+        headerText: '11/30 61C OS'
+      };
+      useSnapshots([overnight, service('one')], [], [{ routeId: '61C' }]);
+      await import('../../client/scripts/notification');
+      await flush();
+      expect(parts()).toEqual([
+        ['Your routes · 1', '61C'],
+        ['Other updates · 1', 'one']
+      ]);
+      await jest.advanceTimersByTimeAsync(40 * 60_000);
+      expect(parts()).toEqual([
+        ['Other updates · 1', 'one'],
+        ['Earlier · 1', '61C']
+      ]);
+    });
   });
 
   test('changed alert content becomes unread while unchanged read state survives refresh', async () => {

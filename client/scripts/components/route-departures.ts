@@ -11,11 +11,12 @@ import type {
 import { transitApiService } from '../services/transit-api.service';
 import { MapStateManager } from '../state/map-state';
 import {
-  minutesLabel,
+  departureTime,
   previewDepartures,
-  upcomingDepartures
+  upcomingDepartures,
+  type NearbyDeparture
 } from '../utils/nearby-departures';
-import { getDirectionLabel } from '../utils/route-display';
+import { getDirectionLabel, NOT_RUNNING_LABEL } from '../utils/route-display';
 import { getStartingPoint, startingPlaceName } from '../utils/starting-point';
 import { LONGEST_WALK_MINUTES, stopDistanceLabel } from '../utils/stop-label';
 
@@ -47,6 +48,51 @@ function span(className: string, text: string): HTMLSpanElement {
   node.className = className;
   node.textContent = text;
   return node;
+}
+
+const runs = ({ row }: NearbyDeparture): boolean => !row.notRunning;
+
+/** "4 min · 19 min", with what to know about the first one. */
+function timesOf(departures: NearbyDeparture[]): HTMLSpanElement {
+  const times = span('route-departures__times', '');
+  const shown = previewDepartures(departures.filter(runs), DEPARTURES_SHOWN);
+  if (!shown.length) {
+    times.textContent = 'No upcoming arrivals';
+    return times;
+  }
+  // The first one the walk leaves time for is the one to look at.
+  const next = shown.find(({ warning }) => !warning) ?? shown[0];
+  for (const departure of shown) {
+    const time = document.createElement('time');
+    time.textContent = departureTime(departure.row);
+    time.classList.toggle('is-next', departure === next);
+    time.classList.toggle('is-missed', !!departure.warning);
+    if (times.childNodes.length) times.append(' · ');
+    times.append(time);
+  }
+  const note = next.row.isDelayed
+    ? 'delayed'
+    : next.row.vid === 'Scheduled'
+      ? 'scheduled'
+      : next.warning.toLowerCase();
+  if (note) {
+    const small = document.createElement('small');
+    small.textContent = note;
+    times.append(' ', small);
+  }
+  return times;
+}
+
+/** "5:21 PM not running today", for a trip due before the last time shown. */
+function cancelledNote(departures: NearbyDeparture[]): string {
+  const last = departures.filter(runs)[DEPARTURES_SHOWN - 1];
+  const times = departures
+    .slice(0, last && departures.indexOf(last))
+    .filter((departure) => !runs(departure))
+    .map(({ row }) => departureTime(row));
+  return times.length
+    ? `${times.join(', ')} ${NOT_RUNNING_LABEL.toLowerCase()}`
+    : '';
 }
 
 function metersTo(position: ILatLng, stop: IStop): number {
@@ -241,10 +287,21 @@ export class RouteDepartures extends HTMLElement {
       stop.stopName,
       known ? stopDistanceLabel(meters) : ''
     ].filter(Boolean);
+    const departures = this.departuresOf(
+      row,
+      known && minutes <= LONGEST_WALK_MINUTES ? minutes : 0
+    );
+    const cancelled = departures && cancelledNote(departures);
     const content = [
       span('route-departures__title', title),
-      this.timesOf(row, known && minutes <= LONGEST_WALK_MINUTES ? minutes : 0),
-      span('route-departures__place', place.join(' · '))
+      departures
+        ? timesOf(departures)
+        : span(
+            'route-departures__times',
+            row.asked ? 'Times unavailable' : 'Checking…'
+          ),
+      span('route-departures__place', place.join(' · ')),
+      ...(cancelled ? [span('route-departures__cancelled', cancelled)] : [])
     ];
     // Leave an unchanged button alone, also while it is being pressed.
     if (button.innerHTML === content.map((node) => node.outerHTML).join(' '))
@@ -254,49 +311,20 @@ export class RouteDepartures extends HTMLElement {
     );
   }
 
-  /** "4 min · 19 min", or why there is nothing to say. */
-  private timesOf(row: DirectionRow, walk: number): HTMLSpanElement {
-    const times = span('route-departures__times', '');
-    const fresh = Date.now() - row.checkedAt <= FRESH_MS;
-    if (!row.departures || !fresh) {
-      times.textContent = row.asked ? 'Times unavailable' : 'Checking…';
-      return times;
-    }
-    const shown = previewDepartures(
-      upcomingDepartures(
-        // A stop can serve both directions of a route.
-        row.departures.filter(
-          ({ direction = row.direction }) => direction === row.direction
-        ),
-        walk
+  /** What leaves this stop in the row's direction; undefined until known. */
+  private departuresOf(
+    row: DirectionRow,
+    walk: number
+  ): NearbyDeparture[] | undefined {
+    if (!row.departures || Date.now() - row.checkedAt > FRESH_MS)
+      return undefined;
+    return upcomingDepartures(
+      // A stop can serve both directions of a route.
+      row.departures.filter(
+        ({ direction = row.direction }) => direction === row.direction
       ),
-      DEPARTURES_SHOWN
+      walk
     );
-    if (!shown.length) {
-      times.textContent = 'No upcoming arrivals';
-      return times;
-    }
-    // The first one the walk leaves time for is the one to look at.
-    const next = shown.find(({ warning }) => !warning) ?? shown[0];
-    for (const departure of shown) {
-      const time = document.createElement('time');
-      time.textContent = minutesLabel(departure.row.predictedArrivalTime);
-      time.classList.toggle('is-next', departure === next);
-      time.classList.toggle('is-missed', !!departure.warning);
-      if (times.childNodes.length) times.append(' · ');
-      times.append(time);
-    }
-    const note = next.row.isDelayed
-      ? 'delayed'
-      : next.row.vid === 'Scheduled'
-        ? 'scheduled'
-        : next.warning.toLowerCase();
-    if (note) {
-      const small = document.createElement('small');
-      small.textContent = note;
-      times.append(' ', small);
-    }
-    return times;
   }
 }
 

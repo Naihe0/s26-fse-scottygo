@@ -33,6 +33,7 @@ import {
   IPattern
 } from '../../../common/transit.interface';
 import { IConfig } from '../../../common/map.interface';
+import { routeWithGeometry } from '../route-with-geometry';
 
 // ---------------------------------------------------------------------------
 // Setup — real server, real services, no mocks
@@ -622,51 +623,31 @@ describeE2E('E2E: Cross-endpoint consistency', () => {
     // 1. Get real PRT route IDs (CMU routes need TripShot and are covered
     //    elsewhere; PRT geometry is served from the GTFS cache)
     const routesRes = await request('GET', '/transit/routes?system=PRT');
+    expect(routesRes.status).toBe(200);
+    expect(routesRes.data.name).toBe('RoutesRetrieved');
     const routes = (routesRes.data as responses.ISuccess).payload as IRoute[];
+    expect(Array.isArray(routes)).toBe(true);
     expect(routes.length).toBeGreaterThan(0);
 
-    // 2. Pick a route that currently has geometry. Edge-case routes in the
-    //    live GTFS feed (detours, suspended lines) can lack a shape, in which
-    //    case the API correctly 404s — probe a bounded set of candidates
-    //    instead of assuming routes[0] has a shape.
-    const MAX_CANDIDATES = 10;
-    const candidates = routes.slice(0, MAX_CANDIDATES);
-    let routeId: string | undefined;
-    let patterns: IPattern[] = [];
-
-    for (const route of candidates) {
-      const geoRes = await request('GET', `/transit/routes/${route.id}`);
-      if (geoRes.status !== 200) continue;
-
-      const candidate = (geoRes.data as responses.ISuccess)
-        .payload as IPattern[];
-      if (candidate.length === 0) continue;
-
-      routeId = route.id;
-      patterns = candidate;
-      break;
-    }
-
-    if (!routeId) {
-      throw new Error(
-        `No route with geometry among the first ${candidates.length} PRT routes ` +
-          `(${candidates.map((r) => r.id).join(', ')}) — GTFS shape data may not be loaded`
-      );
-    }
-    expect(patterns.length).toBeGreaterThan(0);
+    // 2. Skip only routes for which the API explicitly reports no shape.
+    const { routeId, direction } = await routeWithGeometry(routes, (id) =>
+      request('GET', `/transit/routes/${encodeURIComponent(id)}`)
+    );
 
     // 3. That route should have stops in a direction it actually serves
-    const direction = patterns[0].direction;
     const stopsRes = await request(
       'GET',
-      `/transit/stops/${routeId}?dir=${direction}`
+      `/transit/stops/${encodeURIComponent(routeId)}?dir=${encodeURIComponent(direction)}`
     );
     expect(stopsRes.status).toBe(200);
     const stops = (stopsRes.data as responses.ISuccess).payload as IStop[];
     expect(stops.length).toBeGreaterThan(0);
 
     // 4. Vehicles endpoint should respond (even if empty at night)
-    const vehRes = await request('GET', `/transit/vehicles/${routeId}`);
+    const vehRes = await request(
+      'GET',
+      `/transit/vehicles/${encodeURIComponent(routeId)}`
+    );
     expect(vehRes.status).toBe(200);
     expect(Array.isArray((vehRes.data as responses.ISuccess).payload)).toBe(
       true

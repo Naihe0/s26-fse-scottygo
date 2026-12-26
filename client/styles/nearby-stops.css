@@ -239,6 +239,13 @@ nearby-stops-panel [hidden] {
   color: #64747e;
   font-weight: 400;
 }
+.nearby-stops__departure.is-cancelled time {
+  text-decoration: line-through;
+}
+.nearby-stops__departure.is-cancelled small {
+  color: #794508;
+  font-weight: 600;
+}
 nearby-stops-panel button:focus-visible {
   outline: 3px solid #2563eb;
   outline-offset: 2px;

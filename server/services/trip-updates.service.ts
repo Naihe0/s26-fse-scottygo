@@ -7,13 +7,20 @@
 
 import { transit_realtime } from 'gtfs-realtime-bindings';
 import { INextStop, IPrediction } from '../../common/transit.interface';
+import cancelledTripsService from './cancelled-trips.service';
 import gtfsService from './gtfs.service';
 import { PollingFeed } from './polling-feed';
+import vehiclePositionsService from './vehicle-positions.service';
+import { isRecentObservation, VEHICLE_MAX_AGE_MS } from './vehicle-snapshot';
 
 const GTFSRT_TRIPS_URL = 'https://truetime.portauthority.org/gtfsrt-bus/trips';
 
 /** The trip stays internal; riders get its destination instead. */
-type TripPrediction = IPrediction & { tripId?: string };
+type TripPrediction = IPrediction & {
+  tripId?: string;
+  /** Measurement of the vehicle assignment, independent of feed receipt. */
+  vehicleUpdatedAt?: number;
+};
 
 type ProtobufTime = number | { toNumber(): number } | null | undefined;
 
@@ -40,6 +47,7 @@ function decodePredictions(
     const routeId = tripUpdate.trip.routeId ?? '';
     const vid = tripUpdate.vehicle?.id || undefined;
     const tripId = tripUpdate.trip.tripId || undefined;
+    const observed = vid && toSeconds(tripUpdate.timestamp);
 
     for (const update of tripUpdate.stopTimeUpdate) {
       const arrivalSec = arrivalSeconds(update);
@@ -49,6 +57,7 @@ function decodePredictions(
         routeId,
         tripId,
         vid,
+        ...(observed ? { vehicleUpdatedAt: observed * 1000 } : {}),
         ...(tripId &&
         Object.prototype.hasOwnProperty.call(update, 'stopSequence') &&
         Number.isInteger(update.stopSequence)
@@ -102,26 +111,43 @@ export class TripUpdatesService extends PollingFeed<
       name: 'TripUpdates',
       intervalMs: 30_000,
       timeoutMs: 15_000,
-      maxAgeMs: 90_000
+      maxAgeMs: VEHICLE_MAX_AGE_MS
     });
   }
 
   /**
    * Upcoming arrivals at a stop, with minutes recomputed for the current time.
-   * Where a trip goes is read here: the schedule can load after this feed.
+   * Where a trip goes and whether it runs are read here: the schedule can load
+   * after this feed, and notices come and go on their own.
    */
   getPredictions(stopId: string): IPrediction[] {
     const now = Date.now();
+    const current = this.isHealthy();
     return (this.predictionsByStop.get(stopId) ?? [])
       .filter((prediction) => prediction.predictedArrivalTime >= now)
-      .map(({ tripId = '', ...prediction }) => {
-        const { routeId } = prediction;
+      .map((trip) => {
+        const { tripId = '', vehicleUpdatedAt, vid, ...prediction } = trip;
+        const { routeId, predictedArrivalTime } = prediction;
+        const assigned =
+          current &&
+          vehicleUpdatedAt !== undefined &&
+          isRecentObservation(vehicleUpdatedAt, now);
+        const cancelled =
+          !!tripId &&
+          !assigned &&
+          cancelledTripsService.isCancelled(
+            tripId,
+            routeId,
+            predictedArrivalTime
+          ) &&
+          !vehiclePositionsService.hasRecentPosition(routeId, tripId, now);
         const destination = gtfsService.getTripDestination(tripId, routeId);
         const direction = gtfsService.getTripDirection(tripId, routeId);
         return {
           ...prediction,
           ...(destination ? { destination } : {}),
           ...(direction ? { direction } : {}),
+          ...(cancelled ? { notRunning: true } : { vid }),
           minutes: Math.round((prediction.predictedArrivalTime - now) / 60_000)
         };
       });

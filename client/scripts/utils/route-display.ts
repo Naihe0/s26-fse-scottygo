@@ -13,6 +13,9 @@ export interface IRouteDisplay {
 
 type RouteLookup = Map<string, IRouteDisplayMeta> | IRouteDisplayMeta[];
 
+/** A departure that the agency cancelled, in the same words everywhere. */
+export const NOT_RUNNING_LABEL = 'Not running today';
+
 export function normalizeRouteId(routeId: string): string {
   return routeId.trim().toLowerCase();
 }

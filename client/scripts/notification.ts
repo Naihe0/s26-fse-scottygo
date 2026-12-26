@@ -6,6 +6,7 @@ import type {
   IRoute,
   IServiceAlert
 } from '../../common/transit.interface';
+import { noticeRoutes } from '../../common/notice-shorthand';
 import {
   fetchRouteDisplayMap,
   formatNotificationMessage,
@@ -29,11 +30,7 @@ import {
 import { agencyWindowState } from './utils/agency-window';
 import { authHeaders, getToken, isSameSession } from './services/session';
 import { getRiderShortcuts } from './utils/rider-shortcuts';
-import {
-  noticeRoutes,
-  readNotice,
-  type ServiceNotice
-} from './utils/service-notice';
+import { readNotice, type ServiceNotice } from './utils/service-notice';
 import { showToast } from './utils/toast';
 import { SavedUpdateStore } from './utils/saved-updates';
 import {

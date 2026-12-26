@@ -6,6 +6,7 @@ import type {
   IRoute,
   IServiceAlert
 } from '../../../common/transit.interface';
+import { noticeRoutes } from '../../../common/notice-shorthand';
 import { agencyWindowLabels, agencyWindowState } from './agency-window';
 import {
   appendLinkedText,
@@ -22,7 +23,7 @@ import {
   getRouteTitle,
   type IRouteDisplayMeta
 } from './route-display';
-import { noticeRoutes, readNotice, type ServiceNotice } from './service-notice';
+import { readNotice, type ServiceNotice } from './service-notice';
 
 export type CardRoute = IRouteDisplayMeta &
   Partial<Pick<IRoute, 'color' | 'destinations'>>;

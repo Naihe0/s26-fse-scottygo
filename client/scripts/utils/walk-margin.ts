@@ -44,6 +44,7 @@ export function walkMargins(
     if (
       // Show major ETA changes in place of a less reliable comparison.
       recentlyRevised(row) ||
+      row.notRunning ||
       typeof row.vid !== 'string' ||
       !row.vid.trim() ||
       row.vid.trim().toLowerCase() === 'scheduled' ||

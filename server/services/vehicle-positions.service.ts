@@ -8,7 +8,11 @@
 import { transit_realtime } from 'gtfs-realtime-bindings';
 import { IVehicle } from '../../common/transit.interface';
 import { PollingFeed } from './polling-feed';
-import { reconcileVehicleSnapshot } from './vehicle-snapshot';
+import {
+  isRecentObservation,
+  reconcileVehicleSnapshot,
+  VEHICLE_MAX_AGE_MS
+} from './vehicle-snapshot';
 
 const GTFSRT_VEHICLE_URL =
   'https://truetime.portauthority.org/gtfsrt-bus/vehicles';
@@ -98,13 +102,25 @@ export class VehiclePositionsService extends PollingFeed<IVehicle[]> {
       name: 'VehiclePositions',
       intervalMs: 15_000,
       timeoutMs: 15_000,
-      maxAgeMs: 90_000
+      maxAgeMs: VEHICLE_MAX_AGE_MS
     });
   }
 
   /** Vehicles on a route; empty before the first fetch or when none run. */
   getVehicles(routeId: string): IVehicle[] {
     return this.vehiclesByRoute.get(routeId) ?? [];
+  }
+
+  /** Older fixes may stay on the map, but cannot confirm a cancelled run. */
+  hasRecentPosition(routeId: string, tripId: string, now: number): boolean {
+    return (
+      this.isHealthy() &&
+      this.getVehicles(routeId).some(
+        (vehicle) =>
+          vehicle.tripId === tripId &&
+          isRecentObservation(Date.parse(vehicle.lastUpdate), now)
+      )
+    );
   }
 
   getAllVehicles(): IVehicle[] {

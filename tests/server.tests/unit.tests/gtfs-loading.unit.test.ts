@@ -226,6 +226,49 @@ describe('bounded streaming GTFS startup', () => {
     expect(service.getStopName('unknown')).toBeUndefined();
   });
 
+  test('lists the trips of one service day, also those after midnight', async () => {
+    const additions: Record<string, string> = {
+      'trips.txt': [
+        'night,61C,daily,1,shape,INBOUND-DOWNTOWN',
+        'sunday,61C,sundays,0,shape,OUTBOUND-MCKEESPORT',
+        'elsewhere,28X,daily,0,shape,OUTBOUND-AIRPORT\n'
+      ].join('\n'),
+      'calendar.txt': 'sundays,1,0,0,0,0,0,0,20260101,20261231\n',
+      'stop_times.txt': [
+        'night,24:54:00,2,1',
+        'night,25:30:00,1,2',
+        'sunday,09:00:00,1,1',
+        'sunday,09:30:00,2,2',
+        'elsewhere,08:00:00,1,1',
+        'elsewhere,08:40:00,2,2\n'
+      ].join('\n')
+    };
+    spawnMock.mockImplementation((_command, args) => {
+      const file = args![2];
+      return unzipChild(
+        tables[file] + (additions[file] ?? '')
+      ) as unknown as ReturnType<typeof spawn>;
+    });
+    const service = new GTFSService();
+    const saturday = new Date(2026, 8, 19);
+    const route = new Set(['61C']);
+    expect(service.getTripsOn(saturday, route)).toEqual([]);
+    await service.load();
+
+    expect(
+      service
+        .getTripsOn(saturday, route)
+        .map((t) => [t.tripId, t.direction, t.first, t.last])
+    ).toEqual([
+      ['trip', 'OUTBOUND', 480, 510],
+      ['night', 'INBOUND', 1494, 1530]
+    ]);
+    // The daily service has a day off, so only the Sunday trip is left.
+    expect(
+      service.getTripsOn(new Date(2026, 8, 20), route).map((t) => t.tripId)
+    ).toEqual(['sunday']);
+  });
+
   test('a direction is named by its regular ends, not by an occasional one', async () => {
     const trips = (count: number, headsign: string) =>
       Array.from(

@@ -55,6 +55,16 @@ interface ServiceCalendar {
   end: string; // YYYYMMDD
 }
 
+/** One run of the timetable, on every service day of its calendar. */
+export interface IScheduledTrip {
+  tripId: string;
+  routeId: string;
+  direction: string;
+  /** Minutes from midnight of the service day; past 24 h after midnight. */
+  first: number;
+  last: number;
+}
+
 /** Convert a GTFS time string "HH:MM:SS" (hours may exceed 23) to minutes from midnight. */
 export function timeToMinutes(gtfsTime: string): number {
   const parts = gtfsTime.split(':');
@@ -585,6 +595,21 @@ export class GTFSService {
     )
       return undefined;
     return this.tripDestination.get(tripId);
+  }
+
+  /** The trips of these routes that the timetable runs on a service day. */
+  getTripsOn(date: Date, routeIds: ReadonlySet<string>): IScheduledTrip[] {
+    const services = this.getActiveServiceIds(date);
+    const trips: IScheduledTrip[] = [];
+    for (const [tripId, routeId] of this.tripRoute) {
+      if (!routeIds.has(routeId)) continue;
+      if (!services.has(this.tripService.get(tripId) ?? '')) continue;
+      const direction = this.tripDirection.get(tripId);
+      const times = this.tripTimeRange.get(tripId);
+      if (direction && times)
+        trips.push({ tripId, routeId, direction, ...times });
+    }
+    return trips;
   }
 
   getStopName(stopId: string): string | undefined {

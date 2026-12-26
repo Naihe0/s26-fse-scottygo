@@ -9,7 +9,7 @@ import type {
 } from '../../../common/transit.interface';
 import { MapStateManager } from '../state/map-state';
 import {
-  minutesLabel,
+  departureTime,
   previewDepartures,
   upcomingDepartures,
   type NearbyDeparture
@@ -95,15 +95,16 @@ export function createNearbyStopRow(
 function departureLine({ row, warning }: NearbyDeparture): HTMLElement {
   const line = span('nearby-stops__departure', '');
   line.classList.toggle('is-missed', !!warning);
+  line.classList.toggle('is-cancelled', !!row.notRunning);
   const destination = span(
     'nearby-stops__destination',
     getDestinationLabel(row, routes())
   );
-  const notes = [
+  const status = [
     row.vid === 'Scheduled' ? 'Scheduled' : '',
-    row.isDelayed ? 'Delayed' : '',
-    warning
-  ].filter(Boolean);
+    row.isDelayed ? 'Delayed' : ''
+  ];
+  const notes = [...(row.notRunning ? [] : status), warning].filter(Boolean);
   if (notes.length) {
     const note = document.createElement('small');
     note.textContent = notes.join(' · ');
@@ -111,7 +112,7 @@ function departureLine({ row, warning }: NearbyDeparture): HTMLElement {
   }
   const time = document.createElement('time');
   time.dateTime = new Date(row.predictedArrivalTime).toISOString();
-  time.textContent = minutesLabel(row.predictedArrivalTime);
+  time.textContent = departureTime(row);
   line.append(
     createRouteBadge(row.routeId, routes()),
     ' ',
