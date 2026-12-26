@@ -26,6 +26,7 @@ import { rehearseLiveReading, rehearseMissedUpdates } from './missed-updates.mjs
 import { rehearseMyPlaces } from './my-places.mjs';
 import { openFromMenu, zoomMap } from './map-menus.mjs';
 import { rehearseDepartureWatch } from './departure-watch.mjs';
+import { rehearseLockScreen } from './ride-alerts.mjs';
 import { rehearsePopupPreferences } from './subscriptions.mjs';
 import { rehearseRouteExplorer } from './route-explorer.mjs';
 import { rehearseRouteCard } from './route-card.mjs';
@@ -164,6 +165,7 @@ async function step(id, action) {
   } catch (error) {
     outcome.status = 'failed';
     outcome.error = error.message;
+    await capture('failure-' + outcome.flowId).catch(() => {});
     throw error;
   } finally {
     outcome.durationMs = Date.now() - started;
@@ -628,7 +630,10 @@ try {
     await near.locator('[data-stop-id]').first().waitFor();
     await near.getByLabel('Connections').selectOption('all');
     await near.getByLabel('Order stops').selectOption('distance');
-    await near.locator('[data-stop-id]').first().click();
+    // Changing the filter rebuilds the previews. Confirm the chosen stop's
+    // live row has returned before tapping a target that changes height.
+    await firstStop.locator('.nearby-stops__departure').first().waitFor();
+    await firstStop.click();
     await page.locator('.stop-arrival-board').waitFor();
     assert.match(
       await page.locator('#map-popup .map-popup__title').innerText(),
@@ -664,6 +669,9 @@ try {
   await step('UC05-A5 See when a route next leaves near here', async () => {
     await go('/#/map');
     await rehearseRouteCard({ page });
+  });
+  await step('UC10-A9 Enable, test and remove a device alert', async () => {
+    await rehearseLockScreen({ page, origin, capture });
   });
   await step('UC10-A8 Recover from a watched cancellation without a manual refresh', async () => {
     await rehearseWatchedCancellation({ page, fixture, capture, socket });

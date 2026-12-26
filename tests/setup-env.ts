@@ -32,6 +32,11 @@ process.env.BREVO_API_KEY = '';
 process.env.EMAIL_USER = '';
 process.env.GEMINI_API_KEY = '';
 process.env.GOOGLE_MAPS_KEY = '';
+process.env.APNS_TEAM_ID = '';
+process.env.APNS_KEY_ID = '';
+process.env.APNS_PRIVATE_KEY = '';
+process.env.APNS_ENVIRONMENT = '';
+process.env.RIDE_STORAGE_KEY = '';
 if (process.env.RUN_TRANSIT_E2E !== 'true') process.env.TRUETIME_KEY = '';
 
 export {};

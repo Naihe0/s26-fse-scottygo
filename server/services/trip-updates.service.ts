@@ -36,6 +36,7 @@ interface Withdrawn {
 interface TripSnapshot {
   byStop: Map<string, TripPrediction[]>;
   withdrawn: Map<string, Withdrawn[]>;
+  sourceTime?: number;
 }
 
 type ProtobufTime = number | { toNumber(): number } | null | undefined;
@@ -123,7 +124,8 @@ function decodePredictions(
   for (const predictions of byStop.values()) {
     predictions.sort((a, b) => a.predictedArrivalTime - b.predictedArrivalTime);
   }
-  return { byStop, withdrawn };
+  const time = toSeconds(feed.header?.timestamp);
+  return { byStop, withdrawn, sourceTime: time && time > 0 ? time * 1000 : undefined };
 }
 
 /** The same predictions by trip. */
@@ -144,6 +146,12 @@ export class TripUpdatesService extends PollingFeed<TripSnapshot> {
   private predictionsByStop = new Map<string, TripPrediction[]>();
   private predictionsByTrip = new Map<string, TripPrediction[]>();
   private withdrawn = new Map<string, Withdrawn[]>();
+  private sourceTime?: number;
+
+  /** Re-fetching an unchanged GTFS-RT snapshot is only one observation. */
+  observationTime(): number | undefined {
+    return this.sourceTime ?? this.getLastFetched()?.getTime();
+  }
 
   constructor() {
     super({
@@ -244,7 +252,8 @@ export class TripUpdatesService extends PollingFeed<TripSnapshot> {
     return decodePredictions(feed, Math.floor(Date.now() / 1000));
   }
 
-  protected applySnapshot({ byStop: predictionsByStop, withdrawn }: TripSnapshot): void {
+  protected applySnapshot({ byStop: predictionsByStop, withdrawn, sourceTime }: TripSnapshot): void {
+    this.sourceTime = sourceTime;
     // An undated explicit cancellation gets a stable first-receipt bound.
     // Replaying it must not keep moving that bound past newer vehicle fixes.
     const received = Date.now();

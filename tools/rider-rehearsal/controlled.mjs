@@ -31,6 +31,7 @@ if (process.argv.includes('--with-db')) {
   Object.entries({
     UC01: 'register',
     UC02: 'loginlogout',
+    UC10: 'ride-alerts',
     UC15: 'subscription-concurrency',
     UC18: 'livenotification',
     UC19: 'manageacct'
@@ -147,6 +148,7 @@ try {
       '--test',
       '--test-reporter=tap',
       'tests/navigation.test.mjs',
+      'tests/push.test.mjs',
       'tests/content-recovery.test.mjs',
       'tests/host-chrome.test.mjs'
     ],

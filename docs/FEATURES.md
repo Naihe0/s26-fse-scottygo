@@ -303,7 +303,7 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 4. Try a missing arrival, an outage and a return to the map. No disappearance alone should announce a cancellation. A matched notice can confirm a withdrawn trip even after it leaves the live list. Wait for fresh data before showing a new option. When service returns, verify **Listed again** and the updated clock.
 5. Repeat with **Directions**, selecting one bus and hiding the walking details. The cancellation stays visible. **Take … instead** keeps the walking path and uses its ETA plus at least the selected boarding margin. With several selected trips the app checks each visit and leaves the choice with the rider.
 
-**Finish.** **All arrivals** ends the watch. Closing the stop, changing stops or leaving the map can also end it. On iPhone the app checks again when brought back to the foreground. This flow uses in-app alerts while the map is open. It does not send lock-screen notifications.
+**Finish.** **All arrivals** ends the foreground watch. Closing the stop, changing stops or leaving the map can also end it. On iPhone the app checks again on return. Lock-screen delivery has a separate opt-in in UC10-A9.
 
 These iPhone layouts show simulated cancellations and walking origins.
 
@@ -312,6 +312,21 @@ These iPhone layouts show simulated cancellations and walking origins.
 | ![The minimized 61C chip flags a cancellation and shows the next time.](wireframes/current/wait-docked.png) | ![A verified replacement, walking margin and Watch button on a narrow phone.](wireframes/current/wait-narrow.png) | ![The walking card keeps the replacement action visible with details hidden.](wireframes/current/wait-walking.png) |
 
 **Finish/cancel.** A selected departure can continue to Directions (UC12); closing the card ends the comparison and watch. **Test method.** Browser fixture healthy, empty, repeated-vehicle, revised and unavailable boards, plus watch/next/reminder/share actions; Hosted observed arrivals; prediction-requests, prediction-shortcuts, stop-boarding, arrival-identity, departure-watch, share-departure and cancelled-trips tests plus provider metadata checks. Native share-sheet presentation and iPhone background behavior remain physical-device checks.
+
+**UC10-A9 — Receive changes while the phone is locked.** A rider can be signed out. This is a device setting for one PRT visit. On iPhone, use the Home Screen app on iOS 16.4 or later, or an independently signed app with native push enabled.
+
+1. Open [alert setup](https://scottygo-ningrui.onrender.com/?alerts=lock) in Safari. Choose **Share → Add to Home Screen**. Keep **Open as Web App** enabled if offered. Launch the icon. In Expo Go, the setup sheet offers **Open in browser**. If the default browser is different, open the link in Safari.
+2. Tap the sliders beside search, then **Lock screen alerts → Send test in 15s**. Allow notifications and lock the iPhone or switch apps. Expect a sample marked **Test notification**. Tap it to reopen settings. The test leaves the actual trip unchanged. A push service acceptance confirms handoff. Verify display on the phone separately.
+3. At a stop, select one live PRT departure within the next two hours. Tap **Watch departure → Lock screen**. For a single selected walking departure, use **Options → Lock screen alerts**. Confirm walking minutes, enter **0** at the stop or clear the field to receive conditional advice. Choose a **2** or **5** minute buffer and tap **Enable for this trip**. Expect **Alerts on**, the stop and the end time. No background location is requested.
+4. Lock the phone or leave the map. An explicit cancellation should produce one notification with the Pittsburgh time and stop. When another confirmed bus serves the same stop, line, direction and destination with enough time for the walk and buffer, check the proposed time. Otherwise review live arrivals. A missing row or feed outage alone stays silent. A return to service needs two distinct fresh observations before a correction.
+5. Tap a change to open the affected stop. Compare current arrivals. Selecting a different foreground trip leaves the device alert on the previous trip. Tap **Lock screen → Replace current alert** to transfer it. The app never makes this decision on the rider’s behalf.
+6. Open **Lock screen alerts** from map options to revisit the stop or **Turn off alerts on this device**. This cancels the device watch and any queued self-test. An alert already sent to the provider can still arrive. A watch ends five minutes after the latest known ETA or two hours from enrollment, whichever comes first.
+
+**Recovery and acceptance.** With permission denied, check the instructions and allow notifications for ScottyGo in iPhone Settings. Check Lock Screen visibility, Focus and the network if an accepted test is missing. A stale, already cancelled or ambiguous trip must ask for refreshed arrivals. Exercise a real device with the app closed, briefly offline and opened by a notification tap. The automated phone and desktop runs simulate permission and subscription APIs. MongoDB integration tests cover competing workers, retry, expiry, revocation and opt-out.
+
+| Safari installation | Choose a trip and margin | Manage a device alert |
+| --- | --- | --- |
+| ![Safari instructions for adding ScottyGo to the Home Screen.](wireframes/current/ride-install.png) | ![The lock screen sheet for a simulated 61C trip and walk.](wireframes/current/ride-setup.png) | ![The enabled device alert with end time, self-test and opt-out.](wireframes/current/ride-active.png) |
 
 ### UC11 — Find and follow a bus
 
@@ -891,7 +906,7 @@ The **Notifications** page offers **All updates**, **Service alerts**, and **Liv
 
 ![An open update: two 61C trips that do not run, by direction and time, the agency's own text, and actions to mark it unread, share or save it. Real PRT notices of December 24, 2026.](wireframes/current/alerts.jpg)
 
-Notifications appear inside the open website or iPhone app. Lock-screen push notifications and offline maps are not available.
+Rider reports appear in the open website or iPhone app. Optional lock-screen alerts cover cancellations and reinstatements of a single PRT visit in UC10-A9. Maps require a network connection.
 
 ## Saved routes and reports
 

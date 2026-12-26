@@ -6,6 +6,7 @@ import { MapStateManager } from '../state/map-state';
 import { departureClock, findAlternative, laterVisits, type VisitChoice } from '../utils/departure-alternative';
 import { freshArrivals, type StopWalk } from '../utils/walk-margin';
 import { OptionAnnouncement } from './departure-announcements';
+import { activeRide } from '../utils/ride-channel';
 import { pendingRestoration } from '../utils/arrival-identity';
 
 const departureTitle = (row: IPrediction) =>
@@ -241,13 +242,19 @@ export class DepartureWatch {
     setText(host.querySelector('[data-watch-clock]')!, `${ready || cancelled ? '' : 'Last shown · '}${departureClock(row.predictedArrivalTime)} ET${row.vid === 'Scheduled' ? ' · Scheduled' : ''}`);
     const reminder = host.querySelector<HTMLSelectElement>('[data-watch-reminder]')!;
     reminder.disabled = !ready;
+    const lock = activeRide();
+    const enabled = lock && lock.occurrenceId === row.occurrenceId && lock.stopId === row.stopId;
+    const label = host.parentElement?.querySelector('[data-lock-screen] span');
+    if (label) setText(label, enabled ? 'Alerts on' : 'Lock screen');
     let status = cancelled ? !fresh ? 'Last notice · Waiting for fresh updates.' : 'This trip will not run.' :
       missing ? 'No longer in the latest arrivals. Choose another departure or refresh.' :
       !ready ? `Waiting for fresh arrival times.${this.reminder ? ' Reminder paused.' : ''}` :
       this.fired ? this.reminderNeedsReceipt ? 'Reminder already shown. Check the updated estimate above.' : `${title} is expected within ${this.reminder} min.` :
       this.reminder ? `Reminder set for ${this.reminder} min before the estimate.` :
       row.occurrenceId?.startsWith('["prt",') ?
-        'Keep the map open for cancellation alerts, even with this card minimized.' :
+        enabled ? 'Cancellation alerts stay on when you close the map.' :
+        lock ? 'Lock screen alerts are still on for ' + lock.routeId + ' at ' + departureClock(lock.eta) + ' ET.' :
+        'Tap Lock screen to get cancellation alerts with the map closed.' :
         'Times may change as the bus approaches.';
     if (ready && this.reminder && !this.fired && remaining >= 0 && remaining <= this.reminder * 60_000) {
       this.fired = true;

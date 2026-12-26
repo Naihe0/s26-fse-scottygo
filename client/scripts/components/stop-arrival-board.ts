@@ -1,6 +1,8 @@
 import type { IPrediction, IStop, IWatchedVisit } from '../../../common/transit.interface';
 import { keyArrivalRows } from '../utils/arrival-identity';
 import { DepartureWatch } from './departure-watch';
+import { canWatchInBackground, openRideAlerts } from './ride-alerts';
+import { mapIcon } from '../utils/map-icon';
 import { walkMargins, type StopWalk } from '../utils/walk-margin';
 import { routeBadgeColors } from '../utils/route-badge';
 import {
@@ -132,6 +134,7 @@ export class StopArrivalBoard {
             <p id="stop-walk-help" data-walk-help hidden>Spare time is the full minutes left after an estimated walk. Under 2 minutes is tight. The estimate uses straight-line distance and may miss hills or crossings.</p>
           </div>
         </details>
+        <button type="button" data-lock-screen aria-haspopup="dialog" hidden>${mapIcon('notifications_none')}<span>Lock screen</span></button>
         <button type="button" data-refresh aria-label="Refresh arrival times"><span data-checked></span><span aria-hidden="true">↻</span></button>
       </div>
       <div class="arrival-board__hint">
@@ -144,6 +147,9 @@ export class StopArrivalBoard {
       <button type="button" data-watch-selected hidden>Watch departure</button>
       <section class="departure-watch" hidden></section>`;
     this.watch?.mount(host.querySelector<HTMLElement>('.departure-watch')!);
+    host.querySelector('[data-lock-screen]')!.addEventListener('click', () => {
+      openRideAlerts(this.watch?.current, this.readWalk?.()?.minutes ?? null);
+    });
     host.querySelector('[data-watch-selected]')!.addEventListener('click', () => {
       const row = this.selectedPredictions;
       if (!this.watch || row.length !== 1) return;
@@ -526,6 +532,8 @@ export class StopArrivalBoard {
   private syncWatchMode(): void {
     const watching = Boolean(this.watch?.isWatching);
     this.host.dataset.watching = String(watching);
+    this.host.querySelector<HTMLButtonElement>('[data-lock-screen]')!.hidden =
+      !watching || !canWatchInBackground(this.watch?.current);
     this.host.closest('.map-popup')?.classList.toggle('map-popup--watching', watching);
   }
 }

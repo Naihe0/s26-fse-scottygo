@@ -65,6 +65,10 @@ export const suiteGroups = {
     'arrival-identity',
     'departure-watch',
     'watched-cancellation',
+    'ride-alerts',
+    'ride-worker',
+    'ride-watch.unit',
+    'ride-delivery.unit',
     'share-departure',
     'cancelled-trips.unit'
   ],
@@ -261,6 +265,10 @@ export const alternateFlows = {
     [
       'Reachable replacement while watching or walking',
       'watched cancellation|docked watch|walking replacement|selected visits'
+    ],
+    [
+      'Lock screen enrollment, cancellation, restoration and notification taps',
+      'iPhone Safari|native request|deliberate tap|Web Push|APNs alert|rolling worker|send-time choice|warm notification|cold start|stored credentials|network outage|delayed self-test|reinstatement|four attempts'
     ]
   ],
   UC11: [
@@ -417,6 +425,12 @@ export const deviceOnly = [
     checks: ['VoiceOver speech and resuming a suspended physical iPhone'],
     status: 'not-exercised',
     reason: 'Browser tests cover the live region, visibility and reconnect events'
+  },
+  {
+    flowId: 'UC10-A9',
+    checks: ['Physical iPhone lock screen, Focus, notification taps and native APNs delivery'],
+    status: 'not-exercised',
+    reason: 'Rehearsals simulate the device channel. A signed native app also needs an Apple signing team.'
   },
   {
     flowId: 'UC06-A2',

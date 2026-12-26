@@ -171,7 +171,13 @@ beforeAll(async () => {
   );
 
   server = await app.listen();
-  await new Promise((resolve) => setTimeout(resolve, 2000));
+  // A listening port can still be serving a partial board. Use the actual
+  // startup barrier so GTFS cannot switch state in the middle of the suite.
+  await app.initComplete;
+  const gtfs = (await import('../../../server/services/gtfs.service')).default;
+  gtfsAvailable = gtfs.isLoaded();
+  if (gtfsAvailable) console.log('[E2E] GTFS loaded successfully');
+  else console.warn('[E2E] GTFS unavailable after initialization');
 
   let setupError: unknown;
   for (let attempt = 1; attempt <= 5; attempt++) {
@@ -198,22 +204,7 @@ beforeAll(async () => {
     throw setupError;
   }
 
-  // Wait for GTFS to finish loading (it downloads a real zip file)
-  console.log('[E2E] Waiting for GTFS feed to load (up to 120s)...');
-  const deadline = Date.now() + 120_000;
-  const gtfs = (await import('../../../server/services/gtfs.service')).default;
-  while (!gtfs.isLoaded() && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-  }
-  gtfsAvailable = gtfs.isLoaded();
-  if (!gtfsAvailable) {
-    console.warn(
-      '[E2E] GTFS did not finish loading; GTFS-dependent tests will be skipped'
-    );
-  } else {
-    console.log('[E2E] GTFS loaded successfully');
-  }
-}, 150_000);
+}, 300_000);
 
 afterAll(async () => {
   if (!RUN_TRANSIT_E2E) {

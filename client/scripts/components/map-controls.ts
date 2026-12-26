@@ -16,6 +16,7 @@ import { shareTransitLink } from '../utils/share-transit-link';
 import { showToast } from '../utils/toast';
 import type { MapKey } from './map-key';
 import './map-key';
+import { openRideAlerts } from './ride-alerts';
 
 type FilterPart = { label: string; active: boolean };
 type FilterSummary = {
@@ -146,6 +147,10 @@ export class MapControls extends HTMLElement {
           ${mapIcon('layers')}
           <span class="map-menu__name" aria-hidden="true">Map appearance</span>
         </button>
+        <button type="button" class="map-menu__row" id="ride-alerts-btn" aria-haspopup="dialog">
+          ${mapIcon('notifications_none')}
+          <span class="map-menu__name">Lock screen alerts</span>
+        </button>
         <button type="button" class="map-menu__row" id="copy-view-link-btn" aria-label="${shareLabel}">
           ${mapIcon(canShare ? 'ios_share' : 'link')}
           <span class="map-menu__name" aria-hidden="true">${shareLabel}</span>
@@ -214,6 +219,10 @@ export class MapControls extends HTMLElement {
     launch('#system-filter-btn', 'filterSystem');
     launch('#direction-filter-btn', 'filterDirection');
     launch('#layers-btn', 'toggleLayers');
+    this.querySelector('#ride-alerts-btn')!.addEventListener('click', () => {
+      this.menu?.close(true);
+      openRideAlerts();
+    });
     this.querySelector('#clear-filters-btn')?.addEventListener('click', () => {
       this.clearRequestedAt = Date.now();
     });

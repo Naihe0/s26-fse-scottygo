@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const env = { ...process.env, RUN_TRANSIT_E2E: 'true' };
 
 // Windows installs often expose only Git's cmd directory. Find the same
-// streaming unzip used by local.ps1 before starting the two-minute GTFS wait.
+// streaming unzip used by local.ps1 before waiting for application readiness.
 if (process.platform === 'win32') {
   const key =
     Object.keys(env).find((k) => k.toLowerCase() === 'path') ?? 'Path';

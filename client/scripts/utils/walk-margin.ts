@@ -1,19 +1,14 @@
 import type { IPrediction } from '../../../common/transit.interface';
 
-export type StopWalk = { minutes: number; source: 'gps' | 'planned' };
+import { freshArrivals, type StopWalk } from '../../../common/arrival-freshness';
+export { freshArrivals, type StopWalk };
+
 export type WalkMargin = {
   tone: 'short' | 'tight' | 'spare';
   label: string;
 };
 
-// Match the freshness window used by the foreground departure watch.
-const FEED_FRESH_MS = 90_000;
 const MINUTE = 60_000;
-
-export function freshArrivals(fetchedAt: number | undefined, now: number): boolean {
-  return fetchedAt !== undefined && Number.isFinite(fetchedAt) &&
-    fetchedAt <= now + 5_000 && now - fetchedAt <= FEED_FRESH_MS;
-}
 
 /**
  * A deficit under a minute can display the same rounded time on both sides.

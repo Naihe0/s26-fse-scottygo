@@ -296,6 +296,26 @@ Notifications contain `_id`, `routeId`, `vid`, `message`, `changedFields[]`, `re
 
 `IServiceAlert` contains `id`, `headerText`, `descriptionText`, `routeIds[]`, and `activePeriods: {start, end}[]`. Optional fields are `stopIds[]` (distinct platforms explicitly named by the agency), `url`, `effect`, `cause`, and `severityLevel` (`INFO`, `WARNING`, `SEVERE`). Missing/open period endpoints and unknown metadata must remain unknown. The adapter selects English text where available and validates dates and URLs; clients still render text safely. Communication windows do not necessarily describe the full disruption duration.
 
+## Device departure alerts
+
+These endpoints support UC10-A9 for guests and signed-in riders. Use HTTPS. All responses carry `Cache-Control: no-store`. Except for configuration, send `Authorization: Ride <device>`, where the app generates a random 32-byte capability as 64 lowercase hex characters. Keep the value on the device and out of query strings, screenshots and logs. There is no account lookup or public listing. The endpoints return direct JSON objects for reads and HTTP status codes for writes.
+
+| Method and path | Input | Result |
+| --- | --- | --- |
+| `GET /ride-alerts/config` | None | `vapidKey` is the base64url application public key, `native` indicates a configured APNs signer and `testDelaySeconds` is 15. |
+| `GET /ride-alerts` | Device authorization | An object with optional `watch` and `test` entries. Expired records are omitted immediately. |
+| `POST /ride-alerts/watch` | JSON containing `target`, `stopId`, `occurrenceId`, `walkMinutes` and `bufferMinutes` | 202 enrolls or replaces one exact, current PRT visit. The server obtains route, branch, direction and ETA from the live board. |
+| `POST /ride-alerts/test` | JSON containing `target` | 202 queues one server-written sample after 15 seconds. It expires 60 seconds later. It can coexist with a watch. |
+| `DELETE /ride-alerts` | Device authorization | 204 clears both entries, including queued retries. Repeat calls are safe. |
+
+Use a numeric stop ID string of up to 12 digits and the exact serialized PRT `occurrenceId` from the arrivals API. Set `walkMinutes` to a whole number from 0 to 90, or `null` for an unknown walk. `bufferMinutes` accepts 2 or 5. A web target carries `kind: "web"`, the browser's `endpoint` and its `keys` object with `p256dh` and `auth`. Only allowlisted HTTPS paths at Apple Web Push, FCM and Mozilla are accepted. A signed iOS app sends `kind: "apns"` with the hexadecimal device `token` directly to this API. Never include GPS coordinates, user-provided notification content or callback URLs.
+
+The watch reports the four trip settings plus `routeId`, `eta`, `expiresAt`, `lastChecked`, `state` (listed, missing, unavailable or cancelled) and optional `delivery` (retrying, failed or accepted). Test state is queued, failed or accepted with `dueAt` and `expiresAt`. Times are Unix milliseconds. Accepted means the provider acknowledged the request. The API receives no handset delivery receipt.
+
+Errors include 400 for invalid fields or an unsupported target, 401 for absent or invalid device authorization, 403 for a foreign browser origin, 409 when the live visit cannot be confirmed, 413 above 5 KiB, 415 for unsupported encoding, 423 for a target already linked to another active watch, 429 for throttling or a pending test, 503 for unavailable configuration or storage, and 507 when the bounded queue is full. Refresh arrivals before repeating a 409. A rejected request leaves the existing watch intact.
+
+**Notification routing.** A `ride-change` opens `/#/map?stop=<stopId>`. A `ride-test` opens `/?alerts=lock`. The browser receives a user-visible title and body, a collapse topic and optional `adviceUntil` in milliseconds. The web worker substitutes a live-check prompt after that deadline. Native alerts use `aps.alert`, with an as-of time for alternatives and `kind` and optional `stopId` inside the top-level `body` for Expo. The clients construct destinations locally.
+
 ## Health and memory
 
 | Method and path | Parameters | Result |
@@ -334,4 +354,4 @@ Account/route identifiers in these events are bounded to 128 characters. Reconne
 
 After an interruption, the web client reconciles `GET /notifications/subscriptions` before reading `GET /notifications/notifications`. The summary links to `/notifications?type=live&unread=1` with a `route` parameter for one line or `saved=1` for several. These page parameters select an inbox view. Read receipts remain local to the browser.
 
-The shared socket interface still declares an application `ping` event, but no handler is registered for it. Use Socket.IO's built-in connection lifecycle for liveness. There is no background push protocol, replay cursor, delivery acknowledgement, or durable event queue; the UI refreshes REST snapshots to recover current data after reconnect.
+The shared socket interface still declares an application `ping` event with no registered handler. Use Socket.IO's built-in connection lifecycle for liveness. The UI refreshes REST snapshots after reconnect. [Device departure alerts](#device-departure-alerts) use a separate MongoDB queue and push providers.

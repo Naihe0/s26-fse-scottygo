@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "ScottyGo",
+  "short_name": "ScottyGo",
+  "description": "Track Pittsburgh buses and receive departure changes.",
+  "display": "standalone",
+  "start_url": "/",
+  "scope": "/",
+  "theme_color": "#86142b",
+  "background_color": "#ffffff",
+  "icons": [
+    {
+      "src": "../../ios/mobile/assets/icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png"
+    }
+  ]
+}

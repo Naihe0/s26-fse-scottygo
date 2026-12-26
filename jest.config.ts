@@ -14,6 +14,12 @@ const config: Config = {
   coverageDirectory: '.coverage',
   coverageProvider: 'v8',
   preset: 'ts-jest',
+  // Jest 29 loads dependencies in its CommonJS VM. Exercise the same
+  // web-push v4 implementation as Node 24, including its ESM dependencies.
+  transform: {
+    '^.+\\.js$': ['ts-jest', { tsconfig: { allowJs: true } }]
+  },
+  transformIgnorePatterns: ['node_modules/(?!web-push/|agent-base/|https-proxy-agent/|proxy-agent-negotiate/)'],
   // can change test environment on CLI when running jest */
   testEnvironment: 'node', // this is for backend (server) // 'jsdom' is for frontend (client)
   testMatch: ['**/tests/**/*.test.ts']

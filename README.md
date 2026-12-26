@@ -67,6 +67,10 @@ npm run watch
 
 ## Preview on an iPhone from Windows
 
+**Test a lock-screen alert without a developer membership.** In Safari on iOS 16.4 or later, open [ScottyGo alert setup](https://scottygo-ningrui.onrender.com/?alerts=lock), tap **Share → Add to Home Screen** and keep **Open as Web App** enabled if shown. Launch the new icon. Open the sliders beside search, tap **Lock screen alerts → Send test in 15s**, allow notifications and lock the phone. The sample mentions 61C and is marked as a test. Your PC can stay off. See [the rider flow](docs/FEATURES.md#uc10--wait-for-a-departure) for a real trip.
+
+**Preview the native shell.** Expo Go previews the interface. Native remote notifications require a signed standalone build with an Apple developer team. For free lock-screen tests, use the Home Screen steps above.
+
 The iOS app opens the hosted ScottyGo site in a native WebView. Install [Expo Go](https://apps.apple.com/us/app/expo-go/id982107779) on an iPhone running iOS 16.4 or later. Connect the phone and PC to the same local network, then double-click [start-on-iphone.cmd](ios/mobile/start-on-iphone.cmd). The launcher installs the mobile dependencies on first use. When it asks you to sign in, open the complete link it prints in your PC browser and leave the terminal running so Expo can finish signing in. Use the same Expo account in Expo Go, then scan the terminal QR code with the iPhone Camera app. Press Ctrl+C to stop the preview.
 
 Mobile code and its lockfile live under `ios/mobile/`. The preview connects to the public Render service over HTTPS. The mobile package can also produce a standalone iOS app. See the [build and signing instructions](docs/ARCHITECTURE.md#ios-app).

@@ -11,6 +11,7 @@ import TransitController from './controllers/transit.controller';
 import HealthController from './controllers/health.controller';
 import NotificationController from './controllers/notification.controller';
 import SubscriptionsController from './controllers/subscriptions.controller';
+import { rideAlerts } from './services/ride-alerts';
 
 const app = new App(
   [
@@ -33,3 +34,17 @@ const app = new App(
 );
 
 app.listen();
+
+// Render sends SIGTERM during a rolling deployment. Finish in-flight push
+// acknowledgments before closing MongoDB, without claiming any more jobs.
+process.once('SIGTERM', async () => {
+  const deadline = setTimeout(() => process.exit(1), 25_000);
+  deadline.unref();
+  try {
+    await Promise.all([rideAlerts.stop(), app.io.close()]);
+    await app.db.close();
+    process.exit(0);
+  } catch {
+    process.exit(1);
+  }
+});

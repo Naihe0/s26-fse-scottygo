@@ -8,6 +8,8 @@ import DAC, { IDatabase } from './db/dac';
 import Controller from './controllers/controller';
 import { bulkResponse } from './controllers/bulk-response';
 import { clientFiles } from './client-files';
+import { rideRouter } from './controllers/ride-alerts';
+import { rideAlerts } from './services/ride-alerts';
 import { getTransitSearchIndex } from './search/transit-index';
 import gtfsService from './services/gtfs.service';
 import vehiclePositionsService from './services/vehicle-positions.service';
@@ -216,6 +218,7 @@ class App {
     tripUpdatesService.start();
     // TripShot is an external public feed; tests never poll it.
     if (process.env.NODE_ENV !== 'test') {
+      rideAlerts.start();
       tripshotLiveStatusService.onFirstSuccess = () => {
         tripshotService
           .warmPatternCache()
@@ -277,6 +280,7 @@ class App {
   private stopBackgroundWork(): void {
     if (this.reportRecovery) clearInterval(this.reportRecovery);
     this.isShuttingDown = true;
+    void rideAlerts.stop();
     this.performanceMonitor.stop();
     memoryMonitorService.stop();
     vehiclePositionsService.stop();
@@ -302,6 +306,14 @@ class App {
     });
     this.app.use(enforceHttps);
     this.app.use(this.performanceMonitor.measure);
+    this.app.use('/ride-alerts', rideRouter());
+    this.app.get('/ride-worker.js', (_req, res) => {
+      res.set('Cache-Control', 'no-cache');
+      res.sendFile('client/ride-worker.js', { root: process.cwd() });
+    });
+    this.app.get('/ride-icon.png', (_req, res) => {
+      res.sendFile('ios/mobile/assets/icon.png', { root: process.cwd() });
+    });
     this.app.use(express.json());
     this.app.use(express.urlencoded({ extended: true }));
     this.io.use(authenticateSocket);

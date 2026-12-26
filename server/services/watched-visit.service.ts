@@ -8,7 +8,7 @@ import updates from './trip-updates.service';
 const MINUTE = 60_000;
 const HORIZON = 120 * MINUTE;
 
-function parseVisit(value: unknown) {
+export function parseVisit(value: unknown) {
   if (typeof value !== 'string' || value.length > 200) return;
   try {
     const tuple: unknown = JSON.parse(value);
@@ -25,8 +25,8 @@ function parseVisit(value: unknown) {
 }
 
 /** Resolve an exact visit even if a cancelled trip has vanished from GTFS-RT.
- * The phone sends a public visit ID and its last ETA, never a location.
- * The server keeps no watch list, so a restart cannot lose a subscription. */
+ * Foreground requests and opt-in background jobs use the same evidence.
+ * No rider coordinates are needed. */
 export function checkWatchedVisit(
   stopId: string,
   query: { watchId?: unknown; watchAt?: unknown; watchRoute?: unknown },

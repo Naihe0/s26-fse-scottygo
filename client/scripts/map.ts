@@ -53,6 +53,8 @@ import { SharedStopNavigation } from './utils/stop-link-navigation';
 import type { RouteExplorer } from './components/route-explorer';
 import type { NearbyStopsPanel } from './components/nearby-stops-panel';
 import { dismissMapSelection } from './components/map-selection';
+import { openRideAlerts } from './components/ride-alerts';
+import { rideStatus } from './utils/ride-channel';
 import { createLocationIcon } from './utils/location-icon';
 import './components/location-search';
 import type { ILocationSearchElement } from './components/location-search';
@@ -217,6 +219,20 @@ async function getMapConfig(): Promise<IConfig | null> {
 // Document-ready event handler
 document.addEventListener('DOMContentLoaded', async function (e: Event) {
   e.preventDefault();
+  // Alert setup and test notifications need neither Maps nor GPS permission.
+  const link = new URL(window.location.href);
+  const alertSetup = link.searchParams.get('alerts') === 'lock';
+  if (alertSetup) {
+    link.searchParams.delete('alerts');
+    history.replaceState(history.state, '', link);
+    openRideAlerts();
+  }
+  const syncAlerts = () => {
+    if (!document.hidden && !document.querySelector('#ride-sheet'))
+      void rideStatus().catch(() => {});
+  };
+  syncAlerts();
+  document.addEventListener('visibilitychange', syncAlerts);
   // On a slow connection every wait counts: start what needs no answer from
   // another request at once.
   const loadingConfig = getMapConfig();
@@ -411,7 +427,9 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
     await drawView(mapNavigation.start());
 
     // Request user location for centering map
-    requestUserLocation();
+    const alertSheet = document.querySelector('#ride-sheet');
+    if (alertSheet) alertSheet.addEventListener('close', () => requestUserLocation(), { once: true });
+    else requestUserLocation();
 
     // Restore persisted planned location marker (if user set one previously)
     restorePlannedLocationMarker();
@@ -432,7 +450,7 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
     // signing in nor signing out offers the tour to the same rider again.
     if (userAccount?.onboardingComplete) rememberTourSeen();
     else if (userAccount && tourSeenOnDevice()) void markAccountToured();
-    if (tutorial && shouldOfferTour(userAccount, signedIn)) {
+    if (tutorial && !alertSetup && shouldOfferTour(userAccount, signedIn)) {
       tutorial.addEventListener('tutorial-complete', () => {
         rememberTourSeen();
         void markAccountToured();

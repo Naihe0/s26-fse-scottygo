@@ -2,6 +2,7 @@ import { isShuttleStopId } from '../../../common/transit-names';
 import type { IWalkingSummary } from '../controllers/directions-controller';
 import { walkingMapLinks } from '../utils/walking-departures';
 import { departureClock } from '../utils/departure-alternative';
+import { canWatchInBackground, openRideAlerts } from './ride-alerts';
 
 export interface WalkingActions {
   refreshArrivals(): void;
@@ -176,6 +177,11 @@ export function fillWalkingDetails(
       });
       label.append(select);
       options.append(label, element('p', 'directions-panel__step-help', 'Allow extra time at the stop before the departure estimate.'));
+      const [row] = info.predictions;
+      if (info.predictions.length === 1 && canWatchInBackground(row)) {
+        options.append(button('Lock screen alerts', 'ride-alerts', () =>
+          openRideAlerts(row, info.walkCurrent === false ? null : info.durationMin, info.boardingBufferMin)));
+      }
     }
     if (links) {
       const apps = element('div', 'directions-panel__map-apps');
