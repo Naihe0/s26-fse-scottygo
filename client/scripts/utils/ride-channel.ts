@@ -70,8 +70,9 @@ export function activeRide() {
 
 export async function rideStatus(): Promise<RideStatus> {
   const query = ++revision;
-  const id = device();
-  const value: RideStatus = id ? await request<RideStatus>('', id) : {};
+  const native = host().scottyHost === 'ios';
+  const id = native ? undefined : device();
+  const value = native ? await nativeRequest('status') : id ? await request<RideStatus>('', id) : {};
   if (query === revision) latest = value.watch;
   return value;
 }
@@ -81,24 +82,27 @@ export async function prepareWorker(): Promise<ServiceWorkerRegistration> {
   return navigator.serviceWorker.ready;
 }
 
-function nativeRequest(id: string, settings?: RideSettings) {
-  return new Promise<void>((resolve, reject) => {
+function nativeRequest(operation: 'test' | 'watch' | 'status' | 'clear', settings?: RideSettings) {
+  return new Promise<RideStatus>((resolve, reject) => {
     const nonce = hex(16);
-    const finish = (status: number) => {
+    const expected = operation === 'status' ? 200 : operation === 'clear' ? 204 : 202;
+    const finish = (status: number, data?: RideStatus) => {
       clearTimeout(timeout);
       window.removeEventListener(RESULT, receive);
-      if (status === 202) resolve();
+      if (status === expected) resolve(data ?? {});
       else reject(new AlertError(status));
     };
     const receive = (event: Event) => {
       const result = (event as CustomEvent).detail;
-      if (result?.id === nonce) finish(result.status);
+      if (result?.id === nonce) finish(result.status, result.data);
     };
-    const timeout = setTimeout(() => finish(503), 60_000);
+    const timeout = setTimeout(() => finish(503), expected === 202 ? 60_000 : 15_000);
     window.addEventListener(RESULT, receive);
-    host().ReactNativeWebView?.postMessage(JSON.stringify({
-      type: 'ride-push', operation: settings ? 'watch' : 'test', id: nonce, device: id, ...settings
-    }));
+    const bridge = host().ReactNativeWebView;
+    if (!bridge) return finish(503);
+    try {
+      bridge.postMessage(JSON.stringify({ type: 'ride-push', operation, id: nonce, ...settings }));
+    } catch { finish(503); }
   });
 }
 
@@ -111,9 +115,12 @@ function applicationKey(value: string) {
 export async function enrollRide(
   config: RideConfig, registration?: ServiceWorkerRegistration, settings?: RideSettings
 ) {
-  const id = device(true)!;
-  if (channel(config.native) === 'native') return nativeRequest(id, settings);
+  if (channel(config.native) === 'native') {
+    await nativeRequest(settings ? 'watch' : 'test', settings);
+    return;
+  }
   if (!registration) throw new AlertError(503);
+  const id = device(true)!;
   const permission = Notification.permission === 'default'
     ? await Notification.requestPermission() : Notification.permission;
   if (permission !== 'granted') throw new AlertError(403);
@@ -146,8 +153,11 @@ export async function enrollRide(
 }
 
 export async function disableRide(registration?: ServiceWorkerRegistration) {
-  const id = device();
-  if (id) await request<void>('', id, 'DELETE');
+  if (host().scottyHost === 'ios') await nativeRequest('clear');
+  else {
+    const id = device();
+    if (id) await request<void>('', id, 'DELETE');
+  }
   ++revision;
   latest = undefined;
   // Removing the server job is authoritative, even when the browser is offline

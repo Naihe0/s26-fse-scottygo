@@ -153,6 +153,56 @@ test('a cancelled visit is not sent twice after a restart, even if the row remai
   expect(send).toHaveBeenCalledTimes(1);
 });
 
+test('a lost cancellation receipt still allows one correction after two separate live snapshots', async () => {
+  const clock = Date.now();
+  const observation = jest.spyOn(updates, 'observationTime').mockReturnValue(clock - 10_000);
+  await worker.enroll(device, terminal, startRide(settings, clock)!);
+  rows = [{ ...row, notRunning: true }];
+  send.mockRejectedValueOnce(new Error('connection dropped after request'));
+  await makeDue();
+  await worker.tick();
+  expect((await worker.status(device)).watch?.delivery).toBe('retrying');
+  expect((await worker.status(device)).watch).not.toHaveProperty('notified');
+  rows = [row];
+  observation.mockReturnValue(clock - 5_000);
+  for (const runner of [other, worker]) {
+    await makeDue();
+    await runner.tick();
+  }
+  expect(send).toHaveBeenCalledTimes(1);
+  observation.mockReturnValue(clock);
+  await makeDue();
+  await Promise.all([other.tick(), worker.tick()]);
+  await makeDue();
+  await worker.tick();
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[1][1].title).toContain('listed again');
+  expect(send.mock.calls[1][2]).toEqual(send.mock.calls[0][2]);
+  expect((await worker.status(device)).watch?.delivery).toBe('accepted');
+});
+
+test('a replacement worker recovers an in-flight cancellation even when the previous send never recorded a receipt', async () => {
+  const clock = Date.now();
+  const observation = jest.spyOn(updates, 'observationTime').mockReturnValue(clock - 10_000);
+  await worker.enroll(device, terminal, startRide(settings, clock)!);
+  rows = [{ ...row, notRunning: true }];
+  // Simulate an expired lease after sending but before committing the result.
+  send.mockImplementationOnce(async () => {
+    await jobs().updateOne({ _id: device + ':watch' }, { $unset: { lease: '' } });
+    return 'accepted';
+  });
+  await makeDue();
+  await worker.tick();
+  rows = [row];
+  for (const at of [clock - 5_000, clock]) {
+    observation.mockReturnValue(at);
+    await makeDue();
+    await other.tick();
+  }
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[1][1].title).toContain('listed again');
+});
+
 test('retry beyond four attempts, retain topic and recompute data, then stop on a revoked subscription', async () => {
   await worker.enroll(device, terminal, startRide(settings, Date.now())!);
   rows = [{ ...row, notRunning: true }];

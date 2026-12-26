@@ -16,7 +16,7 @@ export type RideWatch = NonNullable<RideStatus['watch']> & {
   destination?: string;
   direction?: string;
   limit: number;
-  notified: 'listed' | 'cancelled';
+  notified: 'listed' | 'cancelled' | 'uncertain';
   restoringAt?: number;
 };
 
@@ -111,7 +111,7 @@ export function inspectRide(previous: RideWatch, now: number): { watch: RideWatc
   if (check.state === 'listed' && match) {
     watch.eta = match.predictedArrivalTime;
     watch.expiresAt = expiry(watch.eta, watch.limit);
-    if (watch.notified === 'cancelled') {
+    if (watch.notified !== 'listed') {
       // A single contradictory snapshot must not produce oscillating alerts.
       const at = updates.observationTime()!;
       watch.restoringAt ??= at;

@@ -183,6 +183,8 @@ export function openRideAlerts(row?: IPrediction, walk: number | null = null, bu
       if (provider === 'safari') {
         install.hidden = safari.hidden = false;
         feedback.textContent = '';
+        // A suspended APNs configuration must not prevent opt-out.
+        await refresh();
         return;
       }
       if (provider === 'unavailable') {

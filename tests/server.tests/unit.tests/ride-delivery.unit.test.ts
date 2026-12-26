@@ -147,7 +147,7 @@ test('APNs timeout discards the half-open connection and retries on a new sessio
     { publicKey: '', privateKey: '' });
   const stalled = deliver();
   await jest.advanceTimersByTimeAsync(8_000);
-  expect(await stalled).toBe('retry');
+  expect(await stalled).toBe('uncertain');
   expect(drop).toHaveBeenCalledTimes(1);
   expect(await deliver()).toBe('accepted');
   expect(connect).toHaveBeenCalledTimes(2);

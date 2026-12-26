@@ -2,7 +2,7 @@
 import type { IPrediction } from '../../common/transit.interface';
 import type { RideStatus } from '../../common/ride-alerts';
 import { canWatchInBackground, openRideAlerts } from '../../client/scripts/components/ride-alerts';
-import { activeRide, channel, enrollRide, rideStatus } from '../../client/scripts/utils/ride-channel';
+import { activeRide, channel, disableRide, enrollRide, rideStatus } from '../../client/scripts/utils/ride-channel';
 
 const id = JSON.stringify(['prt', 'trip', '20261224', '', 7]);
 const row: IPrediction = {
@@ -106,7 +106,7 @@ test('each native request accepts only its own status and never needs an APNs to
     const request = JSON.parse(message);
     expect(request.type).toBe('ride-push');
     expect(request.operation).toBe('test');
-    expect(request.device).toMatch(/^[0-9a-f]{64}$/);
+    expect(request).not.toHaveProperty('device');
     expect(request).not.toHaveProperty('token');
     const result = (id: string, status: number) =>
       window.dispatchEvent(new CustomEvent('scottygo:ride-result', { detail: { id, status } }));
@@ -116,6 +116,25 @@ test('each native request accepts only its own status and never needs an APNs to
   await expect(enrollRide({ ...config, native: true })).rejects.toMatchObject({ status: 403 });
   expect(api).not.toHaveBeenCalled();
   expect(permission).not.toHaveBeenCalled();
+});
+
+test('a fresh WebView reads and cancels the existing alert without ever handling native credentials', async () => {
+  set(window, 'scottyHost', 'ios');
+  const operations: string[] = [];
+  set(window, 'ReactNativeWebView', { postMessage: (message: string) => {
+    const { id, operation } = JSON.parse(message);
+    operations.push(operation);
+    const data = { watch: { occurrenceId: 'restored', expiresAt: now() + 60_000 } };
+    const detail = operation === 'status' ? { id, status: 200, data } : { id, status: 204 };
+    window.dispatchEvent(new CustomEvent('scottygo:ride-result', { detail }));
+  } });
+  await rideStatus();
+  expect(activeRide()?.occurrenceId).toBe('restored');
+  await disableRide();
+  expect(activeRide()).toBeUndefined();
+  expect(operations).toEqual(['status', 'clear']);
+  expect(api).not.toHaveBeenCalled();
+  expect(localStorage.getItem(key)).toBeNull();
 });
 
 test('a deliberate tap saves only the visit and timing preferences, keeps a test separate and allows opt-out', async () => {

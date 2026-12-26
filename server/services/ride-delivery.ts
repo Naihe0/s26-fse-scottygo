@@ -7,7 +7,7 @@ import type { RideNotice } from '../../common/ride-alerts';
 import { HOST, JWT_KEY } from '../env';
 
 export type RideTarget = ({ kind: 'web' } & PushSubscription) | { kind: 'apns'; token: string };
-export type Delivery = 'accepted' | 'invalid' | 'retry' | 'failed' | { retryAfterMs: number };
+export type Delivery = 'accepted' | 'invalid' | 'retry' | 'uncertain' | 'failed' | { retryAfterMs: number };
 
 const storageKey = createHmac('sha256', process.env.RIDE_STORAGE_KEY || JWT_KEY)
   .update('scottygo/ride-alerts/storage/v1').digest();
@@ -132,7 +132,7 @@ async function sendApple(token: string, notice: RideNotice, topic: string, ttl: 
     const timeout = setTimeout(() => {
       if (appleSession === session) appleSession = undefined;
       session.destroy();
-      resolve('retry');
+      resolve('uncertain');
     }, TIMEOUT);
     let code = 0;
     let after: string | undefined;
@@ -143,8 +143,8 @@ async function sendApple(token: string, notice: RideNotice, topic: string, ttl: 
       after = headers['retry-after'];
     });
     stream.on('data', chunk => { response += chunk; });
-    stream.on('error', () => resolve('retry'));
-    stream.on('close', () => { clearTimeout(timeout); resolve('retry'); });
+    stream.on('error', () => resolve('uncertain'));
+    stream.on('close', () => { clearTimeout(timeout); resolve('uncertain'); });
     stream.on('end', () => {
       let reason: string | undefined;
       try { if (response) reason = JSON.parse(response).reason; } catch { /* HTTP status still applies. */ }
@@ -152,7 +152,7 @@ async function sendApple(token: string, notice: RideNotice, topic: string, ttl: 
         bearer = undefined;
         return resolve('retry');
       }
-      resolve(code ? deliveryStatus(code, true, reason, after) : 'retry');
+      resolve(code ? deliveryStatus(code, true, reason, after) : 'uncertain');
     });
     stream.end(payload);
   });
@@ -171,6 +171,6 @@ export async function deliverRide(
     headers: Object.fromEntries(Object.entries(details.headers).map(([k, v]) => [k, String(v)])),
     body: details.body ? new Uint8Array(details.body) : undefined
   });
-  await response.body?.cancel();
+  await response.body?.cancel().catch(() => {});
   return deliveryStatus(response.status, false, undefined, response.headers.get('retry-after'));
 }

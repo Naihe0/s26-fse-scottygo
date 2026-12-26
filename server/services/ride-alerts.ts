@@ -204,22 +204,31 @@ export class RideAlerts {
     if (notice) {
       // A stop, replacement or a second worker reclaiming an expired lease
       // invalidates this claim. Never hold the lease across a retry delay.
-      const current = await jobs.findOne({ _id, lease, dueAt: { $gt: new Date() },
-        expiresAt: { $gt: new Date() } }, { projection: { _id: 1 } });
+      const owned = { _id, lease, dueAt: { $gt: new Date() }, expiresAt: { $gt: new Date() } };
+      // Record the in-flight send before crossing the network. Even if we
+      // restart after delivery but before the receipt, a restored trip will
+      // still get a correction after two distinct observations.
+      const current = watch
+        ? await jobs.findOneAndUpdate(owned, { $set: { watch: { ...watch, notified: 'uncertain' } } },
+          { projection: { _id: 1 } })
+        : await jobs.findOne(owned, { projection: { _id: 1 } });
       const ttl = Math.floor((job.expiresAt.getTime() - Date.now()) / SECOND);
       if (!current || ttl < 1) return;
       let result: Delivery;
+      let attempted = false;
       try {
         const target = unseal<RideTarget>(_id, job.encrypted);
         const topic = digest(_id + (watch?.occurrenceId ?? 'test')).slice(0, 32);
+        attempted = true;
         result = await this.send(target, notice, topic, ttl, keys);
       } catch {
-        result = 'retry';
+        result = attempted ? 'uncertain' : 'failed';
       }
       if (result === 'invalid' || result === 'failed') {
         log.warn('Ride push rejected by provider. Removing registration.');
         finished = true;
-      } else if (result === 'retry' || typeof result === 'object') {
+      } else if (result === 'retry' || result === 'uncertain' || typeof result === 'object') {
+        if (watch && result === 'uncertain') watch.notified = 'uncertain';
         job.failures++;
         const backoff = Math.min(60, 5 * 2 ** Math.min(job.failures - 1, 4)) * SECOND;
         delay = Math.max(backoff, typeof result === 'object' ? result.retryAfterMs : 0);
