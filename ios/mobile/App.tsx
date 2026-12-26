@@ -13,6 +13,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { ContentRecovery } from './contentRecovery';
+import { announceHost, handleRideRequest, receiveRideAlerts } from './ridePush';
 import { CANVAS_COLOR, HEADER_COLOR, statusBarStyle } from './hostChrome';
 import {
   APP_URL,
@@ -29,6 +30,15 @@ export default function App() {
   const requestedPage = useRef(APP_URL);
   const recovery = useRef(new ContentRecovery());
   const webView = useRef<WebView<object>>(null);
+  const [launch, setLaunch] = useState(0);
+
+  useEffect(() => receiveRideAlerts(url => {
+    requestedPage.current = url;
+    recovery.current = new ContentRecovery();
+    setFailure(null);
+    setSource({ uri: url });
+    setLaunch(n => n + 1);
+  }), []);
 
   const recover = useCallback((action: ReturnType<ContentRecovery['resume']>) => {
     if (action === 'restore') webView.current?.reload();
@@ -59,9 +69,16 @@ export default function App() {
         // Landscape side insets stay native to keep controls off the notch.
         <SafeAreaView edges={['left', 'right']} style={styles.page}>
           <WebView<object>
+            key={launch}
             testID="scottygo-web"
             ref={webView}
             source={source}
+            injectedJavaScriptBeforeContentLoaded={announceHost}
+            injectedJavaScriptBeforeContentLoadedForMainFrameOnly
+            onMessage={({ nativeEvent }) => {
+              void handleRideRequest(nativeEvent.url, nativeEvent.data,
+                () => requestedPage.current, script => webView.current?.injectJavaScript(script));
+            }}
             // Route every scheme through our policy. Otherwise the WebView
             // opens out-of-whitelist URLs directly in an external app.
             originWhitelist={['*']}

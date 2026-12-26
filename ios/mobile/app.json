@@ -2,7 +2,10 @@
   "expo": {
     "name": "ScottyGo",
     "slug": "scottygo",
-    "version": "1.1.0",
+    "version": "1.2.0",
+    "plugins": [
+      ["expo-notifications", { "mode": "production" }]
+    ],
     "platforms": [
       "ios"
     ],

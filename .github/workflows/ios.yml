@@ -41,6 +41,7 @@ jobs:
           npm run typecheck
           npm test
           npx expo prebuild --platform ios --no-install
+          test "$(plutil -extract aps-environment raw -o - ios/ScottyGo/ScottyGo.entitlements)" = production
           pod install --project-directory=ios
 
       - name: Select an installed iPhone simulator
@@ -67,12 +68,14 @@ jobs:
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/ios-artifacts/ScottyGo.app.zip"
           xcrun simctl bootstatus "$SIMULATOR_UDID" -b
           xcrun simctl install "$SIMULATOR_UDID" "$app"
+          xcrun simctl privacy "$SIMULATOR_UDID" grant location "$bundle_id"
+          echo "BUNDLE_ID=$bundle_id" >> "$GITHUB_ENV"
           launch=$(xcrun simctl launch "$SIMULATOR_UDID" "$bundle_id")
           echo "$launch"
           sleep 5
           kill -0 "${launch##*: }"
 
-      - name: Verify the hosted login is visible
+      - name: Verify the hosted map or sign-in page is visible
         run: |
           cat > "$RUNNER_TEMP/login.swift" <<'SWIFT'
           import Foundation
@@ -84,7 +87,9 @@ jobs:
           try VNImageRequestHandler(url: screenshot, options: [:]).perform([request])
           let words = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
               .joined(separator: " ").lowercased()
-          exit(words.contains("username") && words.contains("password") ? 0 : 1)
+          let map = words.contains("search routes") || (words.contains("saved routes") && words.contains("alerts"))
+          let signIn = words.contains("username") && words.contains("password")
+          exit(map || signIn ? 0 : 1)
           SWIFT
           swiftc "$RUNNER_TEMP/login.swift" -o "$RUNNER_TEMP/check-login"
           screenshot="$RUNNER_TEMP/ios-artifacts/launch.png"
@@ -92,13 +97,18 @@ jobs:
           for attempt in {1..24}; do
             xcrun simctl io "$SIMULATOR_UDID" screenshot "$screenshot"
             if "$RUNNER_TEMP/check-login" "$screenshot"; then
-              echo 'The hosted ScottyGo username and password fields are visible.'
+              echo 'The hosted ScottyGo page is visible.'
               exit 0
             fi
             sleep 5
           done
-          echo '::error::The hosted login did not appear. See launch.png in the artifact.'
+          echo '::error::The hosted page did not appear. See launch.png in the artifact.'
           exit 1
+
+      - name: Exercise the simulator notification transport
+        run: |
+          echo '{"aps":{"alert":{"title":"ScottyGo test","body":"Simulated trip change"},"sound":"default"},"body":{"kind":"ride-change","stopId":"7117"}}' > "$RUNNER_TEMP/trip.apns"
+          xcrun simctl push "$SIMULATOR_UDID" "$BUNDLE_ID" "$RUNNER_TEMP/trip.apns"
 
       - name: Save simulator app and launch screenshot
         if: ${{ !cancelled() && steps.launch.outcome == 'success' }}
