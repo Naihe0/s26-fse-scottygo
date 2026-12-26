@@ -112,12 +112,13 @@ export class VehiclePositionsService extends PollingFeed<IVehicle[]> {
   }
 
   /** Older fixes may stay on the map, but cannot confirm a cancelled run. */
-  hasRecentPosition(routeId: string, tripId: string, now: number): boolean {
+  hasRecentPosition(routeId: string, tripId: string, now: number, since = 0): boolean {
     return (
       this.isHealthy() &&
       this.getVehicles(routeId).some(
         (vehicle) =>
           vehicle.tripId === tripId &&
+            Date.parse(vehicle.lastUpdate) >= since &&
           isRecentObservation(Date.parse(vehicle.lastUpdate), now)
       )
     );

@@ -167,6 +167,13 @@ function connect(): void {
     restoreDelivery();
   });
 
+  // The socket is only a hint. The stop endpoint checks the actual visit,
+  // including fresh evidence that a cancelled bus is running after all.
+  connection.on('alertUpdate', () => {
+    if (current() && !document.hidden)
+      document.dispatchEvent(new Event('scottygo:service-change'));
+  });
+
   connection.on('liveNotification', (notif: INotification) => {
     if (
       !current() ||

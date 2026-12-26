@@ -94,6 +94,10 @@ export class PredictionController {
     return this.stopSelectionPending || this.openPopupStopId !== null;
   }
 
+  get hasActiveWatch(): boolean {
+    return Boolean(this.activeBoard?.watched);
+  }
+
   get sessionVersion(): number {
     return this.requestVersion;
   }
@@ -206,9 +210,10 @@ export class PredictionController {
   private async fetchPredictions(
     stopId: string,
     routeId?: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    watch?: IPrediction
   ): Promise<IArrivalSnapshot | null> {
-    return transitApiService.getArrivalSnapshot(stopId, routeId, signal);
+    return transitApiService.getArrivalSnapshot(stopId, routeId, signal, watch);
   }
 
   private showStopPopup(stop: IStop, snapshot: IArrivalSnapshot | null): void {
@@ -224,7 +229,8 @@ export class PredictionController {
         this.getRouteColor,
         stop,
         () => this.getWalkEstimate(stop.lat, stop.lon),
-        snapshot?.fetchedAt
+        snapshot?.fetchedAt,
+        snapshot?.clockOffsetMs
       ),
       unavailable: snapshot?.state !== 'ready',
       warming: snapshot?.state === 'warming'
@@ -372,7 +378,29 @@ export class PredictionController {
     const retry = notice.querySelector('button')!;
     const refreshButton =
       popup.querySelector<HTMLButtonElement>('[data-refresh]')!;
-    let fetching = false;
+    let request: AbortController | undefined;
+    let recheck = false;
+    let suspended = false;
+    const invalidate = () => {
+      request?.abort();
+      request = undefined;
+      recheck = false;
+    };
+    events.signal.addEventListener('abort', invalidate, { once: true });
+    // A different map card may also minimize the stop automatically. Keep
+    // just the explicit watch alive while its own tab remains reachable.
+    const present = () => {
+      if (events.signal.aborted || version !== this.requestVersion) return false;
+      if (popup.isConnected) return true;
+      const tab = document.querySelector<HTMLElement>('.map-popup-tab[data-type="stop"]');
+      if (!tab || !ctx.board.watched) {
+        this.stopPolling();
+        return false;
+      }
+      this.minimisedStop = ctx.stop;
+      ctx.board.dock(tab);
+      return true;
+    };
     const updateNotice = () => {
       notice.hidden = !ctx.unavailable;
       const label = ctx.board.hasPredictions
@@ -387,28 +415,20 @@ export class PredictionController {
 
     // 1-second countdown ticker
     this.predictionTickerInterval = window.setInterval(() => {
-      if (!popup.isConnected) {
-        this.stopPolling();
-        return;
-      }
-      if (!document.hidden && !ctx.unavailable) ctx.board.tick();
+      if (present() && !document.hidden && !ctx.unavailable) ctx.board.tick();
     }, 1000);
 
     // 30-second full refresh from server
     const refresh = async () => {
-      if (!popup.isConnected) {
-        this.stopPolling();
-        return;
-      }
-      if (version !== this.requestVersion || fetching || document.hidden)
-        return;
+      if (request || suspended || document.hidden || !present()) return;
       if (navigator.onLine === false) {
         ctx.warming = false;
         ctx.unavailable = true;
         updateNotice();
         return;
       }
-      fetching = true;
+      const pending = new AbortController();
+      request = pending;
       // aria-disabled retains keyboard focus while the pending request is
       // coalesced above. A disabled native button would drop focus to the page.
       retry.setAttribute('aria-disabled', 'true');
@@ -417,13 +437,14 @@ export class PredictionController {
         const fresh = await this.fetchPredictions(
           ctx.stop.stopId,
           this.openPopupRouteId ?? undefined,
-          events.signal
+          pending.signal,
+          ctx.board.watched
         );
-        if (version !== this.requestVersion || !popup.isConnected) return;
+        if (pending.signal.aborted || document.hidden || recheck || !present()) return;
         const retryFocused = document.activeElement === retry;
         ctx.unavailable = fresh?.state !== 'ready' || !navigator.onLine;
         ctx.warming = navigator.onLine && fresh?.state === 'warming';
-        if (!ctx.unavailable && fresh) ctx.board.refresh(fresh.rows, fresh.fetchedAt);
+        if (!ctx.unavailable && fresh) ctx.board.refresh(fresh.rows, fresh.fetchedAt, fresh.watch, fresh.clockOffsetMs);
         ctx.board.setActive(!ctx.unavailable && !document.hidden);
         updateNotice();
         if (retryFocused && !ctx.unavailable)
@@ -433,9 +454,15 @@ export class PredictionController {
             )
             ?.focus();
       } finally {
-        fetching = false;
-        retry.removeAttribute('aria-disabled');
-        refreshButton.removeAttribute('aria-disabled');
+        if (request === pending) {
+          request = undefined;
+          retry.removeAttribute('aria-disabled');
+          refreshButton.removeAttribute('aria-disabled');
+          if (recheck) {
+            recheck = false;
+            void refresh();
+          }
+        }
       }
     };
     retry.disabled = false;
@@ -443,18 +470,40 @@ export class PredictionController {
     refreshButton.addEventListener('click', refresh, { signal: events.signal });
     retry.addEventListener('click', refresh, { signal: events.signal });
     window.addEventListener('online', refresh, { signal: events.signal });
+    document.addEventListener('scottygo:service-change', () => {
+      if (!ctx.board.watched || document.hidden) return;
+      if (request) recheck = true;
+      else void refresh();
+    }, { signal: events.signal });
     window.addEventListener(
       'offline',
       () => {
+        invalidate();
+        retry.removeAttribute('aria-disabled');
+        refreshButton.removeAttribute('aria-disabled');
         ctx.warming = false;
         ctx.unavailable = true;
         updateNotice();
       },
       { signal: events.signal }
     );
-    document.addEventListener('visibilitychange', () => {
+    const suspend = () => {
+      suspended = true;
+      invalidate();
       ctx.board.setActive(false);
-      if (!document.hidden) void refresh();
+    };
+    const resume = () => {
+      if (document.hidden) return;
+      suspended = false;
+      void refresh();
+    };
+    window.addEventListener('pagehide', suspend, { signal: events.signal });
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) resume();
+    }, { signal: events.signal });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) suspend();
+      else resume();
     }, {
       signal: events.signal
     });
@@ -471,7 +520,7 @@ export class PredictionController {
     const onRestore = () => this.rebindStopPopupEvents(ctx);
     minBtn.addEventListener('click', () => {
       this.minimisedStop = ctx.stop;
-      this.stopPolling();
+      if (!ctx.board.watched) this.stopPolling();
       minimizePopup(
         'stop',
         ctx.stop.stopName,
@@ -479,6 +528,8 @@ export class PredictionController {
         undefined,
         routeColor
       );
+      const tab = document.querySelector<HTMLElement>('.map-popup-tab[data-type="stop"]');
+      if (tab && ctx.board.watched) ctx.board.dock(tab);
     });
     registerActivePopup(
       'stop',

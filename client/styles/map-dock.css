@@ -375,6 +375,22 @@ next-bus-chip {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.map-popup-tab[data-watch] .map-popup-tab__label {
+  white-space: pre-line;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.map-popup-tab[data-watch] .map-popup-tab__label::first-line { font-weight: 750; }
+.map-popup-tab[data-watch="cancelled"],
+.map-popup-tab[data-watch="listed"] {
+  order: -1;
+  color: white;
+  background: #8b1734;
+  max-width: 100%;
+  border-radius: 16px;
+}
+.map-popup-tab[data-watch="listed"] { background: #155a42; }
+.map-popup-tab[data-watch] .map-popup-tab__icon { color: currentColor; }
 
 /* ── Zoom and location ─── */
 

@@ -2,7 +2,7 @@ import { transit_realtime } from 'gtfs-realtime-bindings';
 import { AlertsService } from '../../../server/services/alerts.service';
 import dotenv from 'dotenv';
 
-const ALERT_POLL_MS = 5 * 60_000;
+const ALERT_POLL_MS = 60_000;
 
 function alertFeed(entity: transit_realtime.IFeedEntity[] = []): Response {
   const bytes = transit_realtime.FeedMessage.encode({

@@ -22,7 +22,25 @@ type TripPrediction = IPrediction & {
   vehicleUpdatedAt?: number;
 };
 
+interface Withdrawn {
+  routeId: string;
+  date: string;
+  start: string;
+  kind: 'cancelled' | 'omitted';
+  measuredAt?: number;
+  firstSeenAt?: number;
+  sequence?: number;
+  stopId?: string;
+}
+
+interface TripSnapshot {
+  byStop: Map<string, TripPrediction[]>;
+  withdrawn: Map<string, Withdrawn[]>;
+}
+
 type ProtobufTime = number | { toNumber(): number } | null | undefined;
+// GTFS-RT TripDescriptor.DELETED was added after our protobuf bindings.
+const DELETED_TRIP = 7;
 
 function toSeconds(time: ProtobufTime): number | null {
   if (time == null) return null;
@@ -39,17 +57,39 @@ function arrivalSeconds(
 function decodePredictions(
   feed: transit_realtime.IFeedMessage,
   nowSec: number
-): Map<string, TripPrediction[]> {
+): TripSnapshot {
   const byStop = new Map<string, TripPrediction[]>();
+  const withdrawn = new Map<string, Withdrawn[]>();
   for (const entity of feed.entity ?? []) {
     const tripUpdate = entity.tripUpdate;
-    if (!tripUpdate?.trip || !tripUpdate.stopTimeUpdate) continue;
+    if (!tripUpdate?.trip || entity.isDeleted) continue;
     const routeId = tripUpdate.trip.routeId ?? '';
     const vid = tripUpdate.vehicle?.id || undefined;
     const tripId = tripUpdate.trip.tripId || undefined;
     const observed = vid && toSeconds(tripUpdate.timestamp);
+    const relationship = tripUpdate.trip.scheduleRelationship;
+    const omit = (kind: Withdrawn['kind'], stopId?: string, sequence?: number) => {
+      if (!tripId) return;
+      const list = withdrawn.get(tripId) ?? [];
+      const time = toSeconds(tripUpdate.timestamp);
+      list.push({ routeId, kind, stopId, sequence,
+        ...(time && time > 0 && time <= nowSec + 5 ? { measuredAt: time * 1000 } : {}),
+        date: tripUpdate.trip.startDate || '', start: tripUpdate.trip.startTime || '' });
+      withdrawn.set(tripId, list);
+    };
+    // A CANCELED update can have no stop times. DELETED and skipped stops
+    // are omitted without generating cancellation alerts.
+    if (relationship === transit_realtime.TripDescriptor.ScheduleRelationship.CANCELED ||
+        Number(relationship) === DELETED_TRIP) {
+      omit(Number(relationship) === DELETED_TRIP ? 'omitted' : 'cancelled');
+      continue;
+    }
 
-    for (const update of tripUpdate.stopTimeUpdate) {
+    for (const update of tripUpdate.stopTimeUpdate ?? []) {
+      if (update.scheduleRelationship === transit_realtime.TripUpdate.StopTimeUpdate.ScheduleRelationship.SKIPPED) {
+        omit('omitted', update.stopId || undefined, update.stopSequence || undefined);
+        continue;
+      }
       const arrivalSec = arrivalSeconds(update);
       if (!update.stopId || !arrivalSec || arrivalSec < nowSec) continue;
       const prediction: TripPrediction = {
@@ -83,7 +123,7 @@ function decodePredictions(
   for (const predictions of byStop.values()) {
     predictions.sort((a, b) => a.predictedArrivalTime - b.predictedArrivalTime);
   }
-  return byStop;
+  return { byStop, withdrawn };
 }
 
 /** The same predictions by trip. */
@@ -100,11 +140,10 @@ function indexByTrip(
   return byTrip;
 }
 
-export class TripUpdatesService extends PollingFeed<
-  Map<string, TripPrediction[]>
-> {
+export class TripUpdatesService extends PollingFeed<TripSnapshot> {
   private predictionsByStop = new Map<string, TripPrediction[]>();
   private predictionsByTrip = new Map<string, TripPrediction[]>();
+  private withdrawn = new Map<string, Withdrawn[]>();
 
   constructor() {
     super({
@@ -113,6 +152,28 @@ export class TripUpdatesService extends PollingFeed<
       timeoutMs: 15_000,
       maxAgeMs: VEHICLE_MAX_AGE_MS
     });
+  }
+
+  /** A stop disappearing is not sufficient evidence of a cancellation. */
+  withdrawal(tripId: string, routeId: string, date: string, start: string,
+    stopId: string, sequence: number, singleCall = false): Withdrawn | undefined {
+    const matches = this.withdrawn.get(tripId)?.filter((item) =>
+      (!item.routeId || item.routeId === routeId) &&
+      (!item.date || item.date === date) && (!item.start || !start || item.start === start) &&
+      (!item.stopId || item.stopId === stopId) &&
+      (item.sequence === undefined || item.sequence === sequence ||
+        (singleCall && item.stopId === stopId))
+    );
+    return matches?.find(item => item.kind === 'cancelled') ?? matches?.[0];
+  }
+
+  hasRecentService(tripId: string, routeId: string, now: number, since = 0): boolean {
+    return Boolean(
+      (this.isHealthy() && this.predictionsByTrip.get(tripId)?.some((item) =>
+        item.routeId === routeId && item.vehicleUpdatedAt !== undefined &&
+        item.vehicleUpdatedAt >= since && isRecentObservation(item.vehicleUpdatedAt, now))) ||
+      vehiclePositionsService.hasRecentPosition(routeId, tripId, now, since)
+    );
   }
 
   /**
@@ -173,7 +234,7 @@ export class TripUpdatesService extends PollingFeed<
 
   protected async fetchSnapshot(
     signal: AbortSignal
-  ): Promise<Map<string, TripPrediction[]>> {
+  ): Promise<TripSnapshot> {
     const response = await this.fetchOk(GTFSRT_TRIPS_URL, signal, {
       headers: { Accept: 'application/x-protobuf' }
     });
@@ -183,9 +244,20 @@ export class TripUpdatesService extends PollingFeed<
     return decodePredictions(feed, Math.floor(Date.now() / 1000));
   }
 
-  protected applySnapshot(
-    predictionsByStop: Map<string, TripPrediction[]>
-  ): void {
+  protected applySnapshot({ byStop: predictionsByStop, withdrawn }: TripSnapshot): void {
+    // An undated explicit cancellation gets a stable first-receipt bound.
+    // Replaying it must not keep moving that bound past newer vehicle fixes.
+    const received = Date.now();
+    for (const [tripId, changes] of withdrawn) {
+      for (const change of changes) {
+        if (change.kind !== 'cancelled') continue;
+        const previous = this.withdrawn.get(tripId)?.find(item =>
+          item.kind === 'cancelled' && item.routeId === change.routeId &&
+          item.date === change.date && item.start === change.start);
+        change.firstSeenAt = previous?.firstSeenAt ?? received;
+      }
+    }
+    this.withdrawn = withdrawn;
     this.predictionsByStop = predictionsByStop;
     this.predictionsByTrip = indexByTrip(predictionsByStop);
     let total = 0;

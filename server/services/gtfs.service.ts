@@ -26,6 +26,7 @@ import {
 import { serverError } from '../errors';
 import { createLogger, errorMessage } from '../logger';
 import { mergeStopOrders, simplifyPath } from './route-geometry';
+import { BoardingIndex, type Boarding } from './boarding-index';
 
 const GTFS_URL = 'https://www.rideprt.org/developerresources/GTFS.zip';
 const DOWNLOAD_TIMEOUT_MS = 120_000;
@@ -134,6 +135,7 @@ export class GTFSService {
   // First and last departure minute (from midnight) per trip — used for time-based route filtering
   private tripTimeRange = new Map<string, { first: number; last: number }>();
   private tripDestination = new Map<string, string>(); // tripId → readable headsign
+  private boardings = new BoardingIndex();
 
   // ---------------------------------------------------------------------------
   // load() and its decomposed stages
@@ -197,6 +199,7 @@ export class GTFSService {
     this.tripRoute.clear();
     this.tripTimeRange.clear();
     this.tripDestination.clear();
+    this.boardings = new BoardingIndex();
   }
 
   /** Download the GTFS feed and persist the zip to a temp file. */
@@ -403,7 +406,7 @@ export class GTFSService {
     const stopLists: Tally = new Map();
     const stopDestinations: Tally = new Map();
     let tripId = '';
-    let visits: { stopId: string; sequence: number }[] = [];
+    let visits: { stopId: string; sequence: number; time: string; pickup: boolean }[] = [];
 
     const finishTrip = () => {
       const routeId = this.tripRoute.get(tripId);
@@ -411,6 +414,7 @@ export class GTFSService {
       const stopIds = visits
         .sort((a, b) => a.sequence - b.sequence)
         .map(({ stopId }) => stopId);
+      this.boardings.add(tripId, routeId, visits);
       const direction = this.tripDirection.get(tripId);
       count(stopLists, `${routeId}:${direction}`, stopIds.join('\n'));
       const destination = this.tripDestination.get(tripId);
@@ -439,7 +443,9 @@ export class GTFSService {
       if (st.stop_id)
         visits.push({
           stopId: st.stop_id,
-          sequence: Number(st.stop_sequence)
+          sequence: Number(st.stop_sequence),
+          time: st.departure_time,
+          pickup: !st.pickup_type || st.pickup_type === '0'
         });
     });
     finishTrip();
@@ -595,6 +601,15 @@ export class GTFSService {
     )
       return undefined;
     return this.tripDestination.get(tripId);
+  }
+
+  /** Boardable visits, including repeated visits on loops, on one service day. */
+  getBoardingsOn(date: Date, routeId: string, stopId: string): Boarding[] {
+    if (!this.loaded) return [];
+    const services = this.getActiveServiceIds(date);
+    return this.boardings.get(routeId, stopId, (tripId) =>
+      services.has(this.tripService.get(tripId) ?? '')
+    );
   }
 
   /** The trips of these routes that the timetable runs on a service day. */

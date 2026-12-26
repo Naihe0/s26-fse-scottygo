@@ -1,7 +1,7 @@
 /**
  * GTFS-RT Service Alerts Service
  *
- * Polls the PRT GTFS-RT alerts protobuf feed every five minutes and keeps the
+ * Polls the PRT GTFS-RT alerts protobuf feed once a minute and keeps the
  * decoded alerts in memory. onAlertsChanged fires when the snapshot changes.
  */
 
@@ -145,9 +145,9 @@ export class AlertsService extends PollingFeed<IServiceAlert[]> {
   constructor() {
     super({
       name: 'AlertsService',
-      intervalMs: 5 * 60_000,
+      intervalMs: 60_000,
       timeoutMs: 15_000,
-      maxAgeMs: 15 * 60_000
+      maxAgeMs: 3 * 60_000
     });
   }
 

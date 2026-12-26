@@ -1,4 +1,4 @@
-import type { IPrediction, IStop } from '../../../common/transit.interface';
+import type { IPrediction, IStop, IWatchedVisit } from '../../../common/transit.interface';
 import { keyArrivalRows } from '../utils/arrival-identity';
 import { DepartureWatch } from './departure-watch';
 import { walkMargins, type StopWalk } from '../utils/walk-margin';
@@ -56,6 +56,7 @@ export class StopArrivalBoard {
   private checkedAt: number | null;
   private unavailable: boolean;
   private watch?: DepartureWatch;
+  private check?: IWatchedVisit;
   private active = true;
   private shown: IPrediction[] = [];
 
@@ -68,7 +69,8 @@ export class StopArrivalBoard {
       'stopId' | 'stopName' | 'destinations'
     >,
     private readonly readWalk?: () => StopWalk | null,
-    private fetchedAt?: number
+    private fetchedAt?: number,
+    private clockOffsetMs = 0
   ) {
     this.predictions = validArrivals(predictions);
     this.keys = keyArrivalRows(this.predictions);
@@ -76,8 +78,19 @@ export class StopArrivalBoard {
     this.checkedAt = available ? Date.now() : null;
     if (stop) this.watch = new DepartureWatch(stop, () => {
       this.syncWatchMode();
+      this.tick();
       const trigger = this.host.querySelector<HTMLButtonElement>('[data-watch-selected]');
       (trigger && !trigger.hidden ? trigger : this.directions).focus({ preventScroll: true });
+    }, {
+      getWalk: () => this.readWalk?.() ?? null,
+      isRevised: key => this.adjustments.has(key),
+      onReplacement: (previous, next) => {
+        // Keep an independent walking selection intact.
+        if (this.selected.size && !this.selected.has(previous)) return;
+        this.selected.delete(previous);
+        this.selected.add(next);
+        this.syncSelection();
+      }
     });
   }
 
@@ -95,6 +108,12 @@ export class StopArrivalBoard {
 
   get hasPredictions(): boolean {
     return this.predictions.length > 0;
+  }
+
+  get watched(): IPrediction | undefined { return this.watch?.current; }
+
+  dock(tab: HTMLElement): void {
+    this.watch?.dock(tab);
   }
 
   mount(host: HTMLElement, directions: HTMLButtonElement): void {
@@ -185,8 +204,10 @@ export class StopArrivalBoard {
     this.host.querySelector('ul')!.scrollTop = scrollTop;
   }
 
-  refresh(predictions: IPrediction[], fetchedAt?: number): void {
+  refresh(predictions: IPrediction[], fetchedAt?: number, check?: IWatchedVisit, clockOffsetMs = 0): void {
     this.fetchedAt = fetchedAt;
+    this.clockOffsetMs = clockOffsetMs;
+    this.check = check;
     const previous = new Map(
       this.predictions.map((p) => [this.keys.get(p), p.predictedArrivalTime])
     );
@@ -222,7 +243,8 @@ export class StopArrivalBoard {
 
   tick(): void {
     this.watch?.tick();
-    const now = Date.now();
+    if (this.watch?.isWatching) return;
+    const now = Date.now() + this.clockOffsetMs;
     if (!this.unavailable && now >= this.nextFilterChange) {
       this.render();
       return;
@@ -279,7 +301,7 @@ export class StopArrivalBoard {
 
   private visibleDepartures(): IPrediction[] {
     const now =
-      this.unavailable && this.checkedAt !== null ? this.checkedAt : Date.now();
+      (this.unavailable && this.checkedAt !== null ? this.checkedAt : Date.now()) + this.clockOffsetMs;
     this.nextFilterChange = Infinity;
     const windowMs = this.withinMinutes * 60_000;
     const scoped = this.predictions.filter((p) => {
@@ -496,7 +518,8 @@ export class StopArrivalBoard {
   }
 
   private syncWatchData(): void {
-    this.watch?.update(new Map(this.predictions.map(p => [this.keys.get(p)!, p])), !this.unavailable, this.checkedAt);
+    this.watch?.update(new Map(this.predictions.map(p => [this.keys.get(p)!, p])),
+      !this.unavailable, this.checkedAt, this.fetchedAt, this.check, this.clockOffsetMs);
     this.syncWatchMode();
   }
 

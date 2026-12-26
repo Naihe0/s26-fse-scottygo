@@ -1,4 +1,11 @@
-import type { IPrediction } from '../../../common/transit.interface';
+import type { IPrediction, IWatchedVisit } from '../../../common/transit.interface';
+
+/** An earlier cancellation must survive a restart or an incomplete batch.
+ * A listed ETA by itself can be from a server still loading the notices. */
+export function pendingRestoration(row: IPrediction, check?: IWatchedVisit): boolean {
+  return Boolean(row.notRunning && (check?.pendingConfirmation ||
+    check?.state === 'unavailable' || (!check && row.occurrenceId?.startsWith('["prt",'))));
+}
 
 /** ETA is mutable. Prefer the agency's visit ID, then an unambiguous real bus.
  * Two visits by the same bus must remain separately selectable on a loop. */

@@ -21,10 +21,12 @@ import {
   type IWalkStep
 } from '../services/walking-directions.service';
 import { haversineMeters } from '../../../common/geo';
-import { transitApiService } from '../services/transit-api.service';
+import { transitApiService, type IArrivalSnapshot } from '../services/transit-api.service';
 import { getToken, isSameSession } from '../services/session';
-import { keyArrivalRows } from '../utils/arrival-identity';
+import { keyArrivalRows, pendingRestoration } from '../utils/arrival-identity';
 import { reconcileWalkingDepartures } from '../utils/walking-departures';
+import { findAlternative, type Alternative } from '../utils/departure-alternative';
+import { freshArrivals } from '../utils/walk-margin';
 export type { IDirectionsResult } from '../services/walking-directions.service';
 
 /** Minimum interval between automatic reroute requests (R3) */
@@ -56,6 +58,10 @@ export interface IWalkingSummary {
   origin?: ILatLng;
   destination?: ILatLng;
   walkCurrent?: boolean;
+  alternative?: Alternative;
+  confirmedVisits?: IPrediction[];
+  switched?: IPrediction;
+  clockOffsetMs?: number;
 }
 
 export interface IWalkingSelection {
@@ -86,6 +92,9 @@ export class DirectionsController {
   private checkedAt: number | null = null;
   private predictionRouteId: string | undefined;
   private predictionRequest: AbortController | null = null;
+  private snapshot?: IArrivalSnapshot;
+  private revised = new Set<string>();
+  private offered?: Alternative;
   private walkingEvents: AbortController | null = null;
   private arrivalInterval: number | null = null;
   private walkToken: string | null = null;
@@ -357,6 +366,7 @@ export class DirectionsController {
       this.predictionsAvailable = false;
       this.publishSummary();
     }
+    if (this.offered && this.offered.time !== this.replacement()?.time) this.publishSummary();
   }
 
   /** Keep the chosen visits; a disappeared visit is never replaced silently. */
@@ -370,13 +380,38 @@ export class DirectionsController {
     const session = this.sessionId;
     this.publishSummary();
     try {
-      const fresh = await transitApiService.getArrivalSnapshot(this.selectedStop.stopId, this.predictionRouteId, request.signal);
+      const fresh = await transitApiService.getArrivalSnapshot(this.selectedStop.stopId, this.predictionRouteId,
+        request.signal, this._selectedPredictions);
       if (!isSameSession(this.walkToken)) { this.exitDirections(); return; }
       if (request.signal.aborted || this.predictionRequest !== request || session !== this.sessionId ||
           !this._isActive || document.hidden || !isSameSession(this.walkToken)) return;
-      this.predictionsAvailable = fresh?.state === 'ready' && Boolean(navigator.onLine);
+      this.predictionsAvailable = fresh?.state === 'ready' && Boolean(navigator.onLine) &&
+        fresh.watch?.state !== 'unavailable' &&
+        (fresh.fetchedAt === undefined || freshArrivals(fresh.fetchedAt, Date.now() + (fresh.clockOffsetMs ?? 0)));
       if (this.predictionsAvailable && fresh) {
         const matched = reconcileWalkingDepartures(this._selectedPredictions, this.predictionKeys, fresh.rows);
+        const checks = fresh.watches ?? (fresh.watch ? [fresh.watch] : []);
+        matched.rows = matched.rows.map((row, index) => {
+          const key = this.predictionKeys[index];
+          const previous = this._selectedPredictions[index];
+          const check = checks.find(c => c.occurrenceId === row.occurrenceId);
+          if (pendingRestoration(previous, check))
+            return previous;
+          if (!matched.missingKeys.includes(key)) return row;
+          const state = check?.state;
+          if (state === 'cancelled') {
+            matched.missingKeys = matched.missingKeys.filter(k => k !== key);
+            return { ...row, notRunning: true, vid: undefined };
+          }
+          return state === 'missing' && row.notRunning ? { ...row, notRunning: false } : row;
+        });
+        const prior = new Map([...keyArrivalRows(this.snapshot?.rows ?? [])].map(([p, key]) => [key, p.predictedArrivalTime]));
+        this.revised.clear();
+        for (const [p, key] of keyArrivalRows(fresh.rows)) {
+          const old = prior.get(key);
+          if (old !== undefined && Math.abs(old - p.predictedArrivalTime) >= 120_000) this.revised.add(key);
+        }
+        this.snapshot = fresh;
         this._selectedPredictions = matched.rows;
         this.missingPredictionKeys = matched.missingKeys;
         this.checkedAt = Date.now();
@@ -391,9 +426,52 @@ export class DirectionsController {
     }
   }
 
-  private publishSummary(): void {
+  private replacement(): Alternative | undefined {
+    const row = this._selectedPredictions[0];
+    const now = Date.now();
+    if (this._selectedPredictions.length !== 1 || !row.notRunning || !this.snapshot ||
+      pendingRestoration(row, this.snapshot.watch) ||
+      !this.lastSummary || !this.predictionsAvailable || !this.walkCurrent ||
+      this.walkCheckedAt === null || now - this.walkCheckedAt > 180_000 ||
+      !this._isActive || this.walkingSuspended || document.hidden || navigator.onLine === false) return;
+    const rows = new Map([...keyArrivalRows(this.snapshot.rows)].map(([p, key]) => [key, p]));
+    const offset = this.snapshot.clockOffsetMs ?? 0;
+    return findAlternative({ row, key: this.predictionKeys[0] }, rows, {
+      now: now + offset, fetchedAt: this.snapshot.fetchedAt, scheduled: this.snapshot.watch?.scheduled,
+      walk: { minutes: this.lastSummary.durationMin, source: this.usesPlannedOrigin ? 'planned' : 'gps' },
+      walkArrival: this.lastSummary.arrivalTime + offset, buffer: Math.max(2, this.boardingBufferMin),
+      revised: key => this.revised.has(key)
+    });
+  }
+
+  /** Keep the same walking path and boarding preference; change only the visit. */
+  chooseReplacement(key: string): void {
+    const choice = this.replacement()?.choice;
+    if (!choice || choice.key !== key || this.offered?.choice?.key !== key ||
+        this.predictionRequest || !isSameSession(this.walkToken)) {
+      this.publishSummary();
+      return;
+    }
+    this._selectedPredictions = [choice.row];
+    this.predictionKeys = [key];
+    this.missingPredictionKeys = [];
+    this.publishSummary(choice.row);
+  }
+
+  private publishSummary(switched?: IPrediction): void {
     if (!this._isActive || !this.lastSummary) return;
+    this.offered = this.replacement();
+    const offset = this.snapshot?.clockOffsetMs ?? 0;
+    const checks = this.snapshot?.watches ?? (this.snapshot?.watch ? [this.snapshot.watch] : []);
+    const confirmedVisits = this.predictionsAvailable && !document.hidden &&
+      freshArrivals(this.snapshot?.fetchedAt, Date.now() + offset)
+      ? this._selectedPredictions.filter((row, index) => {
+        if (this.missingPredictionKeys.includes(this.predictionKeys[index])) return false;
+        const check = checks.find(c => c.occurrenceId === row.occurrenceId);
+        return !pendingRestoration(row, check) && !check?.pendingConfirmation && check?.state !== 'unavailable';
+      }) : [];
     this.infoPanelCallback?.({ ...this.lastSummary,
+      alternative: this.offered, confirmedVisits, switched, clockOffsetMs: offset,
       predictions: this._selectedPredictions, predictionKeys: this.predictionKeys,
       predictionsAvailable: this.predictionsAvailable && this.checkedAt !== null && Date.now() - this.checkedAt <= 90_000,
       missingPredictionKeys: this.missingPredictionKeys, checkedAt: this.checkedAt,
@@ -435,12 +513,21 @@ export class DirectionsController {
     window.addEventListener('pageshow', event => { if (event.persisted) resume(); }, options);
     window.addEventListener('storage', () => { if (!isSameSession(this.walkToken)) this.exitDirections(); }, options);
     if (this._selectedPredictions.length) {
+      document.addEventListener('scottygo:service-change', () => {
+        if (document.hidden || this.walkingSuspended) return;
+        this.predictionRequest?.abort();
+        this.predictionRequest = null;
+        void this.refreshArrivals();
+      }, options);
       this.arrivalInterval = window.setInterval(() => { void this.refreshArrivals(); }, 30_000);
       void this.refreshArrivals();
     }
   }
 
   private stopWalkingUpdates(): void {
+    this.snapshot = undefined;
+    this.offered = undefined;
+    this.revised.clear();
     this.walkingEvents?.abort();
     this.walkingEvents = null;
     this.predictionRequest?.abort();

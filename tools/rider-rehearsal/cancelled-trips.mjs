@@ -2,6 +2,76 @@ import assert from 'node:assert/strict';
 
 const WORDS = 'Not running today';
 
+/** A service-change event wakes a docked watch without a refresh tap. */
+export async function rehearseWatchedCancellation({ page, fixture, capture, socket }) {
+  const card = page.locator('#map-popup');
+  const rows = card.locator('[data-key]');
+  const watch = card.locator('.departure-watch');
+  const live = page.locator('[data-watch-live]');
+  const next = watch.locator('[data-watch-next]');
+  const alternative = watch.locator('[data-watch-alternative]');
+  const viewport = page.viewportSize();
+  await rows.first().click();
+  await card.locator('[data-watch-selected]').click();
+  await watch.locator('[data-watch-reminder]').selectOption('2');
+  await card.getByRole('button', { name: 'Minimize' }).click();
+  const tab = page.locator('.map-popup-tab[data-type="stop"]');
+  await tab.filter({hasText:'Watching 61C'}).waitFor();
+  fixture.events.cancelledVisit = 3;
+  socket.serviceChange();
+  await tab.filter({hasText:'61C cancelled'}).waitFor({timeout:7000});
+  assert.match(await live.textContent(), /61C.*will not run.*Next option/);
+  assert.equal(await live.evaluate(node => !!node.closest('[role="button"]')), false);
+  await capture('wait-docked');
+  await tab.click();
+  await alternative.locator('strong').filter({hasText:'Next 61C'}).waitFor();
+  assert.match(await alternative.innerText(), /walk 3 min.*spare/i);
+  assert.match(await next.innerText(), /Watch .*M/);
+  assert.equal(await watch.locator('[data-watch-reminder]').isDisabled(), true);
+  await capture('wait-alternative');
+  if (viewport.width < 600) {
+    await page.setViewportSize({width:320,height:568});
+    try {
+      await next.scrollIntoViewIfNeeded();
+      assert.ok(await next.evaluate(node => {
+        const box=node.getBoundingClientRect();
+        const hit=document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return box.height >= 44 && box.width >= 44 && box.right <= innerWidth && node.contains(hit);
+      }), 'iPhone SE replacement must fit and respond to a tap');
+      await capture('wait-narrow');
+    } finally {
+      await page.setViewportSize(viewport);
+    }
+  }
+  fixture.events.arrivalAge = 120000;
+  socket.serviceChange();
+  await alternative.waitFor({state:'hidden',timeout:7000});
+  assert.equal(await next.isDisabled(), true);
+  fixture.events.arrivalAge = 0;
+  fixture.events.timetableOnly = true;
+  socket.serviceChange();
+  await alternative.filter({hasText:'Timetable only'}).waitFor({timeout:7000});
+  assert.equal(await next.isDisabled(), true);
+  await capture('wait-scheduled');
+  fixture.events.timetableOnly = false;
+  fixture.events.cancelledVisit = null;
+  socket.serviceChange();
+  await watch.locator('[data-watch-status]').filter({hasText:'Listed again'}).waitFor({timeout:7000});
+  assert.match(await live.textContent(), /listed again/);
+  fixture.events.cancelledVisit = 3;
+  socket.serviceChange();
+  await alternative.locator('strong').filter({hasText:'Next 61C'}).waitFor({timeout:7000});
+  await next.waitFor({timeout:7000});
+  await next.click();
+  assert.match(await watch.locator('[data-watch-countdown]').innerText(), /8 min/);
+  assert.equal(await watch.locator('[data-watch-reminder]').inputValue(), '2');
+  assert.equal(await live.textContent(), '');
+  await capture('wait-switched');
+  await watch.locator('[data-watch-back]').click();
+  await card.locator('[data-clear]').click();
+  fixture.events.cancelledVisit = null;
+}
+
 /**
  * A notice takes the 8-minute bus out of service, then the 15-minute one.
  * Each view still lists the trip, and none of them offers it as the next bus.
@@ -79,12 +149,20 @@ export async function rehearseCancelledTrips({ page, fixture, capture }) {
   await refresh();
   await countdown.filter({ hasText: WORDS }).waitFor();
   assert.equal(await watch.locator('[data-watch-reminder]').isDisabled(), true);
+  // The earlier eight-minute trip now runs and is still within reach.
+  await watch.locator('[data-watch-next]').filter({hasText:'Watch'}).waitFor();
+  fixture.events.arrivalMissingOccurrence = 8;
+  await refresh();
+  await watch.getByText('No confirmed alternative yet').waitFor();
   assert.equal(await watch.locator('[data-watch-next]').isDisabled(), true);
   await capture('cancelled-watch');
   await watch.locator('[data-watch-share]').click({ trial: true });
   await capture('cancelled-watch-actions');
   await watch.locator('[data-watch-back]').click();
   await card.locator('[data-clear]').click();
+  fixture.events.arrivalMissingOccurrence = null;
+  await refresh();
+  await rows.nth(2).waitFor();
 
   // Someone already walking to the 8-minute bus reads it in the walk's card.
   await rows.nth(1).click();
@@ -96,6 +174,18 @@ export async function rehearseCancelledTrips({ page, fixture, capture }) {
   await walk.locator('.directions-panel__bus').getByText(WORDS).waitFor();
   assert.equal(await walk.locator('.directions-panel__connection').count(), 0);
   await capture('cancelled-walk');
+  await walk.locator('[data-walk-action="compact"]').click();
+  await walk.locator('.walk-recovery').waitFor();
+  await capture('wait-walking');
+  await walk.locator('[data-walk-action="replacement"]').click();
+  await walk.locator('.walk-recovery').waitFor({state:'hidden'});
+  assert.equal(await walk.locator('.walk-confirmation').evaluate(node =>
+    node === document.activeElement && node.textContent.includes('Now watching 61C')), true);
+  await page.evaluate(() => document.dispatchEvent(new Event('scottygo:service-change')));
+  await walk.locator('.walk-confirmation').waitFor({state:'hidden'});
+  assert.equal(await walk.locator('.directions-panel__title').evaluate(node => document.activeElement === node), true);
+  await walk.locator('[data-walk-action="compact"]').click();
+  assert.match(await walk.locator('.directions-panel__bus-time').innerText(), /1[45] min/);
   await walk.locator('.directions-panel__close').click();
   await walk.waitFor({ state: 'hidden' });
 }

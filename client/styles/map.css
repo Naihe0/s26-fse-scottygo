@@ -1108,6 +1108,64 @@ input:checked + .slider:before {
 .departure-watch__actions button { flex: 1; min-width: 0; font-size: 13px; }
 .departure-watch__note { font-size: 12px; color: #59687c; }
 .departure-watch :is(button, select, [tabindex]):focus-visible { outline: 2px solid #a8163a; outline-offset: 2px; }
+.departure-watch__live,
+.departure-watch[data-cancelled="true"] .departure-watch__caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.departure-watch[data-cancelled="true"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px 8px;
+}
+.departure-watch[data-cancelled="true"] > :is(.departure-watch__heading, .departure-watch__actions, .departure-watch__alternative, .departure-watch__status) {
+  grid-column: 1 / -1;
+}
+.departure-watch[data-cancelled="true"] :is(.departure-watch__reminder, .departure-watch__note),
+.departure-watch [hidden] { display: none; }
+.departure-watch[data-cancelled="true"] .departure-watch__countdown {
+  font-size: clamp(18px, 5.4vw, 22px);
+  color: #95243b;
+  letter-spacing: -.02em;
+}
+.departure-watch[data-cancelled="true"] .departure-watch__clock {
+  font-variant-numeric: tabular-nums;
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+.departure-watch[data-cancelled="true"] .departure-watch__status {
+  padding: 0;
+  color: #744153;
+  background: transparent;
+}
+.departure-watch__alternative {
+  display: grid;
+  gap: 3px;
+  border-radius: 12px;
+  background: #f2f4f7;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: #415369;
+  overflow-wrap: anywhere;
+}
+.departure-watch__alternative strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+.departure-watch__alternative[data-mode="walk"] { background: #e5f4ee; color: #13553e; }
+.departure-watch__alternative:is([data-mode="schedule"], [data-mode="at-stop"], [data-mode="uncertain"]) { background: #fff3dc; color: #704009; }
+.departure-watch__alternative small { font-size: 12px; color: #624123; }
+.departure-watch[data-cancelled="true"] [data-watch-next] {
+  background: #8b1734;
+  border-color: #8b1734;
+  font-weight: 650;
+  color: white;
+}
+@media (max-width: 360px) {
+  .departure-watch[data-cancelled="true"] { row-gap: 5px; padding-top: 0; }
+  .departure-watch__alternative { padding: 8px 10px; }
+}
 .arrival-board__bar, .arrival-board__hint {
   display: flex;
   align-items: baseline;
@@ -2087,6 +2145,33 @@ bus-report-form.is-open .bus-report-backdrop {
 .directions-panel__handoff { position: sticky; bottom: -12px; background: #fff; padding: 8px 0 4px; margin-top: 6px; }
 .directions-panel__handoff .directions-panel__action { width: 100%; color: #751934; background: #fceef1; border-color: #eed9df; font-weight: 600; }
 .directions-panel__route-status { flex-basis: 100%; color: #805926; font-size: 12px; line-height: 1.5; }
+.walk-recovery {
+  margin: 6px 0;
+  padding: 9px 10px;
+  display: grid;
+  gap: 4px;
+  border-radius: 12px;
+  background: #fff0ed;
+  color: #6d3440;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.walk-recovery__title { font-size: 14px; color: #8b1734; }
+.walk-confirmation {
+  padding: 10px;
+  color: #155a42;
+  background: #e5f4ee;
+  border-radius: 10px;
+  font: 600 14px system-ui, sans-serif;
+}
+.walk-recovery .directions-panel__action {
+  padding: 8px;
+  margin-top: 3px;
+  background: #8b1734;
+  color: white;
+  border: none;
+}
+.walk-recovery .directions-panel__action[aria-disabled="true"] { color: white; opacity: .7; }
 
 /* ============================================
    STOP POPUP – SELECTABLE PREDICTIONS

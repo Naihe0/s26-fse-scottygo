@@ -69,6 +69,16 @@ export interface IPrediction {
   minutes: number;
 }
 
+/** Extra context for one explicitly watched PRT stop visit. Times are ET
+ * timetable departures expressed as Unix milliseconds, never live estimates. */
+export interface IWatchedVisit {
+  occurrenceId: string;
+  state: 'listed' | 'missing' | 'cancelled' | 'unavailable';
+  /** The ETA is usable, but a previous cancellation cannot be cleared yet. */
+  pendingConfirmation?: true;
+  scheduled?: number[];
+}
+
 export interface IDetour {
   id: string;
   description: string;

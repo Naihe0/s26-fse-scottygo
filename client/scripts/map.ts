@@ -29,6 +29,7 @@ import './components/zoom-controls';
 import './components/route-bell';
 import './components/explore-menu';
 import './components/live-notifications';
+import { WalkingAnnouncements } from './components/departure-announcements';
 import './components/bus-report-form';
 import type {
   BusReportFormElement,
@@ -360,7 +361,8 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
 
     let cachedStopView: string | null = null;
     window.addEventListener('pagehide', (event) => {
-      cachedStopView = event.persisted && parseStopLink() && predictions.hasActiveSelection
+      cachedStopView = event.persisted &&
+        (predictions.hasActiveWatch || (parseStopLink() && predictions.hasActiveSelection))
         ? window.location.hash
         : null;
       cancelSharedStop();
@@ -372,7 +374,7 @@ document.addEventListener('DOMContentLoaded', async function (e: Event) {
       // Rendering the default view here would discard it and its selected buses.
       const keepSelection = cachedStopView === window.location.hash &&
         getSessionUserId(getToken()) === pageAccountId &&
-        !!document.querySelector('#map-popup .stop-arrival-board');
+        !!document.querySelector('#map-popup .stop-arrival-board, .map-popup-tab[data-watch]');
       cachedStopView = null;
       mapNavigation.resume({ keepSelection });
     });
@@ -1316,6 +1318,8 @@ function stopDirectionsBusTicker(): void {
   }
 }
 
+const walkAnnouncements = new WalkingAnnouncements();
+
 function startDirectionsBusTicker(): void {
   stopDirectionsBusTicker();
   directionsBusTickerInterval = window.setInterval(() => {
@@ -1333,7 +1337,7 @@ function startDirectionsBusTicker(): void {
         const arrival = Number(li.dataset.arrival);
         if (!arrival) return;
         const timeEl = li.querySelector('.directions-panel__bus-time');
-        if (timeEl) timeEl.textContent = formatArrivalCountdown(arrival);
+        if (timeEl) timeEl.textContent = formatArrivalCountdown(arrival - Number(panel.dataset.clockOffset ?? 0));
       });
   }, 1000);
 }
@@ -1353,7 +1357,7 @@ function getRouteBadgeColor(routeId: string): string {
 }
 
 /** Feed-supplied route and vehicle IDs are rendered as text, never markup. */
-function createArrivalItem(prediction: IPrediction, walkArrival: number, available: boolean, buffer:0|2|5=0, missing=false, walkCurrent=true): HTMLLIElement {
+function createArrivalItem(prediction: IPrediction, walkArrival: number, available: boolean, buffer:0|2|5=0, missing=false, walkCurrent=true, offset=0): HTMLLIElement {
   // Neither a countdown nor a margin helps with a bus that does not come.
   const cancelled = Boolean(prediction.notRunning);
   const current = available && !cancelled;
@@ -1375,7 +1379,7 @@ function createArrivalItem(prediction: IPrediction, walkArrival: number, availab
 
   const time = document.createElement('span');
   time.className = 'directions-panel__bus-time';
-  time.textContent = current ? formatArrivalCountdown(prediction.predictedArrivalTime)
+  time.textContent = current ? formatArrivalCountdown(prediction.predictedArrivalTime - offset)
     : new Intl.DateTimeFormat('en-US', {hour:'numeric', minute:'2-digit', timeZone:'America/New_York'}).format(prediction.predictedArrivalTime) + (cancelled ? ' ET' : ' ET · last known');
 
   item.append(badge, destination, time);
@@ -1385,7 +1389,7 @@ function createArrivalItem(prediction: IPrediction, walkArrival: number, availab
     vehicle.textContent = `Bus ${prediction.vid}`;
     item.append(vehicle);
   }
-  const margin = walkingConnection(prediction.predictedArrivalTime, walkArrival, buffer, current && walkCurrent);
+  const margin = walkingConnection(prediction.predictedArrivalTime, walkArrival + offset, buffer, current && walkCurrent);
   if (margin) {
     const connection = document.createElement('small');
     connection.className = 'directions-panel__connection';
@@ -1422,6 +1426,7 @@ function updateDirectionsPanel(
   removeDirectionsPanel();
 
   if (!info) {
+    walkAnnouncements.clear();
     enableFilterControls();
     return;
   }
@@ -1457,18 +1462,23 @@ function updateDirectionsPanel(
   `;
 
   const title = panel.querySelector<HTMLElement>('.directions-panel__title')!;
+  title.tabIndex = -1;
+  title.dataset.walkAction = 'heading';
   title.textContent = `Walking to ${stopName}`;
   title.title = title.textContent;
   if (info !== 'loading') {
+    panel.dataset.clockOffset = String(info.clockOffsetMs ?? 0);
+    walkAnnouncements.update(info.confirmedVisits ?? [], info.alternative?.choice, info.checkedAt ?? null, info.switched);
     fillWalkingDetails(
       panel, info, directionsController.targetStop?.stopId ?? '',
       info.predictions.map((p,index) => {
         const missing = info.missingPredictionKeys?.includes(info.predictionKeys?.[index] ?? '') ?? false;
-        return createArrivalItem(p, info.arrivalTime, info.predictionsAvailable && !missing, info.boardingBufferMin, missing, info.walkCurrent !== false);
+        return createArrivalItem(p, info.arrivalTime, info.predictionsAvailable && !missing, info.boardingBufferMin, missing, info.walkCurrent !== false, info.clockOffsetMs);
       }),
       Boolean(collapsed), Boolean(readingSteps),
       {refreshArrivals:() => {void directionsController.refreshArrivals();},
         viewArrivals:() => directionsController.viewArrivals(),
+        chooseReplacement:key => directionsController.chooseReplacement(key),
         setBoardingBuffer:value => directionsController.setBoardingBuffer(value)},
       readingState
     );
@@ -1480,8 +1490,12 @@ function updateDirectionsPanel(
 
   // Start countdown ticker for bus arrival times
   if (info !== 'loading' && info.predictions.length > 0) startDirectionsBusTicker();
-  if (focusedAction) panel.querySelector<HTMLElement>(`[data-walk-action="${focusedAction}"]`)?.focus({preventScroll:true});
-  panel.scrollTop = scroll;
+  if (focusedAction) {
+    const target = panel.querySelector<HTMLElement>(`[data-walk-action="${focusedAction}"]`);
+    (target ?? title).focus({preventScroll:true});
+  }
+  panel.scrollTop = info !== 'loading' && info.switched ? 0 : scroll;
+  panel.querySelector<HTMLElement>('.walk-confirmation')?.focus({preventScroll:true});
 
   // Close button: exit directions mode (A4)
   const closeBtn = panel.querySelector('.directions-panel__close');

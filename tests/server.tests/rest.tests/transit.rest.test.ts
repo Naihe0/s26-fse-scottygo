@@ -172,6 +172,7 @@ jest.mock('../../../server/services/trip-updates.service', () => ({
     stop: jest.fn(),
     getNextStop: jest.fn(),
     getPredictions: jest.fn(),
+    hasRecentService: jest.fn().mockReturnValue(true),
     isHealthy: jest.fn().mockReturnValue(true),
     getLastFetched: jest.fn().mockReturnValue(new Date()),
     getConsecutiveFailures: jest.fn().mockReturnValue(0),
@@ -730,6 +731,26 @@ describe('GET /transit/stops/:routeId', () => {
 // ============================================================================
 
 describe('GET /transit/stops/:stopId/predictions', () => {
+  test('checks exact PRT visits on the same request and ignores invalid watch input', async () => {
+    const occurrenceId = JSON.stringify(['prt','trip-1','','',12]);
+    const row = {...samplePredictions[0], occurrenceId};
+    mockTripUpdates.getPredictions.mockReturnValue([row]);
+    const params = new URLSearchParams({watchId:occurrenceId,watchAt:String(row.predictedArrivalTime),watchRoute:'P1'});
+    const base = '/transit/stops/7079/predictions?';
+    const single = await request('GET',base + params);
+    expect(single.status).toBe(200);
+    expect(single.data).toMatchObject({payload:[row],metadata:{
+      serverTime:expect.any(Number),watch:{occurrenceId,state:'listed'}
+    }});
+    const batch = new URLSearchParams({watchBatch:JSON.stringify([[occurrenceId,'P1',row.predictedArrivalTime]])});
+    expect((await request('GET',base+batch)).data).toMatchObject({
+      payload:[row],metadata:{watches:[{occurrenceId,state:'listed'}]}
+    });
+    const invalid = await request('GET',base+'watchId=bad');
+    expect(invalid.status).toBe(200);
+    expect((invalid.data as responses.ISuccess).metadata?.watch).toBeUndefined();
+  });
+
   test('returns predictions for a valid stop', async () => {
     mockTripUpdates.getPredictions.mockReturnValue(samplePredictions);
 

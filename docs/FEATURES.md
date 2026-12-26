@@ -291,9 +291,25 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 **UC10-A7 — Leave out a trip that does not run.** Supply an arrival that one of PRT's notices takes out of service (`notRunning` in the API).
 
 1. Find it in the list. It reads **Not running today**, with the crossed-out Pittsburgh time it had instead of a countdown. It has no walking margin and cannot be selected. **Next per line** skips it.
-2. Select a departure, or watch it, and let a notice cancel it. The selection ends. The watch reads **Not running today**, stops its reminder and offers **Next departure**, which also skips such trips. A shared summary says that the trip does not run. In walking directions the chosen departure keeps its line, with the same words and no margin.
+2. Select a departure, or watch it, and let a notice cancel it. The selection ends. The watch reads **Not running today**, pauses its timed reminder and checks for an alternative. A shared summary identifies the cancellation. Walking directions keep the chosen departure on screen with the same words and no margin.
 3. Replay a 20-minute-old bus position while the cancellation is active. The stop still says **Not running today**, even when the feed keeps returning that position.
 4. Withdraw the notice or supply a recent vehicle report for the same trip. The next refresh lists it as an ordinary departure again.
+
+**UC10-A8 — Catch the next bus after a cancellation.** Open a stop, select one PRT arrival and tap **Watch departure**. A 2- or 5-minute reminder is optional.
+
+1. Minimize the card and keep the map visible. Send a service update cancelling the watched trip. The stop chip shows the line, cancellation and next available time or **See options**. A repeated update about the same visit should produce one announcement. Tap the chip to reopen the card.
+2. Check the crossed-out time and the proposed bus. The app looks for the earliest reachable trip at this stop with the same route, destination and known direction. It can leave before the cancelled bus was due. A live suggestion leaves at least two minutes after the estimated walk. Without a current location or planned start, check the conditional advice for someone already at the stop. A timetable-only option has no live countdown or switch button.
+3. Tap **Watch** with the new time. Verify the new countdown and the previous reminder setting. If the proposed bus is cancelled or the walk becomes too long before the tap, recheck the updated options. The watch stays on the original trip until the rider chooses a valid option.
+4. Try a missing arrival, an outage and a return to the map. No disappearance alone should announce a cancellation. A matched notice can confirm a withdrawn trip even after it leaves the live list. Wait for fresh data before showing a new option. When service returns, verify **Listed again** and the updated clock.
+5. Repeat with **Directions**, selecting one bus and hiding the walking details. The cancellation stays visible. **Take … instead** keeps the walking path and uses its ETA plus at least the selected boarding margin. With several selected trips the app checks each visit and leaves the choice with the rider.
+
+**Finish.** **All arrivals** ends the watch. Closing the stop, changing stops or leaving the map can also end it. On iPhone the app checks again when brought back to the foreground. This flow uses in-app alerts while the map is open. It does not send lock-screen notifications.
+
+These iPhone layouts show simulated cancellations and walking origins.
+
+| Stop minimized | Review the alternative | Already walking |
+| --- | --- | --- |
+| ![The minimized 61C chip flags a cancellation and shows the next time.](wireframes/current/wait-docked.png) | ![A verified replacement, walking margin and Watch button on a narrow phone.](wireframes/current/wait-narrow.png) | ![The walking card keeps the replacement action visible with details hidden.](wireframes/current/wait-walking.png) |
 
 **Finish/cancel.** A selected departure can continue to Directions (UC12); closing the card ends the comparison and watch. **Test method.** Browser fixture healthy, empty, repeated-vehicle, revised and unavailable boards, plus watch/next/reminder/share actions; Hosted observed arrivals; prediction-requests, prediction-shortcuts, stop-boarding, arrival-identity, departure-watch, share-departure and cancelled-trips tests plus provider metadata checks. Native share-sheet presentation and iPhone background behavior remain physical-device checks.
 
@@ -839,7 +855,7 @@ Select a stop to see its upcoming arrivals. Each names its route, where the bus 
 
 When PRT cancels a listed trip, the trip reads **Not running today** next to its original time. It cannot be selected, and no list, chip, reminder or walking estimate treats it as the next bus. A recent vehicle report for that trip can restore it. Repeated old positions leave the cancellation in place. ScottyGo marks a trip only when the notice's date, route, direction and times fit exactly one in the timetable.
 
-Select one arrival and choose **Watch departure** for a larger countdown, its Pittsburgh clock time and optional 2- or 5-minute on-screen reminder. **Next departure** changes the watched visit only when tapped. Feed interruptions and missing visits keep the last identity visible with an explanation. Reminders require an open, visible card with recent arrivals; **All arrivals** returns to the list and ends the watch. **Share departure** provides the public stop and estimated arrival summary.
+Select one arrival and choose **Watch departure** for a larger countdown, its Pittsburgh clock time and an optional 2- or 5-minute reminder. Timed reminders need the card open. Cancellation alerts continue on a minimized stop while the map is visible. Tap its chip to review another bus, the walk and the available margin. **Watch** with the suggested time switches visits. **All arrivals** ends the watch. **Share departure** provides a public stop link and a summary.
 
 **Save stop** keeps the stop in My places; **Saved** removes it when tapped again. **Share stop** copies a public stop link. These controls remain usable after minimizing and restoring the card, including when a previous copy operation was still pending.
 

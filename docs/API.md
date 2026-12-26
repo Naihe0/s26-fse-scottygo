@@ -110,7 +110,7 @@ Transit and diagnostic endpoints are currently public. They read cached provider
 | `GET /transit/vehicles/:routeId` | Route ID | `VehiclesLocated`: measured `IVehicle[]`, with top-level `feed` health; an inactive/unknown route can return an empty list. |
 | `GET /transit/stops/:routeId` | Required `dir=INBOUND` or `OUTBOUND`, case-normalized | `StopsRetrieved`: `IStop[]` in travel order. PRT stops resolved from the loaded GTFS index include the IDs of routes serving that exact stop in `routes`. Clients accept omitted connection data. |
 | `GET /transit/stops/nearbystops` | See nearby-stop parameters below | `NearbyStopsRetrieved`: `INearbyStopsPayload`. |
-| `GET /transit/stops/:stopId/predictions` | Optional exact `routeId` filter | `PredictionsRetrieved`: `IPrediction[]`. The same response includes `metadata.provider` (PRT or CMU), `metadata.state` (ready, warming or unavailable) and nullable `metadata.lastFetched` (ISO timestamp). During an outage, the array can contain cached estimates. |
+| `GET /transit/stops/:stopId/predictions` | Optional exact `routeId` filter and [watched visits](#watched-visits) | `PredictionsRetrieved` returns `IPrediction[]` with `metadata.provider` (PRT or CMU), `metadata.state` (ready, warming or unavailable) and nullable `metadata.lastFetched` (ISO timestamp). During an outage, the array can contain cached estimates. |
 | `GET /transit/detours/:routeId` | Route ID | `DetoursRetrieved`: `IDetour[]`. |
 | `GET /transit/detours/:routeId/geometry` | Route ID | `DetoursRetrieved`: detours having geometry. |
 
@@ -148,7 +148,7 @@ For a given route and published sample, the server can reuse the encoded respons
 
 `lastFetched` is the last successful source fetch, or `null` before initialization. `healthy` requires a successful fetch within 90 seconds and no subsequent failure. A failed feed retains its last successful payload with `healthy: false`; clients can display delayed markers while stopping unsupported motion. This metadata lets vehicle rendering proceed without another health-request round trip. The browser's foreground vehicle loop targets five seconds, pauses when hidden, and reads the shared server cache.
 
-PRT vehicle positions and CMU live status are fetched once per server every 15 seconds; PRT arrival predictions remain on a 30-second cadence and PRT service alerts on a five-minute one. Requests never overlap within one source. Repeated failures back off to five minutes, or longer when the provider supplies `Retry-After`. These cadences describe acquisition, not the frequency of new GPS measurements.
+The server fetches PRT vehicle positions and CMU live status every 15 seconds, PRT arrival predictions every 30 seconds and PRT service alerts every minute. Each feed allows one request at a time. Repeated failures back off to five minutes or a longer provider `Retry-After`. Upstream GPS timestamps can remain unchanged across requests.
 
 Snapshots deduplicate buses by vehicle ID and retain the newest accepted measurement when an older or unknown-time copy arrives. Equal-timestamp copies keep accepted coordinates and heading; safety updates such as zero speed or a stopped status may still halt prediction. Buses missing from a successful snapshot are removed from that snapshot. Invalid coordinates are excluded, and future-clock errors beyond five seconds cannot block acceptance of a later valid fix. The original measurement timestamp is retained throughout.
 
@@ -221,7 +221,22 @@ PRT names the trips it cannot run in “OS” (out of service) notices, such as 
 
 A healthy PRT feed can confirm that the bus is running through a vehicle assignment in Trip Updates or a matching GPS fix in Vehicle Positions. The observation must be at most 90 seconds old, with up to 5 seconds of clock skew into the future. Fetching the same observation again does not renew it. An undated observation cannot confirm service. A cancelled prediction omits `vid` and keeps its original arrival time and any `occurrenceId`.
 
-A client should show such a prediction in words and never offer it as the next departure. The server marks predictions and does not add any: a trip that PRT's arrivals feed leaves out stays absent from the response.
+A cancelled prediction stays out of next-bus suggestions. A trip omitted from the arrivals feed remains absent from the predictions array. A watch can check it separately in the same response.
+
+### Watched visits
+
+On the stop predictions endpoint, send the selected PRT row's opaque `occurrenceId` as `watchId`, its `routeId` as `watchRoute` and its last `predictedArrivalTime` as `watchAt` (Unix milliseconds). URL-encode each value. For walking directions with multiple selections, use `watchBatch` instead, a JSON array of up to eight `[occurrenceId, routeId, predictedArrivalTime]` tuples per request. No rider coordinates, walking route or account ID are needed. Invalid, unsupported or out-of-window checks can be omitted. The server checks visits between two hours before and 30 minutes after their last estimated time.
+
+The optional `metadata.watch` object or `metadata.watches` array uses the original `occurrenceId` to identify each result. `metadata.serverTime` is the response time in Unix milliseconds. Compare it to the midpoint of the request to estimate device clock drift. Keep `lastFetched` as the independent provider freshness timestamp.
+
+| State | Meaning |
+| --- | --- |
+| `listed` | The live list still includes the visit. When `pendingConfirmation: true`, retain any previous cancellation until the timetable and notices recover or a fresh vehicle report confirms service. Other live ETAs remain usable. |
+| `missing` | No current arrival or confirmed cancellation. Keep the last time for reference. |
+| `cancelled` | A matched PRT notice or explicit GTFS-RT cancellation confirms the run is out of service. A missing row alone never qualifies. |
+| `unavailable` | A required feed or timetable cannot support the check. Pause recommendations. |
+
+For a cancellation, optional `scheduled` contains up to 12 later Pittsburgh timetable instants in ascending Unix milliseconds within the next two hours. These times describe boardings at the same stop in the same direction with the same destination. They have no live countdown or watch action. Clients filter by the current walking estimate and boarding margin locally. An `alertUpdate` socket event prompts a new check. Clients use the predictions response to decide whether to notify the rider.
 
 ## Subscriptions, reports, and alerts
 

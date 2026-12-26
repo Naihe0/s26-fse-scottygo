@@ -55,6 +55,9 @@ export async function socketFixture() {
         createdAt: new Date().toISOString()
       });
     },
+    serviceChange() {
+      socket.emit('alertUpdate', []);
+    },
     close: () => new Promise((resolve) => socket.close(resolve))
   };
 }

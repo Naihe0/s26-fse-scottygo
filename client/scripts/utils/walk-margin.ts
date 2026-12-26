@@ -10,6 +10,11 @@ export type WalkMargin = {
 const FEED_FRESH_MS = 90_000;
 const MINUTE = 60_000;
 
+export function freshArrivals(fetchedAt: number | undefined, now: number): boolean {
+  return fetchedAt !== undefined && Number.isFinite(fetchedAt) &&
+    fetchedAt <= now + 5_000 && now - fetchedAt <= FEED_FRESH_MS;
+}
+
 /**
  * A deficit under a minute can display the same rounded time on both sides.
  * Preserve the warning without declaring a close call impossible.
@@ -30,10 +35,7 @@ export function walkMargins(
     !walk ||
     !Number.isFinite(walk.minutes) ||
     walk.minutes < 1 ||
-    fetchedAt === undefined ||
-    !Number.isFinite(fetchedAt) ||
-    fetchedAt > now + 5_000 ||
-    now - fetchedAt > FEED_FRESH_MS
+    !freshArrivals(fetchedAt, now)
   )
     return rows.map(() => null);
 

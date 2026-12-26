@@ -64,6 +64,54 @@ describe('prediction refresh contents', () => {
     document.body.innerHTML = '';
   });
 
+  test('docked watch coalesces service alerts, checks again on resume and ignores late results after closing', async () => {
+    const start = Date.now();
+    const row = {...first, destination:'Oakland', occurrenceId:'exact', predictedArrivalTime:start+180000};
+    const cancelled = {...row,notRunning:true,vid:undefined};
+    const later = {...row,occurrenceId:'later',predictedArrivalTime:start+600000};
+    const snapshot = (rows:IPrediction[]) => ({rows,state:'ready',fetchedAt:Date.now()});
+    const change = () => document.dispatchEvent(new Event('scottygo:service-change'));
+    const region = document.createElement('span');
+    region.dataset.watchLive = '';
+    document.body.append(region);
+    let finish!: (value: unknown) => void;
+    mockPredictions.mockResolvedValueOnce(snapshot([row]))
+      .mockImplementationOnce(() => new Promise(resolve=>{ finish=resolve; }))
+      .mockResolvedValue(snapshot([cancelled,later]));
+    await controller.handleStopClick(stop);
+    document.querySelector<HTMLButtonElement>('[data-key]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-watch-selected]')!.click();
+    document.querySelector<HTMLButtonElement>('.map-popup__minimize')!.click();
+    change(); change(); change();
+    expect(mockPredictions).toHaveBeenCalledTimes(2);
+    finish(snapshot([row]));
+    await jest.advanceTimersByTimeAsync(1);
+    expect(mockPredictions).toHaveBeenCalledTimes(3);
+    expect(region.textContent).toContain('will not run');
+    expect(document.querySelector('.map-popup-tab')?.textContent).toContain('61D cancelled');
+    expect(document.querySelector('.map-popup')).toBeNull();
+    Object.defineProperty(document,'hidden',{configurable:true,value:true});
+    document.dispatchEvent(new Event('visibilitychange'));
+    change();
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(mockPredictions).toHaveBeenCalledTimes(3);
+    Object.defineProperty(document,'hidden',{configurable:true,value:false});
+    mockPredictions.mockResolvedValueOnce(snapshot([row]));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await jest.advanceTimersByTimeAsync(1);
+    expect(region.textContent).toContain('listed again');
+    mockPredictions.mockImplementationOnce(() => new Promise(resolve=>{finish=resolve;}));
+    document.querySelector<HTMLElement>('.map-popup-tab')!.click();
+    const request = mockPredictions.mock.calls.at(-1)![2];
+    document.querySelector<HTMLButtonElement>('.map-popup__close')!.click();
+    expect(request.aborted).toBe(true);
+    finish(snapshot([cancelled,later]));
+    await jest.advanceTimersByTimeAsync(60_000);
+    change();
+    expect(mockPredictions).toHaveBeenCalledTimes(5);
+    expect(region.textContent).not.toContain('will not run');
+  });
+
   test('an initially empty popup gains arrivals after a successful refresh', async () => {
     mockPredictions
       .mockResolvedValueOnce([])

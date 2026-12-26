@@ -14,6 +14,7 @@ import type {
   ICompactTransitData,
   IDetour,
   IPrediction,
+  IWatchedVisit,
   INearbyStopsPayload,
   IRouteSchedule,
   IVehicle
@@ -50,8 +51,12 @@ export interface IVehicleResult {
 
 export interface IArrivalSnapshot {
   rows: IPrediction[];
+  watch?: IWatchedVisit;
+  watches?: IWatchedVisit[];
   /** Last successful provider retrieval, independent of the browser request. */
   fetchedAt?: number;
+  /** Offset from local time when the device clock differs materially. */
+  clockOffsetMs?: number;
   state: 'ready' | 'warming' | 'unavailable';
 }
 
@@ -224,20 +229,49 @@ export class TransitApiService {
   }
 
   async getArrivalSnapshot(
-    stopId: string, routeId?: string, signal?: AbortSignal
+    stopId: string, routeId?: string, signal?: AbortSignal, watched?: IPrediction | IPrediction[]
   ): Promise<IArrivalSnapshot | null> {
     try {
+      const visits = (Array.isArray(watched) ? watched : watched ? [watched] : [])
+        .filter(row => row.stopId === stopId && row.occurrenceId?.startsWith('["prt",'));
+      if (visits.length > 8) {
+        const results = await Promise.all(Array.from({ length: Math.ceil(visits.length / 8) }, (_, i) =>
+          this.getArrivalSnapshot(stopId, routeId, signal, visits.slice(i * 8, i * 8 + 8))));
+        const first = results[0];
+        if (!first || signal?.aborted) return null;
+        return { ...first, watches: results.flatMap(snapshot =>
+          snapshot?.state === 'ready' && snapshot.fetchedAt === first.fetchedAt
+            ? snapshot.watches ?? (snapshot.watch ? [snapshot.watch] : []) : []) };
+      }
+      const single = visits.length === 1 ? visits[0] : undefined;
+      const visit = single ? {
+        watchId: single.occurrenceId, watchRoute: single.routeId, watchAt: single.predictedArrivalTime
+      } : visits.length ? {
+        watchBatch: JSON.stringify(visits.map(row => [row.occurrenceId, row.routeId, row.predictedArrivalTime]))
+      } : undefined;
+      const start = Date.now();
       const res = await axios.get(`/transit/stops/${path(stopId)}/predictions`, {
-        params: routeId ? { routeId } : undefined, signal, timeout: REQUEST_TIMEOUT_MS,
+        params: visit || routeId ? { ...(routeId ? { routeId } : {}), ...visit } : undefined,
+        signal, timeout: REQUEST_TIMEOUT_MS,
         headers: authHeaders(), validateStatus: () => true
       });
       const rows = payloadOf<IPrediction[]>(res, 'PredictionsRetrieved');
       if (!Array.isArray(rows)) return null;
       const state = res.data.metadata?.state;
       const timestamp = res.data.metadata?.lastFetched;
+      const watch: IWatchedVisit | undefined = res.data.metadata?.watch;
+      const batch: IWatchedVisit[] | undefined = res.data.metadata?.watches;
       const fetchedAt = typeof timestamp === 'string' ? Date.parse(timestamp) : NaN;
+      // Use the middle of the request for clock drift. Keep absolute ET
+      // timestamps intact for identity, sharing and clock displays.
+      const serverTime = res.data.metadata?.serverTime;
+      const offset = Number.isSafeInteger(serverTime) ? serverTime - Math.floor((start + Date.now()) / 2) : 0;
       return {
         rows,
+        ...(Math.abs(offset) > 5_000 ? { clockOffsetMs: offset } : {}),
+        ...(single && watch && watch.occurrenceId === single.occurrenceId ? { watch } : {}),
+        ...(visits.length > 1 && Array.isArray(batch) ? { watches: batch.filter(item =>
+          visits.some(row => row.occurrenceId === item?.occurrenceId)) } : {}),
         state: state === 'warming' || state === 'unavailable' ? state : 'ready',
         ...(Number.isFinite(fetchedAt) ? { fetchedAt } : {})
       };

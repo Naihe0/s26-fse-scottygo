@@ -31,7 +31,8 @@ import { rehearseRouteExplorer } from './route-explorer.mjs';
 import { rehearseRouteCard } from './route-card.mjs';
 import {
   rehearseCancelledNearby,
-  rehearseCancelledTrips
+  rehearseCancelledTrips,
+  rehearseWatchedCancellation
 } from './cancelled-trips.mjs';
 import { recordEvidence } from './evidence.mjs';
 
@@ -663,6 +664,9 @@ try {
   await step('UC05-A5 See when a route next leaves near here', async () => {
     await go('/#/map');
     await rehearseRouteCard({ page });
+  });
+  await step('UC10-A8 Recover from a watched cancellation without a manual refresh', async () => {
+    await rehearseWatchedCancellation({ page, fixture, capture, socket });
   });
   await step('UC10-A7 Leave out a trip that does not run', async () => {
     await rehearseCancelledTrips({ page, fixture, capture });

@@ -312,6 +312,42 @@ describe('Walking directions lifecycle', () => {
     return row;
   }
 
+  test('walking replacement honors the actual walk, the boarding buffer and an explicit switch', async () => {
+    const row = {...departure(Date.now()+5*60000),destination:'Downtown',direction:'INBOUND'};
+    const next = {...row,occurrenceId:'visit-2',predictedArrivalTime:Date.now()+13*60000};
+    const later = {...row,occurrenceId:'visit-3',predictedArrivalTime:Date.now()+17*60000};
+    request.mockResolvedValue(route);
+    arrivals.mockResolvedValue({state:'ready',rows:[next,later],fetchedAt:Date.now(),
+      watch:{occurrenceId:'visit-1',state:'cancelled'}});
+    await controller.startDirections(stop,[row],true);
+    await Promise.resolve();
+    expect(controller.selectedPredictions[0].notRunning).toBe(true);
+    const firstOffer = panel.mock.calls.at(-1)![0].alternative;
+    expect(firstOffer.choice.row).toEqual(next);
+    controller.setBoardingBuffer(5);
+    const laterOffer = panel.mock.calls.at(-1)![0].alternative;
+    expect(laterOffer.choice.row).toEqual(later);
+    controller.chooseReplacement(firstOffer.choice.key);
+    expect(controller.selectedPredictions[0].notRunning).toBe(true);
+    controller.chooseReplacement(laterOffer.choice.key);
+    expect(controller.selectedPredictions).toEqual([later]);
+    expect(panel.mock.calls.at(-1)![0].alternative).toBeUndefined();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  test('several selected visits get individual cancellation checks even if one vanishes', async () => {
+    const row = departure(Date.now()+5*60000);
+    const other = {...row,occurrenceId:'visit-2',routeId:'61B'};
+    request.mockResolvedValue(route);
+    arrivals.mockResolvedValue({state:'ready',rows:[other],fetchedAt:Date.now(),
+      watches:[{occurrenceId:'visit-1',state:'cancelled'}, {occurrenceId:'visit-2',state:'listed'}]});
+    await controller.startDirections(stop,[row,other],true);
+    await Promise.resolve();
+    expect(arrivals.mock.calls.at(-1)![3]).toEqual([row,other]);
+    expect(controller.selectedPredictions).toEqual([{...row,notRunning:true,vid:undefined},other]);
+    expect(panel.mock.calls.at(-1)![0]).toMatchObject({confirmedVisits:controller.selectedPredictions,missingPredictionKeys:[]});
+  });
+
   test('refreshes selected walking departures and retains a missing visit instead of switching buses', async () => {
     const original = await startWithDeparture();
     const updated = {...original,predictedArrivalTime:original.predictedArrivalTime+180_000};
@@ -402,6 +438,21 @@ describe('Walking directions lifecycle', () => {
     expect(controller.isActive).toBe(true);
     expect(request).toHaveBeenCalledTimes(1);
     expect(panel).toHaveBeenLastCalledWith(expect.objectContaining({plannedOrigin:true,origin}));
+  });
+
+  test('walking replacement stays current past three minutes using refreshed planned-origin directions', async () => {
+    request.mockResolvedValue(route);
+    const row = {...departure(Date.now()+5*60000), destination:'Downtown'};
+    const later = {...row,occurrenceId:'visit-2',predictedArrivalTime:Date.now()+25*60000};
+    arrivals.mockImplementation(async () => ({state:'ready' as const,rows:[later],fetchedAt:Date.now(),
+      watch:{occurrenceId:'visit-1',state:'cancelled' as const}}));
+    await controller.startDirections(stop,[row],true);
+    await jest.advanceTimersByTimeAsync(181_000);
+    controller.checkArrivalFreshness();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(panel).toHaveBeenLastCalledWith(expect.objectContaining({
+      plannedOrigin:true,walkCurrent:true,alternative:expect.objectContaining({time:later.predictedArrivalTime})
+    }));
   });
 
   test('foreground restoration marks an old walking estimate stale even with no selected buses or ticker', async () => {

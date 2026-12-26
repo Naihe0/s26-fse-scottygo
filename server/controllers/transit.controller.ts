@@ -8,6 +8,7 @@ import tripshotService from '../services/tripshot.service';
 import vehiclePositionsService from '../services/vehicle-positions.service';
 import tripshotLiveStatusService from '../services/tripshot-livestatus.service';
 import tripUpdatesService from '../services/trip-updates.service';
+import { checkWatchedVisit, checkWalkingVisits } from '../services/watched-visit.service';
 import { TransitModel } from '../models/transit.model';
 import gtfsService from '../services/gtfs.service';
 import alertsService from '../services/alerts.service';
@@ -467,6 +468,12 @@ export default class TransitController extends Controller {
         : tripUpdatesService
             .getPredictions(stopId)
             .filter((p) => !routeIdFilter || p.routeId === routeIdFilter);
+      const watch = !shuttleStop && req.query.watchId
+        ? checkWatchedVisit(stopId, req.query, predictions, routeIdFilter)
+        : undefined;
+      const watches = !shuttleStop && !watch && req.query.watchBatch
+        ? checkWalkingVisits(stopId, req.query.watchBatch, predictions, routeIdFilter)
+        : undefined;
       res
         .status(200)
         .json(
@@ -475,6 +482,9 @@ export default class TransitController extends Controller {
             predictions,
             `Found ${predictions.length} predictions for stop ${stopId}`,
             { provider: shuttleStop ? 'CMU' : 'PRT',
+              serverTime: Date.now(),
+              ...(watch ? { watch } : {}),
+              ...(watches ? { watches } : {}),
               state: healthy ? 'ready' : !lastFetched && !feed.getConsecutiveFailures() ? 'warming' : 'unavailable',
               lastFetched: lastFetched?.toISOString() ?? null }
           )

@@ -64,6 +64,7 @@ export const suiteGroups = {
     'walk-margin',
     'arrival-identity',
     'departure-watch',
+    'watched-cancellation',
     'share-departure',
     'cancelled-trips.unit'
   ],
@@ -256,6 +257,10 @@ export const alternateFlows = {
     [
       'A trip that a notice takes out of service',
       'not run|cancelled|out of service'
+    ],
+    [
+      'Reachable replacement while watching or walking',
+      'watched cancellation|docked watch|walking replacement|selected visits'
     ]
   ],
   UC11: [
@@ -406,6 +411,12 @@ export const deviceOnly = [
     checks: ['iOS permission sheet and device-level GPS accuracy'],
     status: 'not-exercised',
     reason: 'Browser fixture supplies GPS'
+  },
+  {
+    flowId: 'UC10-A8',
+    checks: ['VoiceOver speech and resuming a suspended physical iPhone'],
+    status: 'not-exercised',
+    reason: 'Browser tests cover the live region, visibility and reconnect events'
   },
   {
     flowId: 'UC06-A2',

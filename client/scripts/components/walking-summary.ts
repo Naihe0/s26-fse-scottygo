@@ -1,11 +1,13 @@
 import { isShuttleStopId } from '../../../common/transit-names';
 import type { IWalkingSummary } from '../controllers/directions-controller';
 import { walkingMapLinks } from '../utils/walking-departures';
+import { departureClock } from '../utils/departure-alternative';
 
 export interface WalkingActions {
   refreshArrivals(): void;
   viewArrivals(): void;
   setBoardingBuffer(value: 0 | 2 | 5): void;
+  chooseReplacement?(key: string): void;
 }
 
 export interface WalkingReadingState {
@@ -189,6 +191,36 @@ export function fillWalkingDetails(
       options.append(apps);
     }
     body.append(options);
+  }
+  const cancelled = info.confirmedVisits?.filter(row => row.notRunning) ?? [];
+  if (cancelled.length) {
+    const alternative = info.alternative;
+    const message = cancelled.length === 1
+      ? cancelled[0].routeId + ' · ' + departureClock(cancelled[0].predictedArrivalTime) + ' cancelled'
+      : cancelled.length + ' selected trips cancelled';
+    const notice = element('div', 'walk-recovery');
+    notice.append(element('strong', 'walk-recovery__title', message));
+    const key = alternative?.choice?.key;
+    if (alternative && key && actions?.chooseReplacement) {
+      const change = button('Take ' + departureClock(alternative.time) + ' instead', 'replacement',
+        () => {
+          if (!info.updatingPredictions) actions.chooseReplacement?.(key);
+        });
+      change.setAttribute('aria-disabled', String(Boolean(info.updatingPredictions)));
+      notice.append(element('span', '', alternative.note), change);
+      if (alternative.earlier) notice.append(element('small', '', alternative.earlier));
+    } else if (alternative) {
+      notice.append(element('span', '', departureClock(alternative.time) + ' ET · ' + alternative.note));
+    } else if (info.predictions.length === 1) {
+      notice.append(element('span', '', 'No confirmed alternative yet'));
+    }
+    panel.append(notice);
+  } else if (info.switched) {
+    const switched = element('p', 'walk-confirmation', 'Now watching ' + info.switched.routeId +
+      ' · ' + departureClock(info.switched.predictedArrivalTime) + ' ET');
+    switched.dataset.walkAction = 'confirmation';
+    switched.tabIndex = -1;
+    panel.append(switched);
   }
   panel.append(body);
   if (actions) {

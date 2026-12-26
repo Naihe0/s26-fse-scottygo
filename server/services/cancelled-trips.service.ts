@@ -59,6 +59,12 @@ function namedTrips(date: Date): NamedTrip[] {
   });
 }
 
+/** GTFS measures time from local noon minus 12 hours, even on DST changes. */
+export function serviceDayStart(date: Date): number {
+  const afternoon = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 17);
+  return afternoon - pittsburghTime(afternoon).minutes * 60_000;
+}
+
 function cancelledRuns(date: Date): CancelledRun[] {
   const named = namedTrips(date);
   if (!named.length) return [];
@@ -66,14 +72,7 @@ function cancelledRuns(date: Date): CancelledRun[] {
     date,
     new Set(named.flatMap(({ routeIds }) => routeIds))
   );
-  // Pittsburgh's midnight, or an hour later in summer: enough to tell this
-  // run from the same trip a day before or after.
-  const midnight = Date.UTC(
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate(),
-    5
-  );
+  const midnight = serviceDayStart(date);
   return named.flatMap(({ routeIds, direction, times }) => {
     const [trip, another] = trips.filter(
       (item) =>

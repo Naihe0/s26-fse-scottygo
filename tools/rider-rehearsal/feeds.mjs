@@ -67,6 +67,7 @@ export function apiFixture() {
     arrivalMissingOccurrence: null,
     /** The visit that a notice takes out of service, by its minutes. */
     cancelledVisit: null,
+    timetableOnly: false,
     registrations: [],
     agreements: [],
     accountWrites: []
@@ -198,17 +199,18 @@ export function apiFixture() {
       events.checks++;
       const result = response(
         'PredictionsRetrieved',
-        [3, 8, 15].filter(minutes => minutes !== events.arrivalMissingOccurrence).map((minutes) => ({
+        (events.timetableOnly ? [] : [3, 8, 15]).filter(minutes => minutes !== events.arrivalMissingOccurrence).map((minutes) => ({
           minutes,
-          occurrenceId: 'fixture-visit-' + minutes,
+          occurrenceId: JSON.stringify(['prt', 'fixture-visit-' + minutes, '', '', 4]),
           stopId: stop.stopId,
           routeId: '61C',
           ...(minutes === events.cancelledVisit
             ? { notRunning: true }
             : { vid: '4100' }),
           destination: 'McKeesport',
-          // A 2:50 arrival rounds to 3 min, the same as the estimated walk.
-          predictedArrivalTime: Date.now() + minutes * 60000 - (minutes === 3 ? 10_000 : 0),
+          // 2:50 rounds to 3 min, the same as the walk. Leave the other
+          // samples five seconds inside their minute across browser clocks.
+          predictedArrivalTime: Date.now() + minutes * 60000 - (minutes === 3 ? 10_000 : 5_000),
           isDelayed: false
         }))
       );
@@ -216,6 +218,16 @@ export function apiFixture() {
         lastFetched: new Date(Date.now() - (events.arrivalAge ?? 0)).toISOString(),
         state: events.arrivalUnavailable ? 'unavailable' : 'ready'
       };
+      const occurrenceId = url.searchParams.get('watchId');
+      if (occurrenceId && url.searchParams.get('watchRoute') === '61C' &&
+          Number(url.searchParams.get('watchAt')) > 0) {
+        const cancelled = JSON.stringify(['prt', 'fixture-visit-' + events.cancelledVisit, '', '', 4]);
+        const listed = result.json.payload.some(row => row.occurrenceId === occurrenceId);
+        result.json.metadata.watch = {
+          occurrenceId, state: cancelled === occurrenceId ? 'cancelled' : listed ? 'listed' : 'missing',
+          ...(events.timetableOnly ? {scheduled: [Date.now() + 35 * 60000]} : {})
+        };
+      }
       return result;
     }
     if (p.endsWith('/nearbystops'))
