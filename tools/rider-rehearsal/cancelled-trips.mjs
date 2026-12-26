@@ -159,6 +159,9 @@ export async function rehearseCancelledTrips({ page, fixture, capture }) {
   await watch.locator('[data-watch-share]').click({ trial: true });
   await capture('cancelled-watch-actions');
   await watch.locator('[data-watch-back]').click();
+  await watch.waitFor({ state: 'hidden' });
+  assert.equal(await watch.evaluate(host => host.getBoundingClientRect().height), 0,
+    'A closed cancelled watch must not leave the old card beneath the arrivals');
   await card.locator('[data-clear]').click();
   fixture.events.arrivalMissingOccurrence = null;
   await refresh();

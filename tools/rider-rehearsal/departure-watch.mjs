@@ -9,6 +9,31 @@ export async function rehearseDepartureWatch(page, fixture, desktop) {
   await watch.waitFor();
   assert.match(await watch.locator('[data-watch-countdown]').innerText(), /3 min/);
   assert.equal(await pop.locator('.map-popup__directions-btn').isVisible(), false);
+  if (!desktop) {
+    const original = page.viewportSize();
+    try {
+      for (const [width, height] of [[393, 659], [375, 667], [320, 568]]) {
+        await page.setViewportSize({ width, height });
+        await pop.evaluate(card => { card.scrollTop = 0; });
+        const buttons = watch.locator('.departure-watch__actions');
+        // Short screens still scroll within the card, below the fixed heading.
+        if (width === 320) await buttons.scrollIntoViewIfNeeded();
+        assert.ok(await buttons.evaluate(actions => {
+          const popup = actions.closest('#map-popup');
+          const top = popup.querySelector('.map-popup__header').getBoundingClientRect().bottom;
+          const bottom = popup.getBoundingClientRect().bottom;
+          return [...actions.querySelectorAll('button')].every(button => {
+            const r = button.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return r.height >= 44 && r.top >= top && r.bottom <= bottom && button.contains(hit);
+          });
+        }), `Full departure actions must be reachable at ${width} × ${height}`);
+      }
+    } finally {
+      await page.setViewportSize(original);
+      await pop.evaluate(card => { card.scrollTop = 0; });
+    }
+  }
   await watch.locator('[data-watch-reminder]').selectOption('5');
   await watch.locator('[data-watch-status]').filter({ hasText: 'expected within 5 min' }).waitFor();
   await watch.locator('[data-watch-next]').click();

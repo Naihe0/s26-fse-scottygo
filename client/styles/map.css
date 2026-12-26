@@ -1085,7 +1085,9 @@ input:checked + .slider:before {
 
 .stop-arrival-board { flex: 0 0 auto; min-width: 0; container: arrivals / inline-size; }
 .stop-arrival-board [data-watch-selected] { width: 100%; min-height: 44px; border: 1px solid #d7b9c2; border-radius: 10px; color: #8b1734; background: #fff4f7; font: inherit; font-weight: 600; cursor: pointer; margin-top: 8px; }
-.stop-arrival-board [data-watch-selected][hidden], .departure-watch[hidden] { display: none; }
+.stop-arrival-board [data-watch-selected][hidden] { display: none; }
+/* Returning to All arrivals leaves the previous layout state on the host. */
+.departure-watch[hidden] { display: none !important; }
 .stop-arrival-board[data-watching="true"] > :not(.arrival-board__bar):not(.departure-watch),
 .stop-arrival-board[data-watching="true"] .arrival-board__bar details,
 .map-popup--watching .map-popup__walk-time,
@@ -1161,6 +1163,32 @@ input:checked + .slider:before {
   border-color: #8b1734;
   font-weight: 650;
   color: white;
+}
+/* Keep the estimate and its clock together so the watch actions fit above
+   iPhone's bottom navigation. Long estimates can wrap without hiding actions. */
+@media (max-width: 600px) {
+  .departure-watch[data-cancelled="false"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: 4px 8px;
+    padding-top: 0;
+  }
+  .departure-watch[data-cancelled="false"] > * { grid-column: 1 / -1; min-width: 0; }
+  .departure-watch[data-cancelled="false"] .departure-watch__countdown {
+    grid-area: 2 / 1 / 4;
+    overflow-wrap: anywhere;
+  }
+  .departure-watch[data-cancelled="false"] :is(.departure-watch__caption, .departure-watch__clock) {
+    grid-column: 2;
+    text-align: end;
+    overflow-wrap: anywhere;
+  }
+  .departure-watch[data-cancelled="false"] .departure-watch__clock {
+    color: #25354a;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
 }
 @media (max-width: 360px) {
   .departure-watch[data-cancelled="true"] { row-gap: 5px; padding-top: 0; }
