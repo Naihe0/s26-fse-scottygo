@@ -128,8 +128,9 @@ function reconcileRoom(routeId: string): void {
   // Keep the boundary even if WebKit suspends this page before the reply.
   catchUp.coverRejoin(routeId);
   connection.timeout(ROOM_ACK_TIMEOUT).emit('subscribeRoute', { routeId }, () => {
-    if (socket !== connection || !currentSession() || !activeRoutes.has(routeId)) return;
-    catchUp.coverRejoin(routeId);
+    if (socket !== connection || !currentSession()) return;
+    // Re-muting this route must still resume checks for other active routes.
+    if (activeRoutes.has(routeId)) catchUp.coverRejoin(routeId);
     // A pending acknowledgement can also finish on disconnect. HTTP may
     // still work then, but reading too early would consume the outage gap.
     if (!connection.connected || disconnected) needsRefresh = true;

@@ -77,10 +77,16 @@ export async function rehearseDepartureWatch(page, fixture, desktop) {
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 760 });
       const back = watch.getByRole('button', { name: 'All arrivals', exact: true });
-      const refresh = await pop.locator('[data-refresh]').boundingBox();
-      const box = await back.boundingBox();
-      assert.ok(refresh && box && refresh.y + refresh.height <= box.y,
-        'Refresh and All arrivals need separate hit areas');
+      // The card can move during a viewport change. Measure both buttons in one frame.
+      const hits = await pop.evaluate((root) => {
+        const refresh = root.querySelector('[data-refresh]')?.getBoundingClientRect();
+        const all = root.querySelector('[data-watch-back]')?.getBoundingClientRect();
+        return refresh && all && refresh.width && refresh.height && all.width && all.height
+          ? { refreshBottom: refresh.bottom, allTop: all.top }
+          : null;
+      });
+      assert.ok(hits && hits.refreshBottom <= hits.allTop,
+        `Refresh and All arrivals need separate hit areas at ${width}px: ${JSON.stringify(hits)}`);
       await back.click({ timeout: 1500 });
       await watch.waitFor({ state: 'hidden' });
       await pop.locator('[data-watch-selected]').click();

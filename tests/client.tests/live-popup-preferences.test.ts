@@ -96,6 +96,25 @@ test('mute, pause expiry and cross-tab resume reconcile actual rooms; removed ro
   expect(historyReads).toBe(1);
   expect(document.querySelector('.live-notif-summary strong')?.textContent).toBe('1 missed update');
 
+  // Re-muting one route before its join reply must not strand another route's check.
+  preferences.setRouteMuted('61C', true);
+  preferences.setRouteMuted('71D', true);
+  await jest.advanceTimersByTimeAsync(10_500);
+  history.length = 0;
+  alice.emit.mockClear();
+  preferences.setRouteMuted('71D', false);
+  history.push({ _id: 'still-active', routeId: '71D', vid: '4101', message: 'Standing room',
+    changedFields: ['crowdedness'], createdAt: new Date().toISOString() });
+  alice.emit.mock.calls.at(-1)![2]();
+  await jest.advanceTimersByTimeAsync(30);
+  preferences.setRouteMuted('61C', false);
+  const lateReply = alice.emit.mock.calls.at(-1)![2];
+  preferences.setRouteMuted('61C', true);
+  lateReply();
+  await jest.advanceTimersByTimeAsync(300);
+  expect(historyReads).toBe(2);
+  expect(document.querySelector('.live-notif-summary strong')?.textContent).toBe('1 missed update');
+
   // An explicit server-side removal must survive a later local preference edit.
   savedRoutes = ['71D'];
   document.dispatchEvent(new CustomEvent('notifRouteLeave', { detail: { routeId: '61C' } }));
