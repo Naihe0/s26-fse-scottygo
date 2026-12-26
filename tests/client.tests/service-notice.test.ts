@@ -86,7 +86,8 @@ describe('trips the agency takes out of service', () => {
   });
 
   test('without a destination or a direction, says what is known', () => {
-    const read = (text: string) => readNotice(alert('12/24  P71 OS', text));
+    const read = (text: string) =>
+      readNotice(alert('12/24  P71 OS', text), undefined, at('12:00'));
     expect(read('OB:\n5:10p - 5:57p').brief).toBe('Outbound 5:10 – 5:57 PM');
     expect(read('5:10p - 5:57p').brief).toBe('5:10 – 5:57 PM');
     expect(read('')).toMatchObject({ brief: '', trips: [], over: false });
@@ -112,6 +113,35 @@ describe('trips the agency takes out of service', () => {
     expect(over('00:30', 'IB 9:34p - 9:59p', 25)).toBe(true);
     expect(over('01:30', 'IB 5:06-6:19', 25)).toBe(false);
     expect(over('04:00', 'IB 5:06-6:19', 25)).toBe(true);
+  });
+
+  test.each([
+    ['11/30', '2026-12-01', '-05:00'],
+    ['4/30', '2026-05-01', '-04:00'],
+    ['2/28', '2026-03-01', '-05:00'],
+    ['2/29', '2028-03-01', '-05:00'],
+    ['12/31', '2027-01-01', '-05:00'],
+    ['3/8', '2026-03-09', '-04:00'],
+    ['11/1', '2026-11-02', '-05:00']
+  ])('keeps the %s night service active into %s', (date, next, offset) => {
+    const lateTrip = alert(`${date} 61C OS`, 'IB 12:06a - 12:54a');
+    const over = (clock: string) =>
+      readNotice(lateTrip, route, Date.parse(`${next}T${clock}:00${offset}`))
+        .over;
+    expect(over('00:30')).toBe(false);
+    expect(over('01:09')).toBe(false);
+    expect(over('01:10')).toBe(true);
+  });
+
+  test('never interprets an invalid date as the following month', () => {
+    const now = Date.parse('2026-03-01T12:00:00-05:00');
+    const invalid = readNotice(
+      alert('2/30 61C OS', 'IB 5:06-6:19'),
+      route,
+      now
+    );
+    expect(invalid.title).toBe('1 trip not running');
+    expect(invalid.over).toBe(false);
   });
 
   test('yesterday’s notice is over, a later day’s is not about today', () => {

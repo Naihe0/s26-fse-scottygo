@@ -217,7 +217,9 @@ PRT publishes route names, stop names and headsigns in capitals. The API returns
 
 PRT names the trips it cannot run in “OS” (out of service) notices, such as `12/24 61C OS` with `IB 5:06p - 6:19p`: the inbound trip that leaves its first stop at 5:06 PM and reaches its last at 6:19 PM. The server finds each one in that day's timetable by route, direction and those two times. The start must agree to the minute, the end within two.
 
-`notRunning` is set only when exactly one trip fits. A notice without a date, a direction or readable times marks nothing, and neither does one that fits several trips, for example because it leaves out AM and PM. A trip with a vehicle in either live feed is never marked. The mark ends when the agency withdraws the notice; while the alerts feed is down, the last notices still count.
+`notRunning` is set only when exactly one trip fits. A notice without a date, a direction or readable times marks nothing. An ambiguous time that matches both a morning and an evening trip also marks nothing. The last notices remain in effect during an alerts outage. Withdrawing the notice clears the mark.
+
+A healthy PRT feed can confirm that the bus is running through a vehicle assignment in Trip Updates or a matching GPS fix in Vehicle Positions. The observation must be at most 90 seconds old, with up to 5 seconds of clock skew into the future. Fetching the same observation again does not renew it. An undated observation cannot confirm service. A cancelled prediction omits `vid` and keeps its original arrival time and any `occurrenceId`.
 
 A client should show such a prediction in words and never offer it as the next departure. The server marks predictions and does not add any: a trip that PRT's arrivals feed leaves out stays absent from the response.
 

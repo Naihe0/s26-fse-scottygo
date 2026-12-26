@@ -291,7 +291,8 @@ Signed out, **Subscribe**, **Report** and **Saved routes** explain what the acco
 
 1. Find it in the list. It reads **Not running today**, with the crossed-out Pittsburgh time it had instead of a countdown. It has no walking margin and cannot be selected. **Next per line** skips it.
 2. Select a departure, or watch it, and let a notice cancel it. The selection ends. The watch reads **Not running today**, stops its reminder and offers **Next departure**, which also skips such trips. A shared summary says that the trip does not run. In walking directions the chosen departure keeps its line, with the same words and no margin.
-3. Withdraw the notice, or put a bus on the trip. The next refresh lists it as an ordinary departure again.
+3. Replay a 20-minute-old bus position while the cancellation is active. The stop still says **Not running today**, even when the feed keeps returning that position.
+4. Withdraw the notice or supply a recent vehicle report for the same trip. The next refresh lists it as an ordinary departure again.
 
 **Finish/cancel.** A selected departure can continue to Directions (UC12); closing the card ends the comparison and watch. **Test method.** Browser fixture healthy, empty, repeated-vehicle, revised and unavailable boards, plus watch/next/reminder/share actions; Hosted observed arrivals; prediction-requests, prediction-shortcuts, stop-boarding, arrival-identity, departure-watch, share-departure and cancelled-trips tests plus provider metadata checks. Native share-sheet presentation and iPhone background behavior remain physical-device checks.
 
@@ -833,7 +834,7 @@ The moving icon is an estimate, not a new GPS measurement. It does not change th
 
 Select a stop to see its upcoming arrivals. Each names its route, where the bus goes and when it leaves, with delay indicators and the walking margin when a starting location is available. The stop stays visible above its card. Predictions refresh while the stop card remains open. Empty results and unavailable data have separate messages; a scheduled route is not a promise that a live bus or arrival estimate currently exists.
 
-When one of PRT's notices takes a listed trip out of service, the trip reads **Not running today** next to the time it had. It cannot be selected, and no list, chip, reminder or walking estimate treats it as the next bus. A bus that reports on that trip after all counts for more than the notice. ScottyGo marks a trip only when the notice's date, route, direction and times fit exactly one in the timetable.
+When PRT cancels a listed trip, the trip reads **Not running today** next to its original time. It cannot be selected, and no list, chip, reminder or walking estimate treats it as the next bus. A recent vehicle report for that trip can restore it. Repeated old positions leave the cancellation in place. ScottyGo marks a trip only when the notice's date, route, direction and times fit exactly one in the timetable.
 
 Select one arrival and choose **Watch departure** for a larger countdown, its Pittsburgh clock time and optional 2- or 5-minute on-screen reminder. **Next departure** changes the watched visit only when tapped. Feed interruptions and missing visits keep the last identity visible with an explanation. Reminders require an open, visible card with recent arrivals; **All arrivals** returns to the list and ends the watch. **Share departure** provides the public stop and estimated arrival summary.
 

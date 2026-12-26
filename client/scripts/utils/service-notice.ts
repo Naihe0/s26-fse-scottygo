@@ -43,8 +43,7 @@ const DATES =
 const SERVICE_DAY_START = 4 * 60;
 /** A trip can still be under way for a while after its last planned stop. */
 const LATE_MINUTES = 15;
-/** A calendar counted in months of 31 days, enough to tell before from after. */
-const YEAR_DAYS = 12 * 31;
+const DAY_MS = DAY_MINUTES * 60_000;
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 
 function clockText({ minutes }: Clock, half = ''): string {
@@ -74,13 +73,28 @@ function byDirection(named: NoticeTrip[]): NoticeTrips[] {
   return trips;
 }
 
-/** Days since the date of a notice; negative when it is to come. */
-function noticeAge(alert: IServiceAlert, month: number, day: number) {
+/** Compare Pittsburgh dates as calendar days, even across a change of UTC offset. */
+function noticeAge(
+  alert: IServiceAlert,
+  { year, month, day }: ReturnType<typeof pittsburghTime>
+): number | undefined {
   const date = noticeDate(alert);
   if (!date) return undefined;
-  const days = month * 31 + day - (date.month * 31 + date.day);
-  const half = YEAR_DAYS / 2;
-  return ((((days + half) % YEAR_DAYS) + YEAR_DAYS) % YEAR_DAYS) - half;
+  const today = Date.UTC(year, month - 1, day);
+  // The agency omits the year. Use the nearest valid date either side of Jan 1.
+  let nearest: number | undefined;
+  for (const y of [year, year - 1, year + 1]) {
+    const candidate = new Date(Date.UTC(y, date.month - 1, date.day));
+    if (
+      candidate.getUTCMonth() + 1 !== date.month ||
+      candidate.getUTCDate() !== date.day
+    )
+      continue;
+    const days = (today - candidate.getTime()) / DAY_MS;
+    if (nearest === undefined || Math.abs(days) < Math.abs(nearest))
+      nearest = days;
+  }
+  return nearest;
 }
 
 /** Whether every trip has ended on a clock that runs from 4 AM to 4 AM. */
@@ -122,8 +136,9 @@ function outOfServiceNotice(
   now: number
 ): ServiceNotice {
   const trips = byDirection(named);
-  const { month, day, minutes } = pittsburghTime(now);
-  const age = noticeAge(alert, month, day);
+  const today = pittsburghTime(now);
+  const { minutes } = today;
+  const age = noticeAge(alert, today);
   const count =
     named.length === 1 ? '1 trip' : `${named.length || 'Some'} trips`;
   return {

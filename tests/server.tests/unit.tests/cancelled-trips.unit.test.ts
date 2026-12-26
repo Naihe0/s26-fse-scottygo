@@ -65,8 +65,18 @@ const listed = (tripId: string, time: number, bus?: string) => ({
   id: tripId,
   tripUpdate: {
     trip: { tripId, routeId: '61C' },
-    ...(bus ? { vehicle: { id: bus } } : {}),
+    ...(bus ? { vehicle: { id: bus }, timestamp: Date.now() / 1000 } : {}),
     stopTimeUpdate: [{ stopId: STOP, arrival: { time: time / 1000 } }]
+  }
+});
+
+const bus = (tripId: string, measured: number | null = Date.now()) => ({
+  id: '3301',
+  vehicle: {
+    trip: { tripId, routeId: '61C' },
+    vehicle: { id: '3301' },
+    position: { latitude: 40.44, longitude: -79.94 },
+    ...(measured === null ? {} : { timestamp: measured / 1000 })
   }
 });
 
@@ -160,18 +170,77 @@ describe('arrivals of trips that a notice takes out of service', () => {
   test('are not marked while a bus is on the trip', async () => {
     feeds.alerts = [notice('IB 8:34a - 9:14a')];
     expect(await marked('morning-in', at('08:50'), '3301')).toBe(false);
-    const bus = (tripId: string) => ({
-      id: '3301',
-      vehicle: {
-        trip: { tripId, routeId: '61C' },
-        vehicle: { id: '3301' },
-        position: { latitude: 40.44, longitude: -79.94 }
-      }
-    });
     feeds.vehicles = [bus('morning-in')];
     expect(await marked('morning-in', at('08:50'))).toBe(false);
+    jest.setSystemTime(at('08:01'));
     feeds.vehicles = [bus('morning-out')];
     expect(await marked('morning-in', at('08:50'))).toBe(true);
+  });
+
+  test('an outage or repeated old GPS fix cannot undo a new cancellation', async () => {
+    const fix = bus('morning-in');
+    feeds.vehicles = [fix];
+    expect(await marked('morning-in', at('08:50'))).toBe(false);
+    feeds.alerts = [notice('IB 8:34a - 9:14a')];
+    feeds.vehicles = null;
+    jest.setSystemTime(at('08:20'));
+    expect(await marked('morning-in', at('08:50'))).toBe(true);
+    expect(vehiclePositionsService.isHealthy()).toBe(false);
+    feeds.vehicles = [fix];
+    expect(await marked('morning-in', at('08:50'))).toBe(true);
+    expect(vehiclePositionsService.isHealthy()).toBe(true);
+    feeds.vehicles = [bus('morning-in')];
+    expect(await marked('morning-in', at('08:50'))).toBe(false);
+  });
+
+  test.each([null, -6_000, 91_000])(
+    'a missing or implausible GPS time (age %s ms) is not evidence of service',
+    async (age) => {
+      feeds.alerts = [notice('IB 8:34a - 9:14a')];
+      feeds.vehicles = [
+        bus('morning-in', age === null ? null : Date.now() - age)
+      ];
+      expect(await marked('morning-in', at('08:50'))).toBe(true);
+    }
+  );
+
+  test('both vehicle feeds expire at the observation time, even when republished', async () => {
+    feeds.alerts = [notice('IB 8:34a - 9:14a')];
+    feeds.vehicles = [bus('morning-in')];
+    feeds.trips = [listed('morning-in', at('08:50'), '3301')];
+    const arrival = () => tripUpdatesService.getPredictions(STOP)[0];
+    jest.setSystemTime(at('08:00') + 90_000);
+    await poll();
+    expect(arrival().notRunning).toBeUndefined();
+    expect(arrival().vid).toBe('3301');
+    jest.setSystemTime(at('08:00') + 91_000);
+    expect(arrival().notRunning).toBe(true);
+    expect(arrival().vid).toBeUndefined();
+    expect(arrival()).not.toHaveProperty('vehicleUpdatedAt');
+    expect(await marked('morning-in', at('08:50'), '3301')).toBe(false);
+  });
+
+  test('an unhealthy feed cannot confirm a vehicle from its last snapshot', async () => {
+    feeds.alerts = [notice('IB 8:34a - 9:14a')];
+    feeds.vehicles = [bus('morning-in')];
+    expect(await marked('morning-in', at('08:50'), '3301')).toBe(false);
+    feeds.vehicles = feeds.trips = null;
+    await poll();
+    expect(tripUpdatesService.getPredictions(STOP)[0].notRunning).toBe(true);
+  });
+
+  test('a vehicle ID alone cannot clear a cancellation, but a recent fix can', async () => {
+    feeds.alerts = [notice('IB 8:34a - 9:14a')];
+    const entry = listed('morning-in', at('08:50'), '3301');
+    delete entry.tripUpdate.timestamp;
+    feeds.trips = [entry];
+    await poll();
+    const arrival = () => tripUpdatesService.getPredictions(STOP)[0];
+    expect(arrival().notRunning).toBe(true);
+    expect(arrival().vid).toBeUndefined();
+    feeds.vehicles = [bus('morning-in')];
+    await poll();
+    expect(arrival().notRunning).toBeUndefined();
   });
 
   test.each([

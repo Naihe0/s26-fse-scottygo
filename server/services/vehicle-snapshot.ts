@@ -1,9 +1,19 @@
 import type { IVehicle } from '../../common/transit.interface';
 
+/** PRT can repeat an old observation in an otherwise current feed. */
+export const VEHICLE_MAX_AGE_MS = 90_000;
+const CLOCK_SKEW_MS = 5_000;
+
+export function isRecentObservation(measured: number, now: number): boolean {
+  return (
+    measured >= now - VEHICLE_MAX_AGE_MS && measured <= now + CLOCK_SKEW_MS
+  );
+}
+
 /** A faulty future clock must not prevent the next real GPS fix being used. */
 function measuredAt(vehicle: IVehicle): number {
   const time = Date.parse(vehicle.lastUpdate);
-  return time <= Date.now() + 5_000 ? time : NaN;
+  return time <= Date.now() + CLOCK_SKEW_MS ? time : NaN;
 }
 
 function newerObservation(previous: IVehicle, incoming: IVehicle): IVehicle {
