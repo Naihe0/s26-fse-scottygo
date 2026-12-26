@@ -12,7 +12,8 @@ jest.mock('socket.io-client', () => ({
       handlers: new Map(), emit: jest.fn(), disconnect: jest.fn(), connect: jest.fn()
     };
     mockSockets.push(connection);
-    return { ...connection, on: (name: string, callback: (value?: unknown) => void) => connection.handlers.set(name, callback) };
+    return { ...connection, connected: true, timeout: jest.fn().mockReturnThis(),
+      on: (name: string, callback: (value?: unknown) => void) => connection.handlers.set(name, callback) };
   }
 }));
 const token = (id: string) => `header.${btoa(JSON.stringify({ userId: id }))}.signature`;
@@ -27,11 +28,17 @@ test('mute, pause expiry and cross-tab resume reconcile actual rooms; removed ro
   localStorage.clear();
   localStorage.setItem('token', token('alice'));
   let savedRoutes = ['61C'];
+  const history: unknown[] = [];
+  let historyReads = 0;
   let catalogCalls = 0;
   let releaseCatalog!: (value: unknown) => void;
   const catalog = [{ id: '61C', name: 'McKeesport', system: 'PRT' }, { id: '71D', name: 'Hamilton', system: 'PRT' }];
   const response = (payload: unknown) => ({ ok: true, json: async () => ({ payload }) });
   global.fetch = jest.fn(async (url) => {
+    if (String(url) === '/notifications/notifications') {
+      historyReads++;
+      return response(history);
+    }
     if (String(url) === '/transit/routes') {
       if (++catalogCalls === 1) return new Promise(resolve => { releaseCatalog = resolve; });
       return response(catalog);
@@ -64,6 +71,23 @@ test('mute, pause expiry and cross-tab resume reconcile actual rooms; removed ro
   jest.advanceTimersByTime(1000);
   await flush();
   expect(emitted(alice, 'subscribeRoute', '61C')).toBe(true);
+
+  // Socket.IO can reject an outstanding acknowledgement immediately on
+  // disconnect, even though HTTP is available for the rest of the outage.
+  const ack = alice.emit.mock.calls.find(([event]) => event === 'subscribeRoute')![2];
+  expect(typeof ack).toBe('function');
+  alice.handlers.get('disconnect')!();
+  ack(new Error('transport closed'));
+  await jest.advanceTimersByTimeAsync(1_000);
+  expect(historyReads).toBe(0);
+  history.push({ _id: 'while-offline', routeId: '61C', vid: '4100', message: 'Standing room',
+    changedFields: ['crowdedness'], createdAt: new Date().toISOString() });
+  await jest.advanceTimersByTimeAsync(10_000);
+  expect(historyReads).toBe(0);
+  alice.handlers.get('connect')!();
+  await jest.advanceTimersByTimeAsync(300);
+  expect(historyReads).toBe(1);
+  expect(document.querySelector('.live-notif-summary strong')?.textContent).toBe('1 missed update');
 
   // An explicit server-side removal must survive a later local preference edit.
   savedRoutes = ['71D'];

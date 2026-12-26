@@ -996,6 +996,16 @@ describe('Socket.io Events', () => {
     if (memberSocket) memberSocket.disconnect();
   });
 
+  test('an authenticated room acknowledgement comes after route membership', async () => {
+    const routeId = '61C';
+    const room = 'route:' + routeId;
+    const id = memberSocket.id!;
+    expect(app.io.sockets.adapter.rooms.get(room)?.has(id)).not.toBe(true);
+    await memberSocket.timeout(4000).emitWithAck('subscribeRoute', { routeId });
+    expect(app.io.sockets.adapter.rooms.get(room)?.has(id)).toBe(true);
+    memberSocket.emit('unsubscribeRoute', { routeId });
+  });
+
   test('Client can subscribe to account updates', (done) => {
     adminSocket.emit('subscribeAccount', memberUser.credentials.username);
 

@@ -243,6 +243,8 @@ The public notice uses the report ID as its insert-only key. After comparison an
 
 [RiderCatchUp](../client/scripts/components/rider-catch-up.ts) remembers room membership, the interruption time and up to 500 seen keys in page memory. A lost transport allows a 60-second heartbeat overlap bounded by each route’s join time. After a visible reconnect the client reconciles subscriptions, then reads the public 30-minute history once, at most once per 10 seconds, with one retry. Current membership, mute settings and account-scoped read receipts decide which updates qualify. A failed second attempt waits for the next resume. The Alerts page refreshes its own inbox instead. Session changes cancel requests and clear the stack.
 
+Resuming a muted or paused route opens a short gap between the local preference change and the socket joining its room. The client records the new opt-in time and asks Socket.IO to acknowledge the join. After acknowledgement, or after eight seconds without a reply, the existing history check covers this gap. A disconnected socket defers that check until reconnection, even if HTTP still works. The check excludes earlier reports, already delivered messages and routes muted again. An ordinary first load does not request this extra history.
+
 Alert rendering preserves agency text as text nodes and creates only validated HTTP(S) links. Known cause/effect/severity metadata is retained without guessing urgency. Alert snapshots, local search, disclosures, focus, and partial failures are independently managed. Popup queues are bounded/deduplicated and pause while read, focused, or hidden. Page/BFCache lifecycle handlers clean up requests, timers, and sockets.
 
 ## Run locally

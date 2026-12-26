@@ -32,7 +32,7 @@ export interface ServerToClientEvents {
 export interface ClientToServerEvents {
   subscribeAccount: (username: string) => void;
   unsubscribeAccount: (username: string) => void;
-  subscribeRoute: (data: { routeId: string }) => void;
+  subscribeRoute: (data: { routeId: string }, joined?: () => void) => void;
   unsubscribeRoute: (data: { routeId: string }) => void;
   searchAutocomplete: (
     query: string,

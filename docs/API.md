@@ -337,7 +337,7 @@ Connect to the same origin with Socket.IO and `auth: {token}`. Only signed-in pa
 | --- | --- |
 | `subscribeAccount` | `username` string; join own account room, or another account's room if Administrator. |
 | `unsubscribeAccount` | `username` string; leave that account room. |
-| `subscribeRoute` | `{routeId}`; join foreground updates for that route. Does not create a persisted saved route. |
+| `subscribeRoute` | `{routeId}` joins foreground updates for the route without saving it. An optional Socket.IO acknowledgement fires after the room join completes. Clients use it when resuming a paused or muted route. |
 | `unsubscribeRoute` | `{routeId}`; leave the route room. Does not delete a saved route. |
 | `searchAutocomplete` | Positional `query`, `context`; context `transit` or `notifications`, query at most 500 characters. |
 

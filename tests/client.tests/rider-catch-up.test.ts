@@ -76,6 +76,40 @@ test('warm open is quiet; a resume burst yields only unread, unseen, current upd
   expect(uut.remember(notice('fresh'))).toBe(true);
 });
 
+test('resume covers a slow room join without replaying the pause, another route or a received report', async () => {
+  const muted = notice('muted');
+  await jest.advanceTimersByTimeAsync(1000);
+  uut.joined('61C');
+  await jest.advanceTimersByTimeAsync(125);
+  const missing = notice('gap');
+  const live = notice('socket');
+  const other = notice('other', '71D');
+  await jest.advanceTimersByTimeAsync(595);
+  expect(request).not.toHaveBeenCalled();
+  uut.coverRejoin('61C');
+  uut.resume();
+  uut.remember(live);
+  request.mockResolvedValue(result([muted, missing, live, other]));
+  await jest.advanceTimersByTimeAsync(200);
+  expect(display).toHaveBeenCalledTimes(1);
+  expect(display).toHaveBeenCalledWith([missing]);
+  expect(uut.remember(missing)).toBe(false);
+});
+
+test('late room replies cannot revive a muted route or a previous account', async () => {
+  uut.joined('61C');
+  uut.forget('61C');
+  uut.coverRejoin('61C');
+  uut.joined('71D');
+  eligible.delete('71D');
+  uut.coverRejoin('71D');
+  uut.destroy();
+  uut.coverRejoin('71D');
+  uut.resume();
+  await jest.advanceTimersByTimeAsync(500);
+  expect(request).not.toHaveBeenCalled();
+});
+
 test('only the last 30 minutes count, including after a long locked interval', async () => {
   uut.away(routes);
   await jest.advanceTimersByTimeAsync(60 * 60 * 1000);

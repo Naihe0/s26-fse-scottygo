@@ -45,6 +45,7 @@ let initializationVersion = 0;
 let socketToken: string | null = null;
 let stopPreferenceWatch: (() => void) | undefined;
 const subscribedRoutes = new Set<string>();
+const mutedRoutes = new Set<string>();
 
 // Routes we want to be in — joined when socket connects (and on reconnect).
 const activeRoutes = new Set<string>();
@@ -94,6 +95,7 @@ function resetSession(): void {
   needsRefresh = false;
   retryDelay = 3000;
   subscribedRoutes.clear();
+  mutedRoutes.clear();
   activeRoutes.clear();
   popupStack?.destroy();
   popupStack = null;
@@ -106,30 +108,46 @@ function leaveRoom(routeId: string): void {
     socket?.emit('unsubscribeRoute', { routeId });
 }
 
-function joinRoute(routeId: string): void {
-  subscribedRoutes.add(routeId);
-  if (isRouteMuted(routeId) || activeRoutes.has(routeId)) return;
+function reconcileRoom(routeId: string): void {
+  if (isRouteMuted(routeId)) {
+    mutedRoutes.add(routeId);
+    leaveRoom(routeId);
+    return;
+  }
+  if (activeRoutes.has(routeId)) return;
   activeRoutes.add(routeId);
   catchUp.joined(routeId);
-  socket?.emit('subscribeRoute', { routeId });
+  if (!mutedRoutes.delete(routeId) || !socket || document.getElementById('notif-list')) {
+    socket?.emit('subscribeRoute', { routeId });
+    return;
+  }
+  // A resumed tab can show "on" before the server has rejoined its room.
+  // The timeout also covers an older server that does not acknowledge joins.
+  const connection = socket;
+  connection.timeout(8000).emit('subscribeRoute', { routeId }, () => {
+    if (socket !== connection || !currentSession() || !activeRoutes.has(routeId)) return;
+    catchUp.coverRejoin(routeId);
+    // A pending acknowledgement can also finish on disconnect. HTTP may
+    // still work then, but reading too early would consume the outage gap.
+    if (!connection.connected || disconnected) needsRefresh = true;
+    else catchUp.resume();
+  });
+}
+
+function joinRoute(routeId: string): void {
+  subscribedRoutes.add(routeId);
+  reconcileRoom(routeId);
 }
 
 function leaveRoute(routeId: string): void {
   subscribedRoutes.delete(routeId);
+  mutedRoutes.delete(routeId);
   leaveRoom(routeId);
 }
 
 function synchronizePopupRooms(): void {
   if (suspended || !isSameSession(socketToken)) return;
-  for (const routeId of subscribedRoutes) {
-    if (isRouteMuted(routeId)) {
-      leaveRoom(routeId);
-    } else if (!activeRoutes.has(routeId)) {
-      activeRoutes.add(routeId);
-      catchUp.joined(routeId);
-      socket?.emit('subscribeRoute', { routeId });
-    }
-  }
+  for (const routeId of subscribedRoutes) reconcileRoom(routeId);
 }
 
 function watchPopupPreferences(): void {

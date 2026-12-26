@@ -339,8 +339,14 @@ class App {
       if (isValidRoomId(username)) socket.leave(accountRoom(username));
     });
 
-    socket.on('subscribeRoute', (data: { routeId?: unknown }) => {
-      if (isValidRoomId(data?.routeId)) socket.join(routeRoom(data.routeId));
+    socket.on('subscribeRoute', async (data: { routeId?: unknown }, joined?: () => void) => {
+      if (!isValidRoomId(data?.routeId)) return;
+      try {
+        await socket.join(routeRoom(data.routeId));
+        if (typeof joined === 'function') joined();
+      } catch {
+        socketLog.warn('Could not join the route room');
+      }
     });
 
     socket.on('unsubscribeRoute', (data: { routeId?: unknown }) => {

@@ -27,6 +27,17 @@ export class RiderCatchUp {
     if (!this.joinedAt.has(route)) this.joinedAt.set(route, Date.now());
   }
 
+  /** A report may land between unmuting a route and the room join. Check
+   * only after the join, from this route's own most recent opt-in time. */
+  coverRejoin(route: string): void {
+    const since = this.joinedAt.get(route);
+    if (since === undefined || !this.eligible(route)) return;
+    this.pause();
+    const gap = this.gap ??= { since, routes: new Set<string>() };
+    gap.routes.add(route);
+    gap.since = Math.min(gap.since, since);
+  }
+
   /** Keep the original boundary across a hide, a socket outage and a failed retry. */
   away(routes: Set<string>, lostTransport = false): void {
     this.pause();
